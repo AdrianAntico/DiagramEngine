@@ -3,12 +3,13 @@
 from collections import Counter, defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
+from hashlib import sha256
 from io import BytesIO
-from math import isfinite
+from math import ceil, isfinite
 from statistics import median
 from time import monotonic
 
-from . import EdgeStyleParams, NodeParams, NodeStyleParams, Open, Update, _key
+from . import EdgeParams, EdgeStyleParams, NodeParams, NodeStyleParams, Open, Update, _key
 from .image_review import _overlap_fraction
 from .raster_reconstruction import (
     _decode_raster, _paper_illumination, _raster_dependencies, _rectify, observe_image,
@@ -29,6 +30,7 @@ class _Assessment:
     issues: set
     matches: dict
     label_metrics: dict
+    arrow_metrics: dict
     unmatched_connections: dict
     score: dict
 
@@ -91,19 +93,71 @@ def _text_by_region(observations):
     return regions
 
 
-def _text_height(expected, actual, label):
+def _text_footprint(expected, actual, label):
     """Measure comparable OCR glyphs without competing transcriptions."""
     if len(expected) != len(actual) or not 1 <= len(expected) <= 20:
         return None
     one, two = (sorted(rows, key=lambda item: (item["line"], item["bounds"][0])) for rows in (expected, actual))
     if (" ".join(row["text"] for row in one) != label or
-            [row["text"] for row in one] != [row["text"] for row in two] or
-            len({row["line"] for row in one}) != len({row["line"] for row in two})):
+            [row["text"] for row in one] != [row["text"] for row in two]):
         return None
-    return tuple(median(row["bounds"][3] for row in words) for words in (one, two))
+    return tuple((median(row["bounds"][3] for row in words), len({row["line"] for row in words}))
+                 for words in (one, two))
 
 
-def _assess(observations, proposal, rendered_observations, rendered_proposal, pixel_error):
+def _arrow_span(stroke, regions, rgb):
+    """Measure the last wide cross-section of a known straight solid arrow."""
+    if stroke is None or stroke["axis"] not in ("horizontal", "vertical"):
+        return None
+    if any(name in stroke for name in ("hollow_head", "filled_block_arrow", "dash_pattern", "color_crossing")):
+        return None
+    heads = [end for end in stroke["ends"] if end["arrowhead"]]
+    if len(heads) != 1:
+        return None
+    end = heads[0]
+    region, anchor = regions.get(end["region"]), end["anchor"]
+    side = anchor["side"]
+    horizontal = side in ("left", "right")
+    if region is None or horizontal != (stroke["axis"] == "horizontal"):
+        return None
+    x, y, width, height = region["bounds"]
+    offset = anchor["offset"]
+    if horizontal:
+        tip, center = round(x + (width if side == "right" else 0)), round(y + height * offset)
+    else:
+        tip, center = round(y + (height if side == "bottom" else 0)), round(x + width * offset)
+    direction = 1 if side in ("right", "bottom") else -1
+    shaft = ceil(stroke["width"])
+    color = [int(stroke["color"][index:index + 2], 16) for index in (1, 3, 5)]
+    if not 1 <= shaft <= 8:
+        return None
+    window = rgb.transpose(1, 0, 2) if horizontal else rgb
+    if not 18 <= center < window.shape[1] - 18:
+        return None
+    broad = []
+    for distance in range(2, 33):
+        coord = tip + direction * distance
+        if not 0 <= coord < window.shape[0]:
+            break
+        row = window[coord, center - 18:center + 19].astype("int16")
+        ink = (abs(row - color).max(axis=1) <= 32).tolist()
+        if not ink[18]:
+            continue
+        left = 18
+        right = 18
+        while left > 0 and ink[left - 1]:
+            left -= 1
+        while right < 36 and ink[right + 1]:
+            right += 1
+        if shaft + 2 <= right - left + 1 < 35:
+            broad.append(distance)
+    if (len(broad) >= 3 and broad[0] <= 9 and broad[-1] < 32 and
+            broad[-1] - broad[0] + 1 == len(broad)):
+        return broad[-1] + 1
+    return None
+
+
+def _assess(observations, proposal, rendered_observations, rendered_proposal, pixel_error, reference_rgb, rendered_rgb):
     source = {item["id"]: item for item in observations["regions"]}
     rendered = {item["id"]: item for item in rendered_observations["regions"]}
     expected_nodes = {item["id"]: item for item in proposal["nodes"]}
@@ -112,8 +166,8 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
     reversed_pairs = {render_id: source_id for source_id, render_id in pairs.items()}
     ledger, issues, matches = [], set(), {}
     source_text, rendered_text = _text_by_region(observations), _text_by_region(rendered_observations)
-    typography, unmatched_connections = {}, {}
-    geometry = style = label_error = 0.0
+    typography, arrows, unmatched_connections = {}, {}, {}
+    geometry = style = label_error = arrow_error = 0.0
 
     def record(code, severity, kind=None, identity=None, source_evidence=None, rendered_evidence=None, *,
                structural_key=None):
@@ -150,14 +204,16 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
                    "structure" if label else "review", "node", identity,
                    {**evidence, "label": label}, {**measured, "label": actual_label})
         elif label and not expected_node.get("content") and expected_node["shape"] != "group":
-            heights = _text_height(source_text[identity], rendered_text[actual_id], label)
-            if heights and min(heights) >= 4:
-                typography[identity] = heights
-                discrepancy = abs(heights[0] - heights[1])
-                label_error += discrepancy
-                if discrepancy >= 1:
-                    record("glyph_size_differs", "geometry", "node", identity,
-                           {**evidence, "glyph_height": heights[0]}, {**measured, "glyph_height": heights[1]})
+            footprints = _text_footprint(source_text[identity], rendered_text[actual_id], label)
+            if footprints and min(height for height, _ in footprints) >= 4:
+                typography[identity] = footprints
+                (source_height, source_lines), (actual_height, actual_lines) = footprints
+                discrepancy = abs(source_height - actual_height)
+                label_error += discrepancy + 4 * abs(source_lines - actual_lines)
+                if discrepancy >= 1 or source_lines != actual_lines:
+                    record("glyph_footprint_differs", "geometry", "node", identity,
+                           {**evidence, "glyph_height": source_height, "lines": source_lines},
+                           {**measured, "glyph_height": actual_height, "lines": actual_lines})
         box_error = sum(abs(a - b) for a, b in zip(_corners(region["bounds"]), _corners(actual["bounds"]))) / 4
         geometry += box_error
         if box_error > 0.75:
@@ -184,6 +240,7 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
                if item.get("proposal_connection") is not None}
     actual_strokes = {item["proposal_connection"]: item for item in rendered_observations["strokes"]
                       if item.get("proposal_connection") is not None}
+    expected_relationships = Counter(_relationship(edge) for edge in proposal["connections"])
     for edge in proposal["connections"]:
         identity = edge["id"]
         relationship = _relationship(edge)
@@ -202,8 +259,18 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
                 if edge["source"] in pairs and edge["target"] in pairs and strokes.get(identity):
                     unmatched_connections[identity] = evidence
             continue
+        unique = len(peers) == expected_relationships[relationship] == 1
         actual = peers.pop(0)
         detected = {"connection": actual, "stroke": actual_strokes.get(actual["id"])}
+        if unique and edge.get("arrowhead") == actual.get("arrowhead") == "triangle":
+            expected_span = _arrow_span(evidence["stroke"], source, reference_rgb)
+            observed_span = _arrow_span(detected["stroke"], rendered, rendered_rgb)
+            if expected_span is not None and observed_span is not None:
+                arrows[identity] = (expected_span, observed_span, evidence)
+                arrow_error += abs(expected_span - observed_span)
+                if abs(expected_span - observed_span) >= 2:
+                    record("arrow_span_differs", "geometry", "edge", identity,
+                           {**evidence, "head_span": expected_span}, {**detected, "head_span": observed_span})
         if edge.get("arrowhead") and actual.get("arrowhead") != edge["arrowhead"]:
             record("arrowhead_differs", "review", "edge", identity, evidence, detected)
         if _normalized_text(edge.get("label", "")) != _normalized_text(actual.get("label", "")):
@@ -219,10 +286,11 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
 
     counts = Counter(item["severity"] for item in ledger)
     return _Assessment(
-        ledger, issues, matches, typography, unmatched_connections,
+        ledger, issues, matches, typography, arrows, unmatched_connections,
         {"structural_issues": counts["structure"], "matched_regions": len(matches),
          "geometry_error_px": geometry / max(1, len(matches)), "style_error": style / max(1, len(matches)),
-         "label_error_px": label_error / max(1, len(matches)), "pixel_error": pixel_error},
+         "label_error_px": label_error / max(1, len(matches)), "pixel_error": pixel_error,
+         "arrow_error_px": arrow_error / max(1, len(arrows))},
     )
 
 
@@ -275,15 +343,16 @@ def _candidates(document, assessment, factor):
                         actions.append((distance, {"kind": "calibrate_color", "target": identity,
                                         "parameters": {parameter: value}, "evidence": evidence}))
         if identity in assessment.label_metrics:
-            desired, actual = assessment.label_metrics[identity]
-            if abs(desired - actual) >= 1:
+            (desired, lines), (actual, rendered_lines) = assessment.label_metrics[identity]
+            excessive_wrap = rendered_lines > lines
+            if abs(desired - actual) >= 1 or excessive_wrap:
                 size = style["font_size"]
-                ratio = max(0.85, min(1.15, desired / actual))
+                ratio = max(0.85, min(0.91 if excessive_wrap else 1.15, desired / actual))
                 value = round(max(6, min(100, size * ratio)), 2)
                 if value != size:
-                    actions.append((abs(desired - actual) * 0.5,
-                                    {"kind": "calibrate_label", "target": identity,
-                                     "parameters": {"font_size": value}, "evidence": evidence}))
+                    priority = abs(desired - actual) * 0.5 + (10 if excessive_wrap else 0)
+                    actions.append((priority, {"kind": "calibrate_label", "target": identity,
+                                              "parameters": {"font_size": value}, "evidence": evidence}))
 
     for edge in document["edges"]:
         identity = edge["id"]
@@ -294,19 +363,28 @@ def _candidates(document, assessment, factor):
             # observable. No endpoint, port, or graph claim is added or changed.
             width = edge["EdgeStyleParams"]["width"]
             for delta in (0.5, 1):
-                value = min(20, width + delta * factor)
+                value = min(15, width + delta * factor)
                 if value != width:
                     actions.append((1000 - delta, {"kind": "clarify_connection", "target": identity,
                                     "parameters": {"width": value}, "evidence": evidence}))
+        if identity in assessment.arrow_metrics:
+            desired, actual, evidence = assessment.arrow_metrics[identity]
+            if abs(desired - actual) >= 2:
+                size = edge["EdgeParams"]["arrow_size"]
+                ratio = max(.5, min(1.35, desired / actual))
+                value = round(max(3, min(30, size * ratio)), 2)
+                if value != size:
+                    actions.append((abs(desired - actual), {"kind": "calibrate_arrow", "target": identity,
+                                    "parameters": {"arrow_size": value}, "evidence": evidence}))
     actions.sort(key=lambda item: -item[0])
     return [action for _, action in actions]
 
 
 def _apply(document, action):
     identity = action["target"]
-    kind = "edge" if action["kind"] == "clarify_connection" else "node"
+    kind = "edge" if action["kind"] in ("clarify_connection", "calibrate_arrow") else "node"
     item = next(item for item in document[kind + "s"] if _key(item["id"]) == _key(identity))
-    constructors = {"align_outline": NodeParams, "clarify_connection": EdgeStyleParams}
+    constructors = {"align_outline": NodeParams, "clarify_connection": EdgeStyleParams, "calibrate_arrow": EdgeParams}
     constructor = constructors.get(action["kind"], NodeStyleParams)
     parameter = constructor.__name__
     value = constructor(**{**item[parameter], **action["parameters"]})
@@ -320,6 +398,9 @@ def _decision(previous, candidate, action):
         return "structural_improvement"
     if action["kind"] == "clarify_connection":
         return "link_still_unobserved"
+    if (previous.label_metrics.keys() - candidate.label_metrics.keys() or
+            previous.arrow_metrics.keys() - candidate.arrow_metrics.keys()):
+        return "lost_comparable_evidence"
     old, new = previous.score, candidate.score
     # Keep conservative, independent outline/material evidence as well as a
     # pixel veto. Smaller pixels alone cannot turn a trial into a successful edit.
@@ -332,8 +413,12 @@ def _decision(previous, candidate, action):
         label_gain = old["label_error_px"] - new["label_error_px"]
         if label_gain > 0.0001:
             return "typography_improvement"
-        if abs(label_gain) <= 0.0001 and old["style_error"] - new["style_error"] > 0.0001:
-            return "material_improvement"
+        if abs(label_gain) <= 0.0001:
+            arrow_gain = old["arrow_error_px"] - new["arrow_error_px"]
+            if arrow_gain > 0.0001:
+                return "marker_improvement"
+            if abs(arrow_gain) <= 0.0001 and old["style_error"] - new["style_error"] > 0.0001:
+                return "material_improvement"
     return "no_evidence_improvement"
 
 
@@ -355,8 +440,9 @@ def _assess_png(png, frame, reference_rgb, observations, proposal):
     if image_format != "PNG" or rendered.size != (frame["width"], frame["height"]):
         raise ValueError("The candidate must use the same pixel frame as the reference")
     rendered_evidence, rendered_proposal = observe_image(png)
-    error = float(np.abs(np.subtract(reference_rgb, np.asarray(rendered), dtype=np.int16)).mean() / 255)
-    return _assess(observations, proposal, rendered_evidence, rendered_proposal, error)
+    rendered_rgb = np.asarray(rendered)
+    error = float(np.abs(np.subtract(reference_rgb, rendered_rgb, dtype=np.int16)).mean() / 255)
+    return _assess(observations, proposal, rendered_evidence, rendered_proposal, error, reference_rgb, rendered_rgb)
 
 
 def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_seconds=20, node="node",
@@ -437,7 +523,9 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                 stop = "converged" if not trajectory or trajectory[-1]["accepted"] else "no_improving_candidate"
                 break
             trial_started = monotonic()
+            prior_score = assessment.score
             trial_score = None
+            output_digest = None
             accepted = False
             notify("rendering", "Checking a local correction.", iteration=iteration, action=action)
             try:
@@ -445,16 +533,24 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                 png = render_candidate(proposed, frame)
                 trial = _assess_png(png, frame, reference_rgb, observations, proposal)
                 trial_score = trial.score
+                output_digest = sha256(png).hexdigest()
                 reason = "canceled" if canceled() else _decision(assessment, trial, action)
                 accepted = reason in ("structural_improvement", "outline_improvement",
-                                      "typography_improvement", "material_improvement")
+                                      "typography_improvement", "marker_improvement", "material_improvement")
                 if accepted:
                     best, best_png, assessment = proposed, png, trial
             except (ValueError, RuntimeError, OSError, ImportError) as error:
                 reason = "canceled" if canceled() else "trial_unavailable"
                 limitation = str(error)[:500] if reason != "canceled" else None
+            # Preserve separate reward terms rather than teaching a policy to
+            # trade a source-backed relationship for convenient pixel agreement.
+            reward = None if trial_score is None else {
+                metric: prior_score[metric] - trial_score[metric]
+                for metric in prior_score if metric != "matched_regions"
+            }
             record = {"iteration": iteration, "action": action, "accepted": accepted, "reason": reason,
-                      "score": trial_score, "elapsed_seconds": monotonic() - trial_started}
+                      "prior_score": prior_score, "score": trial_score, "reward": reward,
+                      "rendered_sha256": output_digest, "elapsed_seconds": monotonic() - trial_started}
             trajectory.append(record)
             if accepted:
                 notify("accepted", "An evidence-supported correction improved the draft.",
@@ -479,5 +575,5 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
         "observations": observations, "proposal": proposal, "ledger": ledger, "trajectory": trajectory,
         "initial_score": initial_assessment.score if initial_assessment is not None else None,
         "score": assessment.score if assessment is not None else None, "stop_reason": stop,
-        "elapsed_seconds": elapsed(),
+        "elapsed_seconds": elapsed(), "frame": frame,
     }

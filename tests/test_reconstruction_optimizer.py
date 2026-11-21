@@ -18,7 +18,7 @@ _FRAME = {"width": 360, "height": 148, "native_units_per_pixel": 1}
 _BOXES = [(30, 35, 124, 103), (226, 35, 320, 103)]
 
 
-def _png(boxes, *, connection=False):
+def _png(boxes, *, connection=False, head_length=12):
     image = Image.new("RGB", (_FRAME["width"], _FRAME["height"]), "white")
     draw = ImageDraw.Draw(image)
     for box in boxes:
@@ -26,7 +26,7 @@ def _png(boxes, *, connection=False):
     if connection:
         left, right = boxes[0][2], boxes[1][0]
         draw.line((left, 69, right, 69), fill="#182b44", width=2)
-        draw.polygon([(right, 69), (right - 12, 62), (right - 12, 76)], fill="#182b44")
+        draw.polygon([(right, 69), (right - head_length, 62), (right - head_length, 76)], fill="#182b44")
     buffer = BytesIO()
     image.save(buffer, format="PNG")
     return buffer.getvalue()
@@ -58,6 +58,8 @@ def test_refinement_compiles_once_and_patches_only_the_matching_native_object(mo
     assert result["score"]["pixel_error"] < result["initial_score"]["pixel_error"]
     entry, = result["trajectory"]
     assert entry["accepted"] and entry["action"]["kind"] == "align_outline"
+    assert entry["prior_score"] == result["initial_score"]
+    assert entry["reward"]["geometry_error_px"] > 0 and len(entry["rendered_sha256"]) == 64
     initial, patched = result["initial"], result["diagram"]
     assert patched["id"] == initial["id"] and patched["edges"] == initial["edges"]
     assert len(rendered) == 2 and Open(patched) == patched
@@ -139,3 +141,23 @@ def test_stop_preserves_useful_compile_on_cancellation_and_missing_feedback(monk
     assert expired["stop_reason"] == "time_budget"
     assert expired["diagram"] == expired["initial"]
     assert expired["score"] is not None and expired["trajectory"] == []
+
+
+def test_measured_arrow_size_changes_only_the_marker_extent(monkeypatch):
+    monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
+
+    def render(document, frame):
+        marker = document["edges"][0]["EdgeParams"]["arrow_size"]
+        return _png(_from_document(document), connection=True, head_length=round(marker * 2))
+
+    result = optimize_reconstruction(_png(_BOXES, connection=True), render, max_trials=1)
+    assert result["score"]["arrow_error_px"] < result["initial_score"]["arrow_error_px"]
+    trial, = result["trajectory"]
+    assert trial["reason"] == "marker_improvement" and trial["accepted"]
+    initial, = result["initial"]["edges"]
+    optimized, = result["diagram"]["edges"]
+    assert initial["id"] == optimized["id"]
+    assert initial["source"] == optimized["source"] and initial["target"] == optimized["target"]
+    assert {key: val for key, val in initial["EdgeParams"].items() if key != "arrow_size"} == {
+        key: val for key, val in optimized["EdgeParams"].items() if key != "arrow_size"}
+    assert result["initial"]["nodes"] == result["diagram"]["nodes"]
