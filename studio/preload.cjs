@@ -1,4 +1,4 @@
-const {contextBridge, ipcRenderer} = require("electron");
+const {contextBridge, ipcRenderer, webUtils} = require("electron");
 const invoke = name => (...args) => ipcRenderer.invoke("studio:" + name, ...args);
 const on = name => callback => ipcRenderer.on("studio:" + name, (_event, value) => callback(value));
 contextBridge.exposeInMainWorld("studio", {
@@ -8,8 +8,16 @@ contextBridge.exposeInMainWorld("studio", {
   analyzeDependencies: invoke("analyzeDependencies"),
   references: invoke("references"), referenceContext: invoke("referenceContext"), removeReference: invoke("removeReference"),
   pasteReference: invoke("pasteReference"),
+  dropReferences: (expected, files) => {
+    if (!Array.isArray(files) || !files.length || files.length > 20) throw Error("Drop up to 20 image files.");
+    const paths = files.map(file => webUtils.getPathForFile(file));
+    if (paths.some(path => !path)) throw Error("Drop local image files or paste a copied image.");
+    return invoke("dropReferences")(expected, paths);
+  },
   handoff: invoke("handoff"), adopt: invoke("adopt"),
   reconstructionModels: invoke("reconstructionModels"), reconstructionPreview: invoke("reconstructionPreview"),
+  optimizeReconstruction: invoke("optimizeReconstruction"), stopReconstruction: invoke("stopReconstruction"),
+  onReconstructionProgress: on("reconstruction-progress"),
   applyReconstruction: invoke("applyReconstruction"),
   reconstructionFrame: invoke("reconstructionFrame"),
   parseOperatorActions: invoke("parseOperatorActions"),

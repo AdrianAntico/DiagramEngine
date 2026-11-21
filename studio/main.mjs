@@ -1,5 +1,5 @@
 import {app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme} from "electron";
-import {join, basename, dirname, extname, resolve} from "node:path";
+import {join, basename, dirname, extname, isAbsolute, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
@@ -7,8 +7,8 @@ import {watch} from "node:fs";
 import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
 import {writeHandoff, previewAdoption, readText, replaceDiagram, verifyHandoff} from "./handoff.mjs";
-import {readClipboardReference, readReference} from "./references.mjs";
-import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
+import {readClipboardReference, readReferenceFiles} from "./references.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
 import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
@@ -19,6 +19,7 @@ let window, file, current, subscription, timer, ready = false, changed = false, 
 let serial = Promise.resolve();
 let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame, stagedBuild;
 let pendingDesign = false, stagedDesign, pendingDependencies = false;
+let optimizationJob;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -56,6 +57,40 @@ function response() {
 }
 function emit(opened = false) { window.webContents.send("studio:project", {...response(), opened}); }
 function projectProgress(message) { window.webContents.send("studio:project-progress", message); }
+
+function currentReconstruction(snapshot, expected) {
+  const value = current.value;
+  return current.token === expected && (value === snapshot ||
+    (value.revision === snapshot.revision && value.references === snapshot.references &&
+      value.context === snapshot.context && isDeepStrictEqual(projectSnapshot(value), projectSnapshot(snapshot))));
+}
+
+function reconstructionStage({id, expected, snapshot, result, reference, direct, guide, checkReference}) {
+  const variants = {};
+  for (const mode of ["faithful", "redesign"]) {
+    if (!result[mode]) continue;
+    const {base, source} = replaceDiagram({...snapshot, operations: []},
+      result[mode].diagram, result[mode].source, "python");
+    variants[mode] = {base, source};
+  }
+  if (!variants.faithful) throw Error("No valid faithful reconstruction was generated.");
+  stagedReconstruction = {id, expected, snapshot, variants, direct};
+  let referenceGuide = null;
+  const {base} = variants.faithful;
+  if (guide) {
+    const origins = positions(base);
+    const regions = base.nodes.filter(node => node.NodeParams.shape !== "group").map(node => {
+      const {x, y} = origins.get(key(node.id));
+      const {width, height, shape} = node.NodeParams;
+      return {id:node.id, label:node.label, x, y, width, height, shape};
+    });
+    referenceGuide = {referenceId:reference.id, sha256:createHash("sha256")
+      .update(Buffer.from(reference.content, "base64")).digest("hex"), regions};
+  }
+  return {id, faithful:stringifyData(base), redesign:variants.redesign ? stringifyData(variants.redesign.base) : null,
+    redesignError:result.redesign_error || "", referenceCheck:checkReference ? result.reference_check : null,
+    rasterConnections:guide ? base.edges.length : null, referenceGuide};
+}
 async function checkpoint(value = current.value) {
   await mkdir(dirname(recoveryPath()), {recursive: true});
   if (changed || value !== current.value)
@@ -637,6 +672,11 @@ app.whenReady().then(async () => {
   request("close", async expected => {
     if (expected !== current.token) throw Error("Project changed before closing. Review the current version first.");
     if (!await confirmLeave()) return false;
+    if (optimizationJob) {
+      const {controller, promise} = optimizationJob;
+      controller.abort();
+      await promise.catch(() => {});
+    }
     if (changed) await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
     closing = true;
     window.close();
@@ -650,12 +690,20 @@ app.whenReady().then(async () => {
         ["png", "jpg", "jpeg", "webp", "md", "txt", "r", "py", "sql", "json", "yaml", "yml", "dot", "mmd"]}],
     });
     if (result.canceled) return;
-    if (result.filePaths.length > 20 - current.value.references.length) throw Error("Use up to 20 reference files");
-    const imported = [];
-    for (const name of result.filePaths) imported.push(await readReference(name));
-    await retainEdit(check({...current.value, references: [...current.value.references, ...imported]}));
+    return (await importReferenceFiles(result.filePaths)).length;
+  });
+  async function importReferenceFiles(paths) {
+    const imported = await readReferenceFiles(paths, current.value.references);
+    await retainEdit(check({...current.value, references:[...current.value.references, ...imported]}));
     emit();
-    return imported.length;
+    return imported.map(({id,name})=>({id,name}));
+  }
+  request("dropReferences", async (expected, paths) => {
+    if (expected !== current.token) throw Error("Project changed before importing the dropped image.");
+    if (!Array.isArray(paths) || !paths.length || paths.length > 20 || paths.some(path =>
+        typeof path !== "string" || path.length > 32767 || !isAbsolute(path) || !/\.(?:png|jpe?g|webp)$/i.test(path)))
+      throw Error("Drop up to 20 PNG, JPEG or WebP files.");
+    return importReferenceFiles(paths);
   });
   request("pasteReference", async (expected, preferText = false) => {
     if (expected !== current.token) throw Error("Project changed before pasting the reference");
@@ -712,11 +760,51 @@ app.whenReady().then(async () => {
       return {id,report};
     } finally { pendingReconstruction = false; }
   }, false);
+  request("optimizeReconstruction", async (expected, referenceId, id, normalizeLighting = false) => {
+    if (expected !== current.token) throw Error("The project changed before conversion.");
+    if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
+    if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id) || typeof normalizeLighting !== "boolean")
+      throw Error("Invalid image conversion request.");
+    const snapshot = current.value;
+    const reference = snapshot.references.find(ref => ref.id === referenceId && ref.type.startsWith("image/"));
+    if (!reference) throw Error("Select a PNG, JPEG or WebP reference in Compare.");
+    const controller = new AbortController();
+    pendingReconstruction = true;
+    stagedReconstruction = undefined;
+    const promise = optimizeReference({reference, normalizeLighting, signal:controller.signal,
+      onProgress:({phase, message, faithful}) => {
+        if (window.isDestroyed() || !currentReconstruction(snapshot, expected)) {
+          controller.abort();
+          return;
+        }
+        if (typeof phase !== "string" || typeof message !== "string")
+          throw Error("Invalid native conversion progress.");
+        const draft = faithful ? validate(faithful.diagram) : null;
+        window.webContents.send("studio:reconstruction-progress", {id, phase, message:message.slice(0, 500),
+          faithful:draft ? stringifyData(draft) : null, rasterConnections:draft?.edges.length});
+      }});
+    optimizationJob = {id, controller, promise};
+    try {
+      const result = await promise;
+      if (!currentReconstruction(snapshot, expected))
+        throw Error("The project changed during image conversion.");
+      if (!result) return null;
+      const stage = reconstructionStage({id, expected, snapshot:current.value, result, reference, direct:true, guide:true});
+      return {...stage, stopped:controller.signal.aborted,
+        interrupted:result.interrupted === true};
+    } finally {
+      optimizationJob = undefined;
+      pendingReconstruction = false;
+    }
+  }, false);
+  request("stopReconstruction", async id => {
+    if (optimizationJob?.id !== id) return false;
+    optimizationJob.controller.abort();
+    return true;
+  }, false);
   request("reconstructionPreview", async (expected, referenceId, provider, model, confirmed, checkReference = false,
-                                           normalizeLighting = false, direct = false) => {
+                                           normalizeLighting = false) => {
     if (expected !== current.token) throw Error("The project changed before reconstruction.");
-    if (typeof direct !== "boolean" || (direct && provider !== "raster"))
-      throw Error("Direct image conversion requires the offline reader.");
     if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
     if (!["raster", "ollama", "proposal"].includes(provider) ||
         (provider === "ollama" && (typeof model !== "string" || !/^[a-zA-Z0-9_./:-]{1,160}$/.test(model))))
@@ -763,33 +851,9 @@ app.whenReady().then(async () => {
         rectification:corners === undefined ? undefined : {corners, width:frameSize[0], height:frameSize[1]}});
       if (current.value !== snapshot || current.token !== expected)
         throw Error("The project changed while reconstructing. Generate a fresh preview.");
-      const variants = {};
-      for (const mode of ["faithful", "redesign"]) {
-        if (!result[mode]) continue;
-        const {base, source} = replaceDiagram({...snapshot, operations: []},
-          result[mode].diagram, result[mode].source, "python");
-        variants[mode] = {base, source};
-      }
-      if (!variants.faithful) throw Error("No valid faithful reconstruction was generated.");
-      const id = randomUUID();
-      stagedReconstruction = {id, expected, snapshot, variants, direct};
-      let referenceGuide = null;
-      if (provider === "raster" && !framed) {
-        // Faithful geometry uses the source pixels, including nested regions.
-        const {base} = variants.faithful;
-        const origins = positions(base);
-        const regions = base.nodes.filter(node => node.NodeParams.shape !== "group").map(node => {
-          const {x, y} = origins.get(key(node.id));
-          const {width, height, shape} = node.NodeParams;
-          return {id: node.id, label: node.label, x, y, width, height, shape};
-        });
-        referenceGuide = {referenceId, sha256: createHash("sha256").update(Buffer.from(reference.content, "base64")).digest("hex"),
-          regions};
-      }
-      return {id, faithful: stringifyData(variants.faithful.base),
-        redesign: variants.redesign ? stringifyData(variants.redesign.base) : null,
-        redesignError: result.redesign_error || "", referenceCheck: checkReference ? result.reference_check : null,
-        rasterConnections: provider === "raster" ? variants.faithful.base.edges.length : null, referenceGuide};
+      return {...reconstructionStage({id:randomUUID(), expected, snapshot, result, reference, direct:false,
+        guide:provider === "raster" && !framed, checkReference}),
+        rasterConnections:provider === "raster" ? result.faithful.diagram.edges.length : null};
     } finally {
       pendingReconstruction = false;
     }
@@ -798,7 +862,8 @@ app.whenReady().then(async () => {
     const stage = stagedReconstruction;
     function requireCurrent() {
       if (!stage || stagedReconstruction !== stage || stage.id !== id ||
-          stage.snapshot !== current.value || stage.expected !== current.token)
+          !(stage.direct ? currentReconstruction(stage.snapshot, stage.expected) :
+            stage.snapshot === current.value && stage.expected === current.token))
         throw Error("The reconstruction preview is stale. Generate a fresh preview.");
     }
     requireCurrent();
@@ -818,7 +883,7 @@ app.whenReady().then(async () => {
         source = code(base, "python");
       }
     }
-    const replacement = replaceDiagram({...stage.snapshot, operations: []}, base, source, "python");
+    const replacement = replaceDiagram({...current.value, operations: []}, base, source, "python");
     if (!stage.direct) {
       const confirmation = await dialog.showMessageBox(window, {type: "question", cancelId: 0, defaultId: 0,
         buttons: ["Cancel", "Apply reconstruction"], message: "Replace the diagram with this reconstruction?",

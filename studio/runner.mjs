@@ -1,7 +1,8 @@
 import {execFile} from "node:child_process";
 import {createHash} from "node:crypto";
 import {promisify} from "node:util";
-import {copyFile, mkdtemp, readFile, writeFile, rm, lstat, link, unlink, opendir} from "node:fs/promises";
+import {copyFile, mkdtemp, open, readFile, writeFile, rm, lstat, link, unlink, opendir} from "node:fs/promises";
+import {setTimeout as delay} from "node:timers/promises";
 import {join, basename, dirname, isAbsolute} from "node:path";
 import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -287,6 +288,100 @@ export async function analyzeDiagramDependencies(document, request) {
       throw Error(error.stderr?.trim().split(/\r?\n/).at(-1) || error.message);
     }
   } finally { await rm(work, {recursive: true, force: true}); }
+}
+
+const reconstructionRecordLimit = 8 * 1024 * 1024;
+
+function readReconstructionProgress(path, onProgress) {
+  let offset = 0, partial = [], partialSize = 0;
+  const decoder = new TextDecoder("utf-8", {fatal:true});
+  return async () => {
+    const file = await open(path, "r").catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (!file) return;
+    try {
+      const {size} = await file.stat();
+      if (size < offset || size > reconstructionRecordLimit * 8)
+        throw Error("Reconstruction progress exceeded its limit.");
+      const chunk = Buffer.allocUnsafe(Math.min(size - offset, 64 * 1024));
+      while (offset < size) {
+        const {bytesRead} = await file.read(chunk, 0, Math.min(chunk.length, size - offset), offset);
+        if (!bytesRead) break;
+        offset += bytesRead;
+        const data = chunk.subarray(0, bytesRead);
+        let start = 0;
+        for (let end; (end = data.indexOf(10, start)) !== -1; start = end + 1) {
+          const piece = data.subarray(start, end);
+          const length = partialSize + piece.length;
+          if (length > reconstructionRecordLimit) throw Error("Reconstruction progress record is too large.");
+          if (length) {
+            const line = partialSize ? Buffer.concat([...partial, piece], length) : piece;
+            onProgress(parseData(decoder.decode(line)));
+          }
+          partial = [];
+          partialSize = 0;
+        }
+        if (start < bytesRead) {
+          partialSize += bytesRead - start;
+          if (partialSize > reconstructionRecordLimit) throw Error("Reconstruction progress record is too large.");
+          partial.push(Buffer.from(data.subarray(start)));
+        }
+      }
+    } finally {
+      await file.close();
+    }
+  };
+}
+
+export async function optimizeReference({reference, normalizeLighting, signal, onProgress}) {
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-optimize-"));
+  const controller = new AbortController();
+  let finished;
+  try {
+    const input = join(work, "input" + reference.name.slice(reference.name.lastIndexOf(".")));
+    const output = join(work, "result.json");
+    const progress = join(work, "progress.ndjson");
+    const cancel = join(work, "cancel");
+    const evidence = join(work, "evidence");
+    await writeFile(input, Buffer.from(reference.content, "base64"), {flag:"wx"});
+    const args = ["optimize", input, output, "--progress", progress, "--cancel-file", cancel,
+      "--evidence", evidence, "--max-trials", "6", "--max-seconds", "24"];
+    const runningElectron = Boolean(process.versions.electron);
+    if (runningElectron) args.push("--node", process.execPath);
+    if (normalizeLighting) args.push("--normalize-lighting");
+    let best, running = true, cancellation;
+    const poll = readReconstructionProgress(progress, event => {
+      onProgress(event);
+      if (event.faithful) best = event;
+    });
+    finished = runDiagramTool("diagramengine.vision", args, {timeout:42000, cwd:work, signal:controller.signal,
+      ...(runningElectron && {env:{...process.env, ELECTRON_RUN_AS_NODE:"1"}})})
+      .then(() => null, error => error).finally(() => { running = false; });
+    while (running) {
+      if (signal.aborted && cancellation === undefined) {
+        await writeFile(cancel, "", {flag:"wx"});
+        cancellation = performance.now();
+      }
+      if (cancellation !== undefined && performance.now() - cancellation > 4500) controller.abort();
+      await poll();
+      if (running) await delay(160);
+    }
+    await poll();
+    const problem = await finished;
+    if (problem) {
+      if (!best && signal.aborted) return null;
+      if (best) return {faithful:best.faithful,
+        interrupted:true, stopped:signal.aborted};
+      throw problem;
+    }
+    return parseData(new TextDecoder("utf-8", {fatal:true}).decode(
+      await readBoundedFile(output, reconstructionRecordLimit, "Reconstruction result")));
+  } finally {
+    controller.abort();
+    await finished;
+    await rm(work, {recursive:true, force:true, maxRetries:3, retryDelay:100});
+  }
 }
 
 export async function reconstructionPreview({provider, reference, proposal, model, frame, frameSize, rectification,

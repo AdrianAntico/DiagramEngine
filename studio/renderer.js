@@ -59,7 +59,7 @@ document.querySelector(".skip-workspace").addEventListener("click", event => {
 let applying = false, importingDiagram = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", activeDiagram, activeRevision;
-let reconstructionDraft, boardFrame, reconstructionBusy = false;
+let reconstructionDraft, reconstructionJob, boardFrame, reconstructionBusy = false;
 let pending = Promise.resolve(), recentRequest = 0;
 const status = text => {
   byId("workspace-alert").textContent = "";
@@ -165,6 +165,7 @@ async function receive(state) {
     manifestRefreshAvailability();
     const contextDraft = sameWorkspace && context.value !== lastContext ? context.value : p.context;
     if (!sameWorkspace) {
+      if (reconstructionJob) stopConversion(true);
       if (reconstructionDraft) discardReconstruction(false);
       clearBoardFrame();
       referenceFeedback();
@@ -173,6 +174,7 @@ async function receive(state) {
     activeDiagram = incoming.id;
     activeRevision = p.revision;
     setReferences(p.references, contextDraft);
+    showConversionFindings(previewDiagram.diagramEngine?.Save() ?? incoming);
     if (byId("reconstruction-review").open) {
       const preview = previewDiagram.diagramEngine;
       showReconstructionNotes(preview ? preview.Save() : incoming, preview);
@@ -430,7 +432,7 @@ referenceActualSize.onclick = () => setReferenceActualSize(!referencePreview.has
 function showReference() {
   const ref = references.find(item => item.id === referenceList.value);
   const content = document.createElement(!ref ? "p" : ref.type === "text/plain" ? "pre" : "img");
-  if (!ref) content.textContent = "Paste an image or add a file to see it here.";
+  if (!ref) content.textContent = "Paste or drop an image, or choose Add files.";
   else if (ref.type === "text/plain") content.textContent = ref.content;
   else {
     content.alt = ref.name;
@@ -832,7 +834,7 @@ async function pasteReference(shortcut = false) {
 for (const id of ["paste-reference", "paste-reference-menu"])
   byId(id).onclick = () => pasteReference();
 document.addEventListener("keydown", event => {
-  if (!event.isTrusted || event.defaultPrevented || event.isComposing || event.repeat ||
+  if (reconstructionBusy || !event.isTrusted || event.defaultPrevented || event.isComposing || event.repeat ||
       !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "v" ||
       event.target.closest("input, textarea, select, [contenteditable], dialog[open]") ||
       document.querySelector("dialog[open]")) return;
@@ -847,6 +849,43 @@ document.addEventListener("keydown", event => {
     }
   });
 }, true);
+const workspace = byId("workspace");
+window.addEventListener("dragover", event => {
+  if (!event.dataTransfer?.types.includes("Files")) return;
+  event.preventDefault();
+  const eligible = !reconstructionBusy && !pastingReference && !document.querySelector("dialog[open]");
+  event.dataTransfer.dropEffect = eligible ? "copy" : "none";
+  workspace.toggleAttribute("data-reference-drop", eligible);
+});
+window.addEventListener("dragleave", event => {
+  if (!event.relatedTarget) workspace.removeAttribute("data-reference-drop");
+});
+window.addEventListener("drop", async event => {
+  if (!event.dataTransfer?.types.includes("Files")) return;
+  event.preventDefault();
+  workspace.removeAttribute("data-reference-drop");
+  if (reconstructionBusy || pastingReference || document.querySelector("dialog[open]")) return;
+  const files = [...event.dataTransfer.files];
+  if (!files.length) return;
+  pastingReference = true;
+  updateReconstructionControls();
+  let imported = false;
+  try {
+    await pending;
+    const expected = token;
+    const added = await window.studio.dropReferences(expected, files);
+    showCompare();
+    imported = await selectImportedReference(added[0].id, expected);
+    if (imported) referenceFeedback(added.length === 1 ? "Image added." : added.length + " images added.");
+  } catch (error) {
+    showCompare();
+    referenceFeedback("", operatorMessage(error));
+  } finally {
+    pastingReference = false;
+    updateReconstructionControls();
+    if (imported) byId("convert-image").focus();
+  }
+});
 for (const task of ["handoff", "adopt"]) byId(task).onclick = async () => {
   try {
     await flushSource();
@@ -1115,6 +1154,15 @@ function clearBoardFrame() {
 function updateReconstructionControls() {
   const compatible = references.some(ref => ref.id === referenceList.value && ref.type.startsWith("image/"));
   reconstructionMode.disabled = reconstructionBusy;
+  reconstructionProvider.disabled = reconstructionBusy;
+  referenceList.disabled = reconstructionBusy;
+  byId("remove-reference").disabled = reconstructionBusy || !referenceList.value;
+  byId("add-reference").disabled = byId("import-reference").disabled = reconstructionBusy || pastingReference;
+  const stop = byId("stop-conversion");
+  stop.hidden = !reconstructionJob || reconstructionJob.abandoned;
+  stop.disabled = Boolean(reconstructionJob?.stopping);
+  stop.textContent = reconstructionJob?.stopping ? "Stopping…" :
+    reconstructionDraft?.direct ? "Stop and edit draft" : "Cancel conversion";
   byId("convert-image").disabled = reconstructionBusy || pastingReference || !compatible;
   byId("paste-reference").disabled = byId("paste-reference-menu").disabled = reconstructionBusy || pastingReference;
   byId("generate-reconstruction").disabled = reconstructionBusy || !compatible ||
@@ -1145,7 +1193,7 @@ function updateReconstructionEditControls() {
   resetPreview.hidden = !changed;
   resetPreview.disabled = reconstructionBusy;
   byId("apply-reconstruction").textContent = draft?.direct ? "Use this diagram" : "Apply preview";
-  byId("apply-reconstruction").disabled = reconstructionBusy || !draft?.[reconstructionMode.value];
+  byId("apply-reconstruction").disabled = reconstructionBusy || !draft?.[draft.mode];
   byId("discard-reconstruction").disabled = reconstructionBusy;
   const summary = byId("reconstruction-edit-status");
   const needsConnectionReview = draft?.rasterConnections === 0;
@@ -1239,6 +1287,67 @@ function showProposalReferenceCheck(result) {
   }));
 }
 
+const conversionIssueNames = {
+  region_unmatched: "Source shape not found in the draft",
+  grouping_differs: "Grouping differs from the reference",
+  outline_bounds_differ: "Shape placement or size differs",
+  shape_differs: "Shape outline differs",
+  rendered_text_differs: "Rendered label differs",
+  source_text_unresolved: "Source label needs review",
+  fill_color_differs: "Fill color differs",
+  stroke_color_differs: "Stroke color differs",
+  extra_rendered_region: "Extra shape in the draft",
+  connection_direction_differs: "Connection direction differs",
+  connection_unmatched: "Source connection not found in the draft",
+  arrowhead_differs: "Arrowhead differs",
+  connection_caption_differs: "Connection caption differs",
+  extra_rendered_connection: "Extra connection in the draft",
+  source_stroke_unresolved: "A source line needs review",
+  feedback_unavailable: "The local image comparison was unavailable",
+  feedback_coverage_limit: "Some regions exceeded the local comparison limit",
+  trial_unavailable: "A candidate could not be compared",
+};
+
+function showConversionFindings(diagram, api = previewDiagram.diagramEngine ?? mount.diagramEngine) {
+  const panel = byId("conversion-findings");
+  const report = diagram?.metadata?.reconstruction?.optimization;
+  panel.hidden = !report || typeof report !== "object" || Array.isArray(report);
+  if (panel.hidden) return;
+  const evaluated = report.evaluated, accepted = report.accepted;
+  const counts = Number.isSafeInteger(evaluated) && Number.isSafeInteger(accepted)
+    ? ` Compared ${evaluated} candidate edits and kept ${accepted}.` : "";
+  byId("conversion-summary").textContent = "Recorded when the image was converted." + counts;
+  const ledger = Array.isArray(report.ledger) ? report.ledger : [];
+  const items = ledger.slice(0, 24).filter(item => typeof item?.code === "string").map(({code, target}) => {
+    const row = document.createElement("li");
+    const message = conversionIssueNames[code] ?? "An observation needs review";
+    const object = (target?.kind === "node" ? diagram.nodes : target?.kind === "edge" ? diagram.edges : [])
+      .find(item => item.id === target.id);
+    if (object) {
+      const locate = document.createElement("button");
+      locate.type = "button";
+      locate.textContent = object.label || String(object.id);
+      locate.onclick = async () => {
+        if (!api || api.Save().id !== diagram.id) return;
+        const nodes = target.kind === "node" ? [object.id] : [];
+        const edges = target.kind === "edge" ? [object.id] : [];
+        try {
+          api.Select(nodes, edges);
+          await api.Fit(nodes, edges, true);
+        } catch (error) { diagnostic(error); }
+      };
+      row.append(message + " ", locate);
+    } else row.textContent = message;
+    return row;
+  });
+  if (!items.length) {
+    const row = document.createElement("li");
+    row.textContent = "The comparison did not identify additional differences in the regions it assessed.";
+    items.push(row);
+  }
+  byId("conversion-issues").replaceChildren(...items);
+}
+
 function discardReconstruction(refresh = true) {
   showProposalReferenceCheck(null);
   reconstructionDraft = undefined;
@@ -1246,16 +1355,17 @@ function discardReconstruction(refresh = true) {
   previewDiagram.diagramEngine?.Destroy();
   previewPanel.hidden = true;
   byId("reconstruction-review-actions").hidden = true;
+  showConversionFindings(mount.diagramEngine?.Save());
   updateReconstructionEditControls();
   if (refresh && review.open && mount.diagramEngine) showReconstructionNotes(mount.diagramEngine.Save());
 }
 async function showReconstructionPreview() {
   const draft = reconstructionDraft;
-  const mode = reconstructionMode.value;
-  const raw = draft?.edits.get(mode) ?? draft?.[mode];
-  previewDiagram.diagramEngine?.Destroy();
+  const mode = draft.direct ? "faithful" : reconstructionMode.value;
+  const raw = draft.edits.get(mode) ?? draft[mode];
+  const retained = draft.reuse ? previewDiagram.diagramEngine : null;
+  if (!retained) previewDiagram.diagramEngine?.Destroy();
   draft.mode = mode;
-  byId("apply-reconstruction").disabled = !raw;
   if (!raw) {
     previewPanel.hidden = true;
     updateReconstructionEditControls();
@@ -1264,10 +1374,13 @@ async function showReconstructionPreview() {
     return;
   }
   previewPanel.hidden = false;
-  byId("reconstruction-preview-title").textContent = draft.direct ? "Editable reconstruction" :
-    reconstructionMode.selectedOptions[0].textContent + " preview";
-  const preview = DiagramEngineRuntime.mount(previewDiagram, raw, {mode: "reader"});
+  byId("reconstruction-preview-title").textContent = draft.inProgress ? "Current reconstruction" :
+    draft.direct ? "Editable reconstruction" : reconstructionMode.selectedOptions[0].textContent + " preview";
+  const preview = retained ?? DiagramEngineRuntime.mount(previewDiagram, raw, {mode:"reader"});
+  if (retained) preview.Open(raw);
+  draft.reuse = false;
   draft.changed = false;
+  showConversionFindings(preview.Save(), preview);
   if (review.open) showReconstructionNotes(preview.Save(), preview);
   updateReconstructionEditControls();
   // A newly mounted reader can render before its own camera is initialized.
@@ -1275,23 +1388,27 @@ async function showReconstructionPreview() {
   let fitted = false;
   for (let frame = 0; frame < 12 && !fitted; frame++) {
     await new Promise(resolve=>requestAnimationFrame(resolve));
-    if (previewDiagram.diagramEngine !== preview) return;
+    if (reconstructionDraft !== draft || previewDiagram.diagramEngine !== preview) return;
     const surface = previewDiagram.querySelector(".react-flow");
     if (preview.flow?.viewportInitialized && surface?.clientWidth && surface.clientHeight)
       fitted = await preview.Fit();
   }
-  if (previewDiagram.diagramEngine === preview) {
+  if (reconstructionDraft === draft && previewDiagram.diagramEngine === preview) {
+    if (draft.inProgress) return;
     if (draft.editing) {
       preview.Mode("author");
       await preview.Fit();
-      if (previewDiagram.diagramEngine !== preview) return;
+      if (reconstructionDraft !== draft || previewDiagram.diagramEngine !== preview) return;
     }
     updateReconstructionEditControls();
     const message = fitted ? "Preview ready. Review or edit it before applying." :
       "Preview ready. Use Fit if the whole diagram is outside the view.";
     if (draft.direct) {
-      referenceFeedback("Editable draft ready. Compare it with the original and check the labels and connections.");
-      byId("reconstruction-preview-title").focus();
+      const progressMessage = draft.stopped ? "Conversion stopped. The best available draft is ready to edit." :
+        draft.interrupted ? "Conversion ended early. The best available draft is ready to edit." :
+          "Editable draft ready. Compare it with the original and check the labels and connections.";
+      referenceFeedback(progressMessage);
+      if (byId("workspace").dataset.mode === "reference") byId("reconstruction-preview-title").focus();
     } else status(message);
   }
 }
@@ -1311,7 +1428,7 @@ resetPreview.onclick = () => {
   if (reconstructionBusy || !reconstructionDraft) return;
   const preview = previewDiagram.diagramEngine;
   if (preview?._layoutRunning()) { diagnostic(Error("Cancel the draft layout before resetting.")); return; }
-  reconstructionDraft.edits.delete(reconstructionMode.value);
+  reconstructionDraft.edits.delete(reconstructionDraft.mode);
   showReconstructionPreview().catch(diagnostic);
 };
 previewDiagram.addEventListener("diagramengine:change", event => {
@@ -1329,7 +1446,7 @@ reconstructionProvider.onchange = () => {
 };
 reconstructionModel.onchange = updateReconstructionControls;
 reconstructionMode.addEventListener("change", () => {
-  if (!reconstructionDraft) return;
+  if (!reconstructionDraft || reconstructionDraft.direct) return;
   try { retainReconstructionPreview(); }
   catch (error) { reconstructionMode.value = reconstructionDraft.mode; diagnostic(error); return; }
   showReconstructionPreview().catch(diagnostic);
@@ -1381,12 +1498,75 @@ byId("suggest-board-frame").onclick = async () => {
     boardFrameStatus.textContent = operatorMessage(error);
   } finally { reconstructionBusy = false; updateReconstructionControls(); }
 };
-async function generateReconstruction(confirmed = null, direct = false) {
+async function convertReference() {
   if (reconstructionBusy || pastingReference) return;
-  if (direct && reconstructionProvider.value !== "raster") {
-    reconstructionProvider.value = "raster";
-    reconstructionProvider.onchange();
+  const job = {id:crypto.randomUUID(), referenceId:referenceList.value};
+  reconstructionJob = job;
+  reconstructionBusy = true;
+  updateReconstructionControls();
+  try {
+    await flushSource();
+    await flushVisual();
+    await flushContext();
+    if (job.stopping) {
+      if (!job.abandoned) referenceFeedback("Conversion canceled.");
+      return;
+    }
+    discardReconstruction();
+    delete byId("conversion-status").dataset.phase;
+    referenceFeedback("Reading the image on this computer…");
+    const result = await window.studio.optimizeReconstruction(token, job.referenceId, job.id, normalizePhotoLighting.checked);
+    if (job.abandoned) return;
+    if (!result) {
+      discardReconstruction();
+      referenceFeedback("Conversion canceled.");
+      return;
+    }
+    reconstructionDraft = {...result, edits:new Map(), editing:true, direct:true, reuse:Boolean(reconstructionDraft)};
+    showRasterGuide(result.referenceGuide);
+    byId("reconstruction-review-actions").hidden = false;
+    await showReconstructionPreview();
+  } catch (error) {
+    if (job.abandoned) return;
+    discardReconstruction();
+    status("");
+    referenceFeedback("", operatorMessage(error).trim().replace(/[.!?]$/, "") + ". Your reference and current diagram are still open.");
+  } finally {
+    reconstructionJob = undefined;
+    reconstructionBusy = false;
+    updateReconstructionControls();
   }
+}
+
+function stopConversion(abandoned = false) {
+  const job = reconstructionJob;
+  if (!job) return;
+  job.abandoned ||= abandoned;
+  if (job.stopping) return;
+  job.stopping = true;
+  updateReconstructionControls();
+  if (!job.abandoned) referenceFeedback("Stopping conversion…");
+  window.studio.stopReconstruction(job.id).catch(error => {
+    if (!job.abandoned) diagnostic(error);
+  });
+}
+
+window.studio.onReconstructionProgress(update => {
+  const job = reconstructionJob;
+  if (!job || job.abandoned || job.id !== update.id) return;
+  if (!job.stopping) referenceFeedback(update.message);
+  const status = byId("conversion-status");
+  status.dataset.phase = update.phase;
+  if (!update.faithful || reconstructionDraft?.faithful === update.faithful) return;
+  reconstructionDraft = {...update, edits:new Map(), direct:true, inProgress:true, reuse:Boolean(reconstructionDraft)};
+  byId("reconstruction-review-actions").hidden = false;
+  showReconstructionPreview().catch(error => {
+    if (!job.abandoned) diagnostic(error);
+  });
+});
+
+async function generateReconstruction(confirmed = null) {
+  if (reconstructionBusy || pastingReference) return;
   const referenceId = referenceList.value, provider = reconstructionProvider.value, model = reconstructionModel.value;
   const checkReference = provider === "proposal" && checkProposalReference.checked;
   const normalizeLighting = provider === "raster" && normalizePhotoLighting.checked;
@@ -1397,27 +1577,24 @@ async function generateReconstruction(confirmed = null, direct = false) {
     await flushVisual();
     await flushContext();
     discardReconstruction();
-    referenceFeedback(direct ? "Converting image on this computer…" : "");
+    referenceFeedback();
     status("Interpreting the selected reference…");
     const result = await window.studio.reconstructionPreview(token, referenceId, provider, model, confirmed,
-                                                               checkReference, normalizeLighting, direct);
+                                                               checkReference, normalizeLighting);
     if (!result) { status("Reconstruction canceled."); return; }
     if (referenceList.value !== referenceId || reconstructionProvider.value !== provider)
       throw Error("The selected reference or interpreter changed. Generate a fresh preview.");
-    reconstructionDraft = {...result, edits: new Map(), editing: direct, direct};
+    reconstructionDraft = {...result, edits:new Map(), editing:false};
     showProposalReferenceCheck(result.referenceCheck);
     showRasterGuide(result.referenceGuide);
     byId("reconstruction-review-actions").hidden = false;
     if (confirmed) byId("reconstruction-tools").open = true;
     await showReconstructionPreview();
-  } catch (error) {
-    if (direct) {
-      status("");
-      referenceFeedback("", operatorMessage(error).trim().replace(/[.!?]$/, "") + ". Your reference and current diagram are still open.");
-    } else diagnostic(error);
-  } finally { reconstructionBusy = false; updateReconstructionControls(); }
+  } catch (error) { diagnostic(error); }
+  finally { reconstructionBusy = false; updateReconstructionControls(); }
 }
-byId("convert-image").onclick = () => generateReconstruction(null, true);
+byId("convert-image").onclick = convertReference;
+byId("stop-conversion").onclick = () => stopConversion();
 byId("generate-reconstruction").onclick = () => generateReconstruction();
 byId("confirm-board-frame").onclick = () => {
   if (!boardFrame) return;
@@ -1433,7 +1610,7 @@ byId("discard-reconstruction").onclick = () => {
 };
 byId("apply-reconstruction").onclick = async () => {
   if (!reconstructionDraft || reconstructionBusy) return;
-  const draft = reconstructionDraft, mode = reconstructionMode.value;
+  const draft = reconstructionDraft, mode = draft.mode;
   const preview = previewDiagram.diagramEngine;
   reconstructionBusy = true;
   byId("apply-reconstruction").disabled = true;
@@ -1455,7 +1632,6 @@ byId("apply-reconstruction").onclick = async () => {
   finally {
     reconstructionBusy = false;
     if (draft.editing && previewDiagram.diagramEngine === preview) preview.Mode("author");
-    byId("apply-reconstruction").disabled = !reconstructionDraft?.[reconstructionMode.value];
     updateReconstructionControls();
   }
 };

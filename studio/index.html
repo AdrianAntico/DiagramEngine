@@ -104,8 +104,9 @@
       <button type="button" id="paste-reference" aria-keyshortcuts="Control+V Meta+V">Paste image</button>
       <button id="add-reference">Add files</button>
       <button type="button" id="convert-image" class="accent" disabled aria-describedby="conversion-help">Convert image</button>
+      <button type="button" id="stop-conversion" hidden>Cancel conversion</button>
     </div>
-    <p id="conversion-help" class="context-label">Converts supported flowcharts into editable diagrams on this computer.</p>
+    <p id="conversion-help" class="context-label">Paste or drop an image, then convert it into an editable draft on this computer.</p>
     <p id="conversion-status" class="context-label" role="status"></p>
     <p id="conversion-error" class="context-label" role="alert"></p>
     <div class="reference-controls">
@@ -113,7 +114,7 @@
       <button id="remove-reference">Remove file</button>
       <button type="button" id="reference-actual-size" aria-pressed="false" aria-controls="reference-preview" hidden>Actual size</button>
     </div>
-    <div id="reference-preview"><p>Paste an image or add a file to see it here.</p></div>
+    <div id="reference-preview"><p>Paste or drop an image, or choose Add files.</p></div>
     <details id="raster-connection-guide" class="context-label" hidden>
       <summary>Confirm a connection on the reference</summary>
       <p>Click the source and then the arrow's target on the reference image, or choose both below.</p>
@@ -186,6 +187,11 @@
         <p>The check uses the original proposal in source image pixels. Preview edits and redesigns are separate.</p>
         <ul id="proposal-reference-issues"></ul>
       </details>
+    </details>
+    <details id="conversion-findings" class="context-label" hidden>
+      <summary>Conversion findings</summary>
+      <p id="conversion-summary"></p>
+      <ul id="conversion-issues"></ul>
     </details>
     <details id="reconstruction-review" class="context-label">
       <summary>Review uncertain objects</summary>

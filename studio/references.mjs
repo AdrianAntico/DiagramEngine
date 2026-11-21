@@ -7,6 +7,10 @@ const textTypes = [".md", ".txt", ".py", ".r", ".sql", ".json", ".yaml", ".yml",
 const max = 8 * 1024 * 1024;
 const maxClipboardPixels = 16_000_000;
 
+function referenceBytes(item) {
+  return Buffer.byteLength(item.content, item.type === "text/plain" ? "utf8" : "base64");
+}
+
 function signature(bytes, type) {
   if (type === "image/png") return bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"));
   if (type === "image/jpeg") return bytes.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"));
@@ -38,13 +42,25 @@ export function checkReferences(items) {
   return items;
 }
 
-export async function readReference(path) {
+export async function readReference(path, limit = max) {
   const name = basename(path), ext = extname(name).toLowerCase();
   const type = imageTypes[ext] || (textTypes.includes(ext) ? "text/plain" : null);
   if (!type) throw Error("Choose a PNG, JPEG, WebP, or supported text document");
-  const bytes = await readBoundedFile(path, max, "Reference");
+  const bytes = await readBoundedFile(path, limit, "Reference");
   const content = type === "text/plain" ? new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes) : bytes.toString("base64");
   return checkReferences([{id: randomUUID(), name, type, content}])[0];
+}
+
+export async function readReferenceFiles(paths, existing) {
+  if (paths.length > 20 - existing.length) throw Error("Use up to 20 reference files");
+  let remaining = max - existing.reduce((total, item) => total + referenceBytes(item), 0);
+  const imported = [];
+  for (const path of paths) {
+    const reference = await readReference(path, remaining);
+    imported.push(reference);
+    remaining -= referenceBytes(reference);
+  }
+  return imported;
 }
 
 export async function readClipboardReference(clipboard, preferText = false) {
