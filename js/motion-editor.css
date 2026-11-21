@@ -1,0 +1,96 @@
+.de-authoring-dialog:has(.de-motion-editor) {
+  width: min(720px, calc(100% - 24px));
+  max-height: min(88dvh, 740px);
+}
+
+.de-motion-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.de-motion-editor .de-authoring-fields {
+  padding-block-start: 5px;
+}
+
+.de-motion-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.de-motion-editor select,
+.de-motion-editor input {
+  width: 100%;
+}
+
+.de-motion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: 8px 12px;
+  align-items: end;
+}
+
+.de-motion-editor .de-motion-check {
+  flex-direction: row;
+  align-items: center;
+  margin-block: 6px;
+}
+
+.de-motion-check input {
+  width: auto;
+}
+
+.de-motion-editor fieldset,
+.de-motion-editor details {
+  padding: 9px 11px;
+  margin: 9px 0;
+  min-width: 0;
+  border: 1px solid var(--de-line);
+  border-radius: 8px;
+}
+
+.de-motion-editor fieldset > button,
+.de-motion-track > button {
+  margin-top: 8px;
+}
+
+.de-motion-track > button + button {
+  margin-left: 6px;
+}
+
+.de-motion-editor summary {
+  font-weight: 650;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.de-motion-editor summary:focus-visible {
+  outline: 2px solid var(--de-accent);
+  outline-offset: 2px;
+}
+
+.de-motion-editor details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.de-motion-editor .de-motion-frame {
+  display: grid;
+  grid-template-columns: minmax(5rem, 1fr) minmax(8rem, 2fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.de-motion-editor p.de-motion-error {
+  color: var(--de-ink);
+  margin: 0 12px 8px;
+  padding: 8px 11px;
+  border-inline-start: 3px solid var(--de-accent);
+  background: var(--de-bg);
+}
+
+@media (max-width: 420px) {
+  .de-motion-editor .de-motion-frame { grid-template-columns: 1fr; }
+  .de-motion-editor .de-motion-frame button { justify-self: start; }
+}
