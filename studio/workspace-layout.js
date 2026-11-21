@@ -10,7 +10,9 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
     persist(settings);
   });
   const split = workspace.querySelector("#workspace-divider");
-  const compact = matchMedia("(max-width: 820px)");
+  const compactSplit = matchMedia("(max-width: 720px)");
+  const compactCompare = matchMedia("(max-width: 600px)");
+  const stacked = () => (workspace.dataset.mode === "reference" ? compactCompare : compactSplit).matches;
   const restored = new WeakSet();
   let dragging;
   const visual = diagram.closest("#visual-pane");
@@ -23,9 +25,13 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
     });
   }
   const primaryPane = () => workspace.dataset.mode === "reference" ? "reference-pane" : "code-pane";
-  const axis = () => compact.matches ? "y" : "x";
-  const paneKey = () => workspace.dataset.mode + (compact.matches ? "Height" : "Width");
-  const maximum = element => isProperties(element) ? 95 : compact.matches ? 52 : 65;
+  const axis = () => stacked() ? "y" : "x";
+  const paneKey = () => workspace.dataset.mode + (stacked() ? "Height" : "Width");
+  const maximum = element => {
+    if (isProperties(element)) return 95;
+    if (!stacked()) return 65;
+    return workspace.dataset.mode === "reference" ? 36 : 52;
+  };
   const valueFor = element => Math.min(maximum(element), settings[settingFor(element)]);
 
   function syncDivider() {
@@ -38,7 +44,7 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
     if (key in settings) {
       workspace.style.setProperty("--workspace-leading", valueFor(split) + "%");
       split.setAttribute("aria-controls", primaryPane());
-      split.setAttribute("aria-orientation", compact.matches ? "horizontal" : "vertical");
+      split.setAttribute("aria-orientation", stacked() ? "horizontal" : "vertical");
       split.setAttribute("aria-valuemax", String(maximum(split)));
       split.setAttribute("aria-valuenow", String(valueFor(split)));
     }
@@ -76,7 +82,8 @@ export function bindWorkspace({workspace, diagram, buttons, editor, initial, per
     if (save) persist(settings);
   }
   for (const button of buttons) button.onclick = () => choose(button.dataset.mode, true);
-  compact.addEventListener("change", position);
+  compactSplit.addEventListener("change", position);
+  compactCompare.addEventListener("change", position);
 
   const isProperties = element => element.classList.contains("de-properties-divider");
   const isDivider = element => element === split || isProperties(element);

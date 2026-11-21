@@ -108,6 +108,8 @@ Show every declared layer before this export. Locked visible layers are supporte
 
 ## Arrange the workspace
 
+Use **New**, **Open project**, or **Save project** from the top bar. In **Diagram**, the canvas keeps common commands close. Add a node or connection, select a native object, and use **Edit label** or **Object properties**. Drag resize handles to change shape geometry. Select a connector to change its endpoints. Grouping, arrangement, path tools, and playback are under **Canvas tools**. **Tools** in the project bar opens Visual design, dependency analysis, and keyboard shortcuts.
+
 The authoring dock keeps **Layers**, **Shape library**, **Find**, and **Properties**
 beside the canvas in wide windows and below it in narrow ones. Use **Hide panel**
 for more drawing room. Find accepts labels, typed IDs, and layer names. Select
@@ -118,7 +120,7 @@ Use **Up** and **Down** when the dock is below the canvas. **Shift** makes
 larger adjustments. Studio remembers the active panel, the separate dock
 proportions, Split and Compare sizes, and open Properties sections in your
 profile. Switching dock panels keeps the viewport, selection, and applicable
-Properties draft. See the [professional workspace checks](PROFESSIONAL-WORKSPACE.md).
+Properties draft. Scroll the code, source image, or Properties pane independently. **Fit** frames the diagram for the current canvas size. See the [professional workspace checks](PROFESSIONAL-WORKSPACE.md).
 
 Use **Edit properties** next to a Find result to select that object and focus its
 label without moving the canvas. **Ctrl+Enter** (or **Cmd+Enter**) does the same
@@ -142,11 +144,11 @@ and wire a new shape with one undoable edit. Use [Preview slide layout](SLIDE-LA
 
 ## Reconstruct from a reference
 
-Paste a copied image with Ctrl/Cmd+V outside text fields, or open **Compare** and paste, drop or select a file. Choose **Convert image**. Studio shows the first editable candidate beside the reference while it checks refinements locally. Choose **Stop and edit draft** to keep the best available version. Review **Conversion findings** and the editable objects, then choose **Use this diagram** to apply it. Undo restores the previous diagram and source. If the reader finds no supported structure, Studio reports why and keeps the current diagram and image available. [Incremental workflow and evidence](../docs/INCREMENTAL-RECONSTRUCTION.md)
+Paste a copied image with Ctrl/Cmd+V outside text fields, or open **Compare** and paste, drop or select a file. Choose **Convert image**. Studio shows the first editable candidate beside the reference while it checks refinements locally. Choose **Stop and edit draft** to keep the best available version. Click a shape to edit it, or open **Review findings** to examine a specific question. Choose **Use this diagram** when the draft is ready. Undo restores the previous diagram and source. If the reader finds no supported structure, Studio reports why and keeps the current diagram and image available. [Incremental workflow and evidence](../docs/INCREMENTAL-RECONSTRUCTION.md)
 
-For advanced controls, open **Reconstruct from image**. The reader detects closed boxes, rounded rectangles, diamonds and axis-aligned ovals. It reads supported visible nesting and straight arrows with independently visible heads and endpoint contacts. Windows OCR reads labels when the system has an OCR language installed. Check the proposed labels and arrows against the image. [Independent reference results](../docs/qualification/INDEPENDENT-FLOWCHARTS.md)
+For advanced controls, choose **Conversion options**, then **Reconstruct from image**. The reader detects closed boxes, rounded rectangles, diamonds and axis-aligned ovals. It reads supported visible nesting and straight arrows with independently visible heads and endpoint contacts. Windows OCR reads labels when the system has an OCR language installed. Check the proposed labels and arrows against the image. [Independent reference results](../docs/qualification/INDEPENDENT-FLOWCHARTS.md)
 
-For a board photographed at a tilt, open **Correct a skewed board** beneath the reference image and choose **Suggest board corners**. Inspect the outline when one is available. Add or correct its corners by selecting a corner and clicking inside the displayed image, or enter X and Y values using the source-pixel fields. Studio shows the encoded image orientation while placing corners. Enter a working width and height proportional to the board.
+For a board photographed at a tilt, open **Correct a skewed board** under **Conversion options** and choose **Suggest board corners**. Inspect the outline when one is available. Add or correct its corners by selecting a corner and clicking inside the displayed image, or enter X and Y values using the source-pixel fields. Studio shows the encoded image orientation while placing corners. Enter a working width and height proportional to the board.
 
 **Confirm frame and preview** prepares an editable reconstruction. **Apply preview** remains a separate action. The retained diagram and its generated Python source record the original image hash, source corners, working size, and rectified-pixel hash. Check detected topology and labels against the reference.
 

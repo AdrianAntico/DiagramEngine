@@ -1,6 +1,6 @@
 # Incremental image reconstruction
 
-In Diagram Studio, paste a copied image, drop a PNG, JPEG or WebP file into Compare, or use **Add files**. Choose **Convert image**. Studio shows the first native draft while refinement runs locally. **Stop and edit draft** keeps the best draft already found. **Use this diagram** applies the draft as one undoable project edit. The original reference stays with the project. Use **Review uncertain objects** and **Conversion findings** to check what the reader could establish.
+In Diagram Studio, paste a copied image, drop a PNG, JPEG or WebP file into Compare, or use **Add files**. Choose **Convert image**. Studio shows the first native draft while refinement runs locally. **Stop and edit draft** keeps the best draft already found. **Use this diagram** applies the draft as one undoable project edit. The original reference stays with the project. Open **Review findings** when you want to examine a connection, shape, or label. You can edit and use the draft with findings still open.
 
 The standard workflow uses the installed raster reader and native renderer. It runs offline with Pillow, NumPy, and a local OCR installation where available. Pixel feedback uses Playwright with an installed Chrome or Edge browser on Windows or a configured Playwright Chromium runtime. With no compatible browser, Studio can still offer its initial editable interpretation. No hosted model, API key or separate agent is needed.
 

@@ -80,6 +80,20 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
     assert.equal(standard.inspector.overflow,"auto");
     assert.equal(standard.tools.overflow,"visible");
     await capture("standard");
+    const toolTrigger = button("Canvas tools");
+    await toolTrigger.click();
+    const canvasTools = page.locator("#diagram [popover]:popover-open");
+    assert.ok(await canvasTools.evaluate(panel => {
+      const bounds = panel.getBoundingClientRect();
+      return bounds.top >= 0 && bounds.bottom <= innerHeight && bounds.right <= innerWidth;
+    }));
+    await page.keyboard.press("Escape");
+    await canvasTools.waitFor({state:"hidden"});
+    assert.ok(await toolTrigger.evaluate(button => document.activeElement === button));
+    await button("Tools").click();
+    await button("Keyboard shortcuts").click();
+    await page.locator("#shortcuts-dialog").waitFor();
+    await page.keyboard.press("Escape");
 
     const propertyDivider = page.getByRole("separator",{name:"Resize authoring panel"});
     const original = standard.inspector.width;

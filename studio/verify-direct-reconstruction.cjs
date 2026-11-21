@@ -28,7 +28,8 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
   let app = await launch("profile");
   const ceiling = setTimeout(() => app?.process().kill(), 120000);
   ceiling.unref();
-  async function capture(name) {
+  async function capture(page, name) {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const image = await app.evaluate(async ({BrowserWindow}) => {
       const window = BrowserWindow.getAllWindows()[0];
       if (window.isVisible()) throw Error("Verification window is visible.");
@@ -95,6 +96,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     await page.getByRole("heading", {name:"Current reconstruction"}).waitFor();
     await page.locator(draft + " .react-flow__node").first().waitFor();
     const firstDraftTimeMs = Date.now() - started;
+    await capture(page, "00-first-candidate");
     await page.getByRole("heading", {name:"Editable reconstruction"}).waitFor();
     await page.waitForFunction(selector => document.querySelector(selector).diagramEngine?.Inspect().mode === "author", draft);
     await page.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled);
@@ -109,7 +111,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       [[labels[0], labels[1], "directed"], [labels[1], labels[2], "directed"], [labels[1], labels[3], "directed"]]);
     assert.deepEqual(await doc(target), original);
 
-    await capture("01-editable-draft");
+    await capture(page, "01-editable-draft");
     const first = page.locator(draft + " .react-flow__node").filter({hasText:labels[0]});
     const box = await first.boundingBox();
     assert.ok(box?.width && box.height);
@@ -160,7 +162,14 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     assert.equal(await page.locator("#workspace-alert").textContent(), "");
     const exported = await readFile(svg, "utf8");
     assert.match(exported, /^<svg /);
-    assert.match(exported, /Collect and verify requests/);
+    const [exportedLabel, exportedCaption, exportedEdges] = await page.evaluate(({svg, id}) => {
+      const output = new DOMParser().parseFromString(svg, "image/svg+xml");
+      const node = [...output.querySelectorAll("[data-node-id]")].find(item => item.dataset.nodeId === JSON.stringify(id));
+      return [[...node.querySelectorAll("tspan")].map(item => item.textContent).join(" "),
+        output.querySelector("[data-edge-label-id] text").textContent, output.querySelectorAll("path[data-edge-id]").length];
+    }, {svg:exported, id:applied.nodes[0].id});
+    assert.deepEqual([exportedLabel, exportedCaption, exportedEdges],
+      ["Collect and verify requests", "Validated request", 3]);
     assert.deepEqual(errors, []);
     await close(app);
 
@@ -239,7 +248,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
           workspace:document.querySelector("#workspace").scrollTop, page:scrollY,
           viewport:root.diagramEngine.flow.getViewport()};
       }, draft);
-      await freshButton("Review findings").click();
+      await reopened.locator("#open-reconstruction-review").click();
       await reopened.locator("#reconstruction-review").waitFor();
       await reopened.locator("#reference-advanced > summary").click();
       await reopened.locator("#reconstruction-tools > summary").click();
@@ -255,13 +264,15 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       assert.deepEqual(after.rect, before.rect);
       assert.deepEqual(after.viewport, before.viewport);
       assert.ok(after.hit);
-      await capture("02-dense-reference-after-wheel");
+      await capture(reopened, "02-dense-reference-after-wheel");
       const sizes = [];
-      for (const [width, height] of [[1040, 710], [780, 760], [1400, 920]]) {
+      for (const [width, height] of [[1040, 710], [780, 760], [620, 720], [560, 780], [1400, 920]]) {
         await app.evaluate(({BrowserWindow}, [w,h]) => BrowserWindow.getAllWindows()[0].setContentSize(w,h), [width,height]);
         await reopened.waitForFunction(w => Math.abs(innerWidth - w) <= 2, width);
         await reopened.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const result = await measure();
+        if (!result.hit || result.rect.height < 100 || result.rect.bottom > result.height + 1)
+          await capture(reopened, "resize-failure-" + width);
         assert.ok(result.rect.height >= 100 && result.rect.bottom <= result.height + 1 && result.hit, JSON.stringify(result));
         assert.deepEqual(result.viewport, before.viewport);
         sizes.push({window:[result.width,result.height], canvas:[result.rect.width,result.rect.height]});
@@ -278,7 +289,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
         .some(node => node.contains(document.elementFromPoint(
           node.getBoundingClientRect().left + node.clientWidth * 0.1,
           node.getBoundingClientRect().top + node.clientHeight * 0.1))), draft);
-      await capture("03-dense-reference-after-fit");
+      await capture(reopened, "03-dense-reference-after-fit");
       layout = {referenceWheelBefore:before, referenceWheelAfter:after, sizes, modes:4};
     }
     assert.equal(JSON.parse((await reopened.evaluate(() => window.studio.state())).project).references.length, 3);

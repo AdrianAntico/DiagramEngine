@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
+const {existsSync} = require("node:fs");
 const {mkdir, mkdtemp, readFile, writeFile} = require("node:fs/promises");
-const {join, resolve} = require("node:path");
+const {dirname, join, resolve} = require("node:path");
 const {openFindings, selectFinding, openReconstructionTools} = require("./verify-review-navigation.cjs");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
@@ -21,8 +22,9 @@ async function session(studioDirectory, folder, paths, run) {
   const profile = await mkdtemp(join(folder,"profile-"));
   const env = {...process.env, DIAGRAMENGINE_STUDIO_PROFILE:profile};
   delete env.ELECTRON_RUN_AS_NODE;
+  const checkout = existsSync(join(dirname(executable), "resources", "app")) ? [] : [resolve(studioDirectory)];
   const app = await _electron.launch({executablePath:executable,
-    args:[resolve(studioDirectory),"--studio-background","--disable-backgrounding-occluded-windows","--disable-renderer-backgrounding"],
+    args:[...checkout,"--studio-background","--disable-backgrounding-occluded-windows","--disable-renderer-backgrounding"],
     cwd:folder, env, timeout:15000});
   const watchdog = setTimeout(() => app.process().kill(), 65000);
   watchdog.unref();
@@ -121,6 +123,15 @@ async function enterReview(page, button) {
     await button("Generate preview").click();
     await page.waitForFunction(selector => document.querySelector(selector).diagramEngine?.Inspect().mode === "reader",draft);
     const initial = await snapshot(draft);
+    const reader = page.locator(draft);
+    await reader.getByRole("button", {name:"zoom in",exact:false}).click();
+    await page.waitForFunction(({draft, zoom}) => document.querySelector(draft).diagramEngine.flow.getViewport().zoom !== zoom,
+      {draft, zoom:initial.viewport.zoom});
+    await reader.getByRole("button", {name:"Home",exact:true}).click();
+    await page.waitForFunction(({draft, view}) => {
+      const camera = document.querySelector(draft).diagramEngine.flow.getViewport();
+      return ["x", "y", "zoom"].every(key => Math.abs(camera[key] - view[key]) < 0.001);
+    }, {draft, view:initial.document.ViewportParams});
     await button("Edit preview").click();
     await page.waitForFunction(selector => document.querySelector(selector).diagramEngine?.Inspect().mode === "author",draft);
     await enterReview(page,button);
@@ -181,11 +192,11 @@ async function enterReview(page, button) {
     assert.deepEqual((await snapshot(active)).document,untouched.document);
     await page.waitForFunction(() => document.activeElement.getAttribute("aria-label") === "Correct label for Read manifest");
 
-    await page.locator(draft).getByRole("button",{name:"Undo",exact:true}).click();
+    await button("Undo draft edit").click();
     await selectFinding(page, "labels", "Verify digesl");
     await correctButton(page,"Verify digesl").waitFor();
     assert.deepEqual(withoutView((await snapshot(draft)).document),withoutView(initial.document));
-    await page.locator(draft).getByRole("button",{name:"Redo",exact:true}).click();
+    await button("Redo draft edit").click();
     assert.deepEqual(withoutView((await snapshot(draft)).document),expectedLabel(initial.document,"nodes",1,corrected));
 
     await button("Apply preview").click();

@@ -79,13 +79,13 @@ const digest = bytes => createHash("sha256").update(bytes).digest("hex");
     await button("Generate preview").click();
     const review = page.locator("#reconstruction-edit-status[data-connection-review]");
     await review.waitFor();
-    assert.match(await review.textContent(), /choose Edit preview/);
+    assert.match(await review.textContent(), /No connections were recovered/);
     const initial = await inspect(draft);
     assert.equal(initial.document.nodes.length, 11);
     assert.deepEqual(initial.document.edges, []);
     assert.equal(initial.mode, "reader");
     await button("Edit preview").click();
-    assert.match(await review.textContent(), /use Add connection/);
+    assert.match(await review.textContent(), /Add the links you can confirm/);
     assert.equal((await inspect(draft)).engineId, initial.engineId);
 
     const discussion = initial.document.nodes.find(node => node.label === "Discussion");

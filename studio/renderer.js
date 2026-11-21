@@ -1197,6 +1197,8 @@ function updateReconstructionEditControls() {
   const changed = !!preview && !!draft && (draft.edits.has(draft.mode) || draft.changed);
   editPreview.hidden = Boolean(draft?.direct);
   editPreview.disabled = reconstructionBusy || !preview;
+  byId("open-reconstruction-review").disabled = Boolean(draft?.inProgress);
+  refreshHistoryControls();
   editPreview.textContent = draft?.editing ? "Finish editing" : "Edit preview";
   resetPreview.hidden = !changed;
   resetPreview.disabled = reconstructionBusy;
@@ -1360,7 +1362,6 @@ editPreview.onclick = async () => {
     preview.Mode(reconstructionDraft.editing ? "author" : "reader");
     updateReconstructionEditControls();
     if (review.open) refreshReconstructionNotes();
-    await preview.Fit();
   } catch (error) { diagnostic(error); }
 };
 resetPreview.onclick = () => {
@@ -1713,10 +1714,12 @@ function reviewButton(text, action, click, name = text) {
   return button;
 }
 
-function appendSourceContext(card, bounds, preview) {
-  // Only the direct draft carries a source binding in original image pixels.
-  const guide = preview && reconstructionDraft?.direct && reconstructionDraft.referenceGuide;
-  if (!bounds || guide?.referenceId !== referenceList.value) return;
+function appendSourceContext(card, finding, preview) {
+  const guide = preview && reconstructionDraft?.referenceGuide;
+  if (guide?.referenceId !== referenceList.value) return;
+  const region = finding.kind === "nodes" && guide.regions.find(item => item.id === finding.object?.id);
+  const bounds = finding.sourceBounds ?? (region ? [region.x, region.y, region.width, region.height] : null);
+  if (!bounds) return;
   const source = referencePreview.querySelector("img");
   if (!source?.complete || !source.naturalWidth) return;
   const [x, y, width, height] = bounds;
@@ -1769,7 +1772,7 @@ function reviewFindingCard(finding, diagram, preview) {
     evidence.append(list);
     card.append(evidence);
   }
-  appendSourceContext(card, finding.sourceBounds, preview);
+  appendSourceContext(card, finding, preview);
   const actions = reviewElement("div", null, "reconstruction-finding-actions");
   const locate = () => locateReconstructionFinding(finding, diagram.id, preview);
   if (object) {
@@ -1797,7 +1800,7 @@ function reviewFindingCard(finding, diagram, preview) {
             if (!api || api.Inspect().mode !== "author") return;
             const canvas = preview ? previewDiagram : mount;
             const selector = finding.group === "labels" ? 'button[aria-label="Edit label"]' :
-              preview ? 'button[aria-label="Properties"]' : '[data-dock-tab="properties"]';
+              'button[data-dock-tab="properties"]';
             const edit = canvas.querySelector(selector + ":not([disabled])");
             if (!edit) {
               api._canvas?.focus({preventScroll:true});
@@ -1850,7 +1853,7 @@ function showReconstructionNotes(diagram, preview = null, projectSession = token
   }
   const breakdownLabel = byId("reconstruction-review-breakdown");
   breakdownLabel.hidden = !breakdown.length;
-  breakdownLabel.textContent = breakdown.join(" ? ");
+  breakdownLabel.textContent = breakdown.join(" \u00b7 ");
   if (!reviewFilter.options.length || Array.from(reviewFilter.options).some((option, index) =>
       options[index]?.text !== option.text || options[index]?.value !== option.value) ||
       options.length !== reviewFilter.options.length) reviewFilter.replaceChildren(...options);
@@ -1859,9 +1862,9 @@ function showReconstructionNotes(diagram, preview = null, projectSession = token
   const selectedIndex = visibleFindings.findIndex(item => item.key === selectedFinding);
   reviewIndex = selectedIndex < 0 ? Math.max(0, Math.min(reviewIndex, visibleFindings.length - 1)) : selectedIndex;
   const finding = visibleFindings[reviewIndex];
-  selectedFinding = finding?.key;
+  if (review.open) selectedFinding = finding?.key;
 
-  const summary = findings.length ? `${remaining.length} to review${waiting ? ` ? ${waiting} deferred` : ""}` : "No open findings";
+  const summary = findings.length ? `${remaining.length} to review${waiting ? ` \u00b7 ${waiting} deferred` : ""}` : "No open findings";
   reviewSummary.textContent = summary;
   const comparisons = byId("conversion-findings");
   comparisons.hidden = !report;
@@ -1892,7 +1895,7 @@ function showReconstructionNotes(diagram, preview = null, projectSession = token
     reviewDeferred.hidden = waiting === 0;
     reviewDeferred.textContent = `Return ${waiting} deferred ${waiting === 1 ? "finding" : "findings"} to review`;
     reviewRange.textContent = finding ?
-      `${reviewIndex + 1} of ${visibleFindings.length} ? ${findingGroups[finding.group]}` :
+      `${reviewIndex + 1} of ${visibleFindings.length} \u00b7 ${findingGroups[finding.group]}` :
       waiting ? "All remaining findings are deferred." : "No open findings.";
     list.replaceChildren(...(finding ? [reviewFindingCard(finding, diagram, preview)] : []));
     if (hadFocus) focusReconstructionNote(hadFocus);
@@ -1946,13 +1949,38 @@ function showDiagram() {
   visual.focus();
 }
 let historyPending = false;
+let projectHistoryAvailability = {undo:false, redo:false};
+const inDraft = () => Boolean(reconstructionDraft) && byId("workspace").dataset.mode === "reference";
+function refreshHistoryControls() {
+  const draft = inDraft();
+  const allowed = draft
+    ? (reconstructionDraft.editing && !reconstructionBusy ? previewDiagram.diagramEngine?.Inspect().history : null)
+    : projectHistoryAvailability;
+  for (const direction of ["undo", "redo"]) {
+    const button = byId("project-" + direction);
+    const label = button.textContent + (draft ? " draft edit" : " project edit");
+    button.disabled = !allowed?.[direction];
+    button.setAttribute("aria-label", label);
+    button.title = label;
+  }
+}
 function setHistoryControls({undo, redo}) {
-  byId("project-undo").disabled = !undo;
-  byId("project-redo").disabled = !redo;
+  projectHistoryAvailability = {undo, redo};
+  refreshHistoryControls();
 }
 window.studio.onHistory(setHistoryControls);
+for (const mode of document.querySelectorAll("button[data-mode]"))
+  mode.addEventListener("click", () => queueMicrotask(refreshHistoryControls));
 async function restoreHistory(direction) {
   if (historyPending || projectActionPending || byId("project-" + direction).disabled) return;
+  if (inDraft()) {
+    try {
+      const draft = previewDiagram.diagramEngine;
+      if (direction === "undo") draft?.Undo();
+      else draft?.Redo();
+    } catch (error) { diagnostic(error); }
+    return;
+  }
   historyPending = true;
   try {
     const expected = token;
