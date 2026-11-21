@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .raster_block_arrows import block_arrow_routes, chromatic_backdrop
+from .raster_chromatic_frames import chromatic_frames, read_frame_titles
 from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
 from .raster_hollow_dashes import hollow_dashed_routes
 from .raster_neutral_frames import _Frame, neutral_frames
@@ -1976,12 +1977,21 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         record_rules.update(faint_records)
         boxes.extend(faint_records)
     repaired, local, polygons = {}, {}, {}
+    color_frames = []
     native_scale = 1
     if backdrop is not None:
         detected = _enclosed_outlines(ink, boxes, np)
         solid = {}
     elif contrast is None:
+        confirmed_boxes = boxes
         boxes = _faint_enclosures(boxes, luminance, np)
+        if not inverted:
+            color_frames = chromatic_frames(rgb, luminance, confirmed_boxes, np, _rectangles, _contains)
+            color_frames = [box for box in color_frames if not any(
+                max(abs(a - b) for a, b in zip(box, old)) <= 3 for old in boxes)]
+            if len(boxes) + len(color_frames) > 250:
+                color_frames = []
+            boxes.extend(color_frames)
         detected = _enclosed_outlines(ink, boxes, np, compact=True)
         solid = _solid_contours(rgb, luminance, (*boxes, *detected), np)
         detected.update(solid)
@@ -2061,6 +2071,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                                                    inverted=inverted, image=flattened if contrast is None else None,
                                                    native_scale=native_scale)
     record_text = refine_record_labels(flattened, boxes, record_rules, nodes, words, np, native_scale=native_scale)
+    group_titles = read_frame_titles(flattened, color_frames, boxes, nodes, np)
     for node, box in zip(nodes, boxes):
         if box in repaired:
             node["uncertainty"] += " Small gaps in the photographed outline required reviewable closure."
@@ -2086,6 +2097,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             **({"vertices": node["vertices"]} if "vertices" in node else {}),
             **({"outline_preparation": "bounded_gap_closure"} if boxes[i] in repaired else {}),
             **({"outline_preparation": "faint_record_rails"} if boxes[i] in faint_records else {}),
+            **({"outline_preparation": "chromatic_frame_rails"} if boxes[i] in color_frames else {}),
+            **({"group_title": group_titles[node["id"]]} if node["id"] in group_titles else {}),
             **({"outline_preparation": "local_inward_notch"}
                if i in outlines and outlines[i].local_notch and boxes[i] not in repaired else {}),
             **({"outline_preparation": "local_flat_backing"} if boxes[i] in local else {}),
