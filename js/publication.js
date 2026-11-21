@@ -602,13 +602,15 @@ function checkArchitecture(value) {
  if(!value||Object.keys(value).length!==3||
     (value.version!==1&&!(value.version===2&&value.kind==='dependency-atlas'))||
     !['dependency-pages','dependency-atlas','dependency-catalog','relationship-sheets'].includes(value.kind)||
-    !['lanes','columns'].includes(value.variant))
+    (!['lanes','columns'].includes(value.variant)&&
+     !(value.kind==='dependency-atlas'&&value.version===2&&value.variant==='direct')))
   fail('Invalid native publication architecture');
  return value;
 }
 
-function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nodeHomes, edgeHomes, overviewId, architecture) {
+function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nodeHomes, edgeHomes, overviewId, architecture, design) {
  const {variant,version}=architecture;
+ const direct=variant==='direct';
  // An atlas can represent a shared dependency interface only where every
  // displayed relationship has the same actual endpoint and its own peer.
  if(source.edges.length<6||source.nodes.some(node=>node.NodeParams.parent!==null))
@@ -630,8 +632,9 @@ function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nod
   id:part.id,title:part.label,members:all.filter(id=>part.members.has(id)),
  })).filter(scope=>scope.members.length)??[];
  const sections=scopes.length&&scopes.length<=8?scopes:[{id:'dependencies',title:'Declared relationships',members:all}];
- const overview={id:overviewId,title:'Dependency overview',parent:null,kind:'overview',
-  entries:[nodes.get(hub)],links:[],edges:[],related:source.edges,lanes:'lanes'};
+ const hubEntry=nodes.get(hub),lead=direct?{...hubEntry,node:clone(hubEntry.node)}:hubEntry,directory=[];
+ const overview={id:overviewId,title:direct?'Dependency index':'Dependency overview',parent:null,kind:'overview',
+  entries:[lead],links:[],edges:[],related:direct?[]:source.edges,lanes:direct?null:'lanes'};
  addPlan(overview);
  nodeHomes.set(hub,overviewId);
 
@@ -643,7 +646,6 @@ function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nod
   members,synthetic:true,
  });
  for(const scope of sections) {
-  const scopeCard=sectionCard('dependency-scope',scope.id,scope.title,scope.members);
   const groups=[];
   for(let start=0;start<scope.members.length;start+=capacity)
    groups.push(scope.members.slice(start,start+capacity));
@@ -655,9 +657,13 @@ function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nod
    groups.splice(groups.length-2,2,tail.slice(0,split),tail.slice(split));
   }
   const scopeId=identify('dependency-scope-view',scope.id);
-  overview.entries.push(scopeCard);
-  overview.links.push({node:scopeCard.node.id,page:scopeId});
-  const index=groups.length>1?{
+  const entries=[];
+  if(!direct) {
+   const scopeCard=sectionCard('dependency-scope',scope.id,scope.title,scope.members);
+   overview.entries.push(scopeCard);
+   overview.links.push({node:scopeCard.node.id,page:scopeId});
+  }
+  const index=!direct&&groups.length>1?{
    id:scopeId,title:scope.title,parent:overviewId,kind:'subsystem',entries:[],links:[],edges:[],related:[],
   }:null;
   if(index)addPlan(index);
@@ -665,22 +671,39 @@ function dependencyAtlas(source, hierarchy, frame, nodes, identify, addPlan, nod
   for(const members of groups) {
    const range=(version===2&&members.length===1?offset+1:(offset+1)+'–'+(offset+members.length))+' of '+scope.members.length;
    offset+=members.length;
-   const id=index?identify('dependency-sheet',scope.id,nodes.get(members[0]).node.id):scopeId;
+   const id=groups.length>1?identify('dependency-sheet',scope.id,nodes.get(members[0]).node.id):scopeId;
    const title=groups.length===1?scope.title:scope.title+' · '+range;
    if(index) {
     const card=sectionCard('dependency-sheet-link',id,'Relationships '+range,members);
     index.entries.push(card);
     index.links.push({node:card.node.id,page:id});
    }
+   if(direct) {
+    const label=members.length===1?String(offset):`${offset-members.length+1}–${offset}`;
+    const card=sectionCard('dependency-sheet-link',id,'Relationships '+label,members);
+    overview.entries.push(card);
+    overview.links.push({node:card.node.id,page:id});
+    entries.push({node:card.node,label,count:members.length});
+   }
    const records=members.map(member=>spokes.get(member));
    const sheet={id,title,parent:index?.id??overviewId,kind:'relationships',entries:[nodes.get(hub),...members.map(member=>nodes.get(member))],
     links:[{node:nodes.get(hub).node.id,page:overviewId,target:nodes.get(hub).node.id}],
-    edges:records.map(edge=>publicationEdge(edge,frame)),related:[],lanes:variant};
+    edges:records.map(edge=>publicationEdge(edge,frame)),related:[],lanes:direct?'lanes':variant};
    addPlan(sheet);
    for(const member of members)nodeHomes.set(member,id);
    for(const edge of records)edgeHomes.set(key(edge.id),id);
   }
+  if(direct) {
+   const perRow=Math.ceil(entries.length/Math.ceil(entries.length/4));
+   for(let start=0;start<entries.length;start+=perRow) {
+    const links=entries.slice(start,start+perRow);
+    directory.push({title:scope.title,count:links.reduce((sum,entry)=>sum+entry.count,0)+' relationships',links});
+   }
+  }
  }
+ if(direct&&(!directory.some(section=>section.links.length>1)||
+   !layoutDependencyDirectory(overview,directory,[],null,frame,identify,design,lead.node)))
+  fail('Dependency atlas requires a readable direct index with at least one split scope');
  overview.owners=ownerIndex(overview.entries);
 }
 
@@ -709,11 +732,21 @@ function sharedDependencyProfiles(edges, anchor, peer, sections) {
   .sort((a,b)=>b.relationships.length-a.relationships.length).slice(0,2);
 }
 
-function layoutDependencyDirectory(root, sections, profiles, anchor, frame, identify, design) {
+function layoutDependencyDirectory(root, sections, profiles, anchor, frame, identify, design, lead=null) {
  const maximumLinks=Math.max(...sections.map(section=>section.links.length));
  if(sections.length>16||maximumLinks>4||sections.some(section=>section.title.length>36))return;
- const font=frame.minimum_label,headingWidth=Math.max(205,font*12),badgeWidth=Math.max(83,font*5.5);
- const horizontal=12,height=Math.max(70,font*4.35),vertical=15;
+ const font=frame.minimum_label,badgeWidth=Math.max(83,font*5.5);
+ const headingWidths=lead?sections.flatMap(({title,count})=>[title,count]
+  .map(text=>Math.ceil(labelMeasure(text,font+3,design.font).width*1.15)+40)):[];
+ const headingWidth=Math.max(205,font*12,...headingWidths);
+ const vertical=15,horizontal=12;
+ const headings=lead?sections.map(({title,count})=>{
+  const heading=viewCard('measure-heading',title+'\n'+count,0,font+3);
+  heading.NodeParams.width=headingWidth;
+  heading.NodeStyleParams.font_weight=700;
+  return publicationCardHeight(heading,design);
+ }):[];
+ const height=Math.max(70,font*4.35,lead?(font+3)*4.6+10:0,...headings);
  const columnWidth=headingWidth+(badgeWidth+horizontal)*maximumLinks;
  const columns=sections.length>=7&&frame.width>=2*columnWidth+92?2:1;
  const rows=Math.ceil(sections.length/columns),width=columns*columnWidth+(columns-1)*44;
@@ -721,9 +754,10 @@ function layoutDependencyDirectory(root, sections, profiles, anchor, frame, iden
  const subjectWidth=subject=>Math.max(badgeWidth,Math.ceil(labelMeasure(subject.name,font+2,design.font).width)+30);
  const profileWidth=Math.max(0,...profiles.map(profile=>headingWidth+
   profile.subjects.reduce((sum,subject)=>sum+subjectWidth(subject)+horizontal,0)));
- const step=height+vertical,indexHeight=rows*step;
+ const step=height+vertical,leadHeight=lead?Math.max(height,lead.NodeParams.height)+vertical:0,indexHeight=rows*step+leadHeight;
  const top=profiles.length&&fits(Math.max(width,profileWidth),indexHeight+profiles.length*step+16)?profiles.length*step+16:0;
- if(!fits(width,indexHeight))return;
+ if(!fits(width,indexHeight))return false;
+ if(lead)Object.assign(lead.NodeParams,{x:0,y:0,width:Math.max(lead.NodeParams.width,width)});
  if(top)for(const [i,profile] of profiles.entries()) {
   const y=i*step,heading=viewCard(identify('catalog-shared-profile',profile.members[0]),
    profile.members.length+(anchor==='target'?' sources':' targets')+'\n'+
@@ -745,7 +779,7 @@ function layoutDependencyDirectory(root, sections, profiles, anchor, frame, iden
   }
  }
  for(const [i,{title,count,links}] of sections.entries()) {
-  const x=Math.floor(i/rows)*(columnWidth+44),y=top+(i%rows)*step;
+  const x=Math.floor(i/rows)*(columnWidth+44),y=leadHeight+top+(i%rows)*step;
   const heading=viewCard(identify('catalog-heading',links[0].node.id),title+'\n'+count,0,font+3);
   Object.assign(heading.NodeParams,{x,y,width:headingWidth,height});
   Object.assign(heading.NodeStyleParams,{fill:design.node,color:design.foreground,
@@ -759,6 +793,7 @@ function layoutDependencyDirectory(root, sections, profiles, anchor, frame, iden
   }
  }
  root.positioned=true;
+ return true;
 }
 
 function dependencyCatalog(source, frame, nodes, identify, addPlan, nodeHomes, edgeHomes, overviewId, variant) {
@@ -958,7 +993,7 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
   if(kind!=='overview'&&entries.some(entry=>entry.children?.length)) plan.kind='subsystem';
  }
  if(architecture?.kind==='dependency-atlas')
-  dependencyAtlas(source,hierarchy,bodyFrame,nodes,identify,addPlan,nodeHomes,edgeHomes,overviewId,architecture);
+  dependencyAtlas(source,hierarchy,bodyFrame,nodes,identify,addPlan,nodeHomes,edgeHomes,overviewId,architecture,design);
  else if(architecture?.kind==='dependency-catalog')
   dependencyCatalog(source,bodyFrame,nodes,identify,addPlan,nodeHomes,edgeHomes,overviewId,architecture.variant);
  else {

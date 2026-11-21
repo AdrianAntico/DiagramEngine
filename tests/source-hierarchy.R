@@ -33,14 +33,17 @@ cat("R source index, workspace, composition, typed identities and signed-zero sa
 
 delivery <- c("SourceDeliveryParams", "SelectSourcePublication")
 stopifnot(all(delivery %in% names(Discover())),
-          identical(names(formals(SourceDeliveryParams)), c("max_candidates", "refinement_passes", "max_review_pages", "redesign_trials")))
+          identical(names(formals(SourceDeliveryParams)),
+                    c("max_candidates", "refinement_passes", "max_review_pages", "redesign_trials", "objective")),
+          identical(SourceDeliveryParams(objective = "trace")$objective, "trace"))
 if (identical(Sys.getenv("DIAGRAMENGINE_TEST_SOURCE_DELIVERY"), "1")) {
   selected <- SelectSourcePublication(source,
     PublicationParams(editorial = PublicationEditorialParams(context = "Preserve exact source",
                                                              heading_style = NodeStyleParams(font_size = 24))),
-    SourceDeliveryParams(1L, 0L, 20L))
+    SourceDeliveryParams(1L, 0L, 20L, 0L, objective = "trace"))
   original <- tail(selected$publication$pages, 1L)[[1L]]
   stopifnot(identical(selected$review$format, "DiagramEngineSourceDeliveryReview"),
+            identical(selected$review$objective, "trace"),
             length(CompareRevisions(source, original)) == 0L,
             1 / Inspect(original, 1L)$metadata$value == -Inf)
   cat("R quality-reviewed source delivery, typed editorial and exact original passed\n")

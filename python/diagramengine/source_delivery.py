@@ -10,6 +10,7 @@ import math
 import os
 from pathlib import Path
 from time import monotonic
+from typing import Literal
 
 from . import Assets, Open, _fail, _kernel, _key
 from .multiscale import PublicationParams as _PublicationParams
@@ -20,12 +21,13 @@ from .source_hierarchy import ComposeSourcePublication
 
 @dataclass(frozen=True)
 class SourceDeliveryParams:
-    """Limit competing native books and measured page-repair trials."""
+    """Choose a reading objective and bound the measured native design search."""
 
     max_candidates: int = 4
     refinement_passes: int = 1
     max_review_pages: int = 200
     redesign_trials: int = 4
+    objective: Literal["balanced", "briefing", "trace"] = "balanced"
 
 
 _DEFAULT_DELIVERY = SourceDeliveryParams()
@@ -43,6 +45,8 @@ def _settings(settings, channel, evidence, timeout):
         value = getattr(settings, name)
         if type(value) is not int or not low <= value <= high:
             _fail(f"{name} must be a whole number between {low} and {high}")
+    if type(settings.objective) is not str or settings.objective not in ("balanced", "briefing", "trace"):
+        _fail("Source delivery objective must be balanced, briefing or trace")
     if (type(timeout) not in (float, int) or not math.isfinite(timeout) or not 0 < timeout <= 120):
         _fail("Source delivery timeout must be positive and at most 120 seconds")
     if channel is None:
@@ -149,10 +153,13 @@ def _validate_book(book, source):
     if set(steps) != set(by_id):
         _fail("Candidate has a page unreachable from its overview links")
     depth = [steps[home] for home in (*homes.values(), *node_homes.values())]
+    relationship_steps = [steps[home] for home in homes.values()]
     return {
         "exactAppendix": True, "typedEntities": len(node_homes), "editableRelationships": len(found),
         "allDerivedPagesReachable": True, "longestLinkPath": max(steps.values()),
         "meanLinkSteps": round(sum(depth) / max(1, len(depth)), 3),
+        "meanRelationshipLinkSteps": round(sum(relationship_steps) / max(1, len(relationship_steps)), 3),
+        "relationshipsWithinOneLink": sum(distance <= 1 for distance in relationship_steps),
     }
 
 
@@ -253,6 +260,7 @@ def _summarize(pages, structure, minimum_label):
         "worstPageCrossings": max(row["crossingPairCount"] for row in routes),
         "overviewCrossings": routes[0]["crossingPairCount"],
         "overviewMinimumPx": text[0]["smallestPx"],
+        "overviewBelowSizeShare": round(text[0]["small"] / max(1, text[0]["labels"]), 4),
         "minimumLabelPx": minimum_label,
         "lowOccupancyPages": sum(0 < page["occupiedFrameRatio"] < .12 for page in pages),
         "complete": all(row["assessed"] == row["strokedPaths"] and row["crossingSearchComplete"] and
@@ -354,10 +362,46 @@ def _admission_comparison(summary, reference, *, local=False):
     return result
 
 
-def _admission(candidate, incumbent, baseline, *, local=False):
+def _objective_comparison(result, summary, reference, objective):
+    if objective == "balanced":
+        return result
+    if objective == "briefing":
+        target = summary["minimumLabelPx"]
+        old_floor = min(target, reference["overviewMinimumPx"] or 0)
+        new_floor = min(target, summary["overviewMinimumPx"] or 0)
+        minimum_delta = round(new_floor - old_floor, 3)
+        undersize_delta = round(summary["overviewBelowSizeShare"] - reference["overviewBelowSizeShare"], 4)
+        measurements = {"overviewMinimumTowardTargetPx": minimum_delta, "overviewBelowSizeShare": undersize_delta}
+        improved = ((undersize_delta <= -.06 and minimum_delta >= -.25) or
+                    (minimum_delta >= .8 and undersize_delta <= .01))
+        declined = undersize_delta > .03 or minimum_delta < -.55
+        gain, loss = "more readable briefing overview", "briefing overview became harder to read"
+    else:
+        old, new = reference["structural"], summary["structural"]
+        steps_delta = round(new["meanRelationshipLinkSteps"] - old["meanRelationshipLinkSteps"], 3)
+        direct_delta = new["relationshipsWithinOneLink"] - old["relationshipsWithinOneLink"]
+        share_delta = direct_delta / max(1, old["editableRelationships"])
+        measurements = {"meanRelationshipLinkSteps": steps_delta, "relationshipsWithinOneLink": direct_delta}
+        improved = ((steps_delta <= -.15 and share_delta >= -.025) or
+                    (share_delta >= .1 and steps_delta <= .05))
+        declined = steps_delta > .15 or share_delta < -.05
+        gain, loss = "shorter navigation to original relationships", "original relationships became harder to reach"
+    result["objectiveComparison"] = {"objective": objective, "deltas": measurements}
+    if improved and not declined:
+        result["gains"].append(gain)
+    if declined:
+        result["vetoes"].append(loss)
+    result["accepted"] = bool(result["gains"]) and not result["vetoes"]
+    return result
+
+
+def _admission(candidate, incumbent, baseline, *, local=False, objective="balanced"):
     summary = candidate["summary"]
-    comparison = _admission_comparison(summary, incumbent["summary"], local=local)
-    origin = comparison if incumbent is baseline else _admission_comparison(summary, baseline["summary"])
+    comparison = _objective_comparison(_admission_comparison(summary, incumbent["summary"], local=local),
+                                       summary, incumbent["summary"], objective)
+    origin = (comparison if incumbent is baseline else
+              _objective_comparison(_admission_comparison(summary, baseline["summary"]),
+                                    summary, baseline["summary"], objective))
     return {**comparison, "comparedWith": incumbent["id"], "baseline": origin,
             "accepted": comparison["accepted"] and origin["accepted"]}
 
@@ -513,14 +557,16 @@ def _design_diagnosis(book, record):
     return {"class": status, "pages": pages, "organization": organization}
 
 
-def _redesign_proposals(source, diagnosis, renderer, node):
-    yield "component-columns", 2, None, None, "columns"
+def _redesign_proposals(source, diagnosis, renderer, node, objective):
+    component = "component-columns", 2, None, None, "columns"
+    if objective == "balanced":
+        yield component
     request = {"operation": "sourceRedesignPlans", "document": source,
                "options": {"max_leaf_nodes": 24, "max_depth": 4}}
     partitions = _kernel(request, node, _remaining(renderer.deadline))["candidates"]
     plans = {entry["strategy"]: entry["plan"] for entry in partitions}
     scope, role = plans.get("dependency-scope"), plans.get("dependency-role")
-    if scope is not None:
+    if scope is not None and objective != "trace":
         yield "repartition-scopes", 3, scope, "dependency-pages", "columns"
     edges = source["edges"]
     flat = all(item["NodeParams"]["parent"] is None for item in source["nodes"])
@@ -534,22 +580,31 @@ def _redesign_proposals(source, diagnosis, renderer, node):
             all(anchor in {_key(edge["source"]), _key(edge["target"])} for edge in edges)
             for anchor in {_key(edges[0]["source"]), _key(edges[0]["target"])}):
         chosen = role if role is not None else scope
+        if objective == "trace":
+            yield "direct-dependency-atlas", 4, chosen, "dependency-atlas", "direct"
         yield "dependency-atlas", 4, chosen, "dependency-atlas", "columns"
         yield "wide-dependency-atlas", 5, chosen, "dependency-atlas", "lanes"
     elif any(page["kind"] == "relationships" and page["renderedPaths"] > 24 for page in diagnosis["pages"]):
         yield "bounded-relationship-sheets", 4, None, "relationship-sheets", "columns"
         yield "roomy-relationship-sheets", 5, None, "relationship-sheets", "lanes"
+    if scope is not None and objective == "trace":
+        yield "repartition-scopes", 3, scope, "dependency-pages", "columns"
+    if objective != "balanced" and diagnosis["class"] == "structural":
+        yield component
 
 
 def _redesign(renderer, source, book, selected, whole, settings, node, candidates, captures):
     initial = _design_diagnosis(book, selected)
     history = {"initial": initial, "trials": [], "remaining": initial}
-    if initial["class"] != "structural" or not settings.redesign_trials:
+    objective = settings.objective
+    if not settings.redesign_trials or (objective == "balanced" and initial["class"] != "structural"):
         return book, selected, history
     attempted = 0
     try:
-        proposals = _redesign_proposals(source, initial, renderer, node)
-        while attempted < settings.redesign_trials and history["remaining"]["class"] == "structural":
+        proposals = _redesign_proposals(source, initial, renderer, node, objective)
+        while attempted < settings.redesign_trials:
+            if objective == "balanced" and history["remaining"]["class"] != "structural":
+                break
             proposal_spec = next(proposals, None)
             if proposal_spec is None:
                 break
@@ -592,7 +647,7 @@ def _redesign(renderer, source, book, selected, whole, settings, node, candidate
             except ValueError as error:
                 trial["reason"] = str(error)[:500]
                 continue
-            candidate["decision"] = _admission(candidate, selected, whole)
+            candidate["decision"] = _admission(candidate, selected, whole, objective=objective)
             candidate["generationSeconds"] = round(generation_seconds, 3)
             candidates.append(candidate)
             if captures is not None:
@@ -632,6 +687,8 @@ def SelectSourcePublication(
 ) -> dict:
     """Compare fully rendered native books and return an editable publication and review.
 
+    The briefing objective protects opening-view readability. The trace objective
+    prioritizes fewer native navigation steps to original relationships.
     Existing publications retain the saved strategy and eligible reviewed presentation on refresh.
     Supply a separately edited original with reviewed and current conflict choices with decisions.
     """
@@ -724,7 +781,7 @@ def SelectSourcePublication(
                     candidates.append({"id": name, "strategy": name, "status": "duplicate"})
                     continue
                 seen.add(signatures)
-                candidate["decision"] = _admission(candidate, selected, whole)
+                candidate["decision"] = _admission(candidate, selected, whole, objective=settings.objective)
                 candidate["partition"] = alternative["plan"].get("statistics")
                 candidate["generationSeconds"] = round(generation_seconds, 3)
                 candidates.append(candidate)
@@ -741,7 +798,8 @@ def SelectSourcePublication(
                     renderer, seed_book, seed, source, protected, settings.refinement_passes, node, refinements,
                 )
                 if refined is not seed:
-                    refined["decision"] = {**_admission(refined, selected, whole, local=seed is selected),
+                    refined["decision"] = {**_admission(refined, selected, whole, local=seed is selected,
+                                                          objective=settings.objective),
                                            "repairOf": seed["id"]}
                     candidates.append(refined)
                     if artifacts is not None:
@@ -770,7 +828,8 @@ def SelectSourcePublication(
                 for attempt in refinements[attempts_before:]:
                     attempt["phase"] = "after-redesign" if changed_architecture else "local-fallback"
                 if refined is not seed:
-                    refined["decision"] = {**_admission(refined, selected, whole, local=seed is selected),
+                    refined["decision"] = {**_admission(refined, selected, whole, local=seed is selected,
+                                                          objective=settings.objective),
                                            "repairOf": seed["id"]}
                     candidates.append(refined)
                     if artifacts is not None:
@@ -795,6 +854,7 @@ def SelectSourcePublication(
                                  "message": "The source changed topology. Review the replacement publication layout."})
             review = {
                 "format": "DiagramEngineSourceDeliveryReview", "version": 1, "selected": selected["id"],
+                "objective": settings.objective,
                 "selectionComplete": selected["summary"]["complete"], "browser": browser.version,
                 "selectionStatus": "needs-review" if findings else "reviewed", "findings": findings,
                 "frame": saved_frame, "structuralIndex": plan_set["index"]["statistics"],

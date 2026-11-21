@@ -35,9 +35,11 @@ def source():
 def measurements(crossings=14, pages=5, smallest=16, complete=True):
     return {
         "pageCount": pages, "relationshipPages": 1, "overviewCrossings": 0,
-        "overviewMinimumPx": 22, "minimumLabelPx": 16, "complete": complete, "crossingPairs": crossings,
+        "overviewMinimumPx": 22, "overviewBelowSizeShare": 0, "minimumLabelPx": 16, "complete": complete,
+        "crossingPairs": crossings,
         "sharedPairs": 0, "crowdedChannelPairs": 0, "worstPageCrossings": crossings,
-        "structural": {"meanLinkSteps": 1.2},
+        "structural": {"meanLinkSteps": 1.2, "meanRelationshipLinkSteps": 2,
+                       "relationshipsWithinOneLink": 0, "editableRelationships": 12},
         "text": {"clipped": 0, "covered": 0, "lowContrast": 0, "unassessedClips": 0,
                  "captionRouteConflicts": 0, "distantCaptions": 0, "splitWords": 0,
                  "small": 0, "smallShare": .1, "smallestPx": smallest},
@@ -59,6 +61,8 @@ def test_source_delivery_blocks_native_changes_and_unverified_tradeoffs(tmp_path
         _validate_book(changed, original)
     with pytest.raises(ValueError, match="whole number"):
         SelectSourcePublication(original, SourceDeliveryParams=SourceDeliveryParams(max_candidates=True))
+    with pytest.raises(ValueError, match="objective must be balanced, briefing or trace"):
+        SelectSourcePublication(original, SourceDeliveryParams=SourceDeliveryParams(objective="other"))
     with pytest.raises(ValueError, match="new directory"):
         SelectSourcePublication(original, evidence=tmp_path)
 
@@ -107,6 +111,26 @@ def test_source_delivery_keeps_minor_wrapping_visible_and_preserves_material_gat
     assert not _admission(candidate, incumbent, baseline)["accepted"]
     candidate["summary"]["complete"] = False
     assert _delivery_findings(candidate["summary"])[0]["metric"] == "coverage"
+
+
+def test_reading_objectives_can_change_selection_without_waiving_quality():
+    baseline = {"id": "whole", "summary": measurements()}
+    baseline["summary"].update(overviewMinimumPx=14, overviewBelowSizeShare=.25)
+    candidate = deepcopy(baseline)
+    candidate["id"] = "branch"
+    candidate["summary"].update(overviewMinimumPx=16, overviewBelowSizeShare=0)
+    decision = _admission(candidate, baseline, baseline, objective="briefing")
+    assert decision["accepted"] and decision["objectiveComparison"]["deltas"]["overviewBelowSizeShare"] == -.25
+    assert not _admission(candidate, baseline, baseline)["accepted"]
+    assert not _admission(candidate, baseline, baseline, objective="trace")["accepted"]
+    candidate["summary"]["structural"].update(meanRelationshipLinkSteps=1, relationshipsWithinOneLink=12)
+    decision = _admission(candidate, baseline, baseline, objective="trace")
+    assert decision["accepted"] and decision["objectiveComparison"]["deltas"]["relationshipsWithinOneLink"] == 12
+    candidate["summary"]["text"]["covered"] = 1
+    for objective in ("briefing", "trace"):
+        assert not _admission(candidate, baseline, baseline, objective=objective)["accepted"]
+    candidate["summary"]["text"]["covered"] = 0
+    assert not _admission(baseline, candidate, candidate, objective="trace")["accepted"]
 
 
 def test_structural_diagnosis_distinguishes_crowded_pages_from_a_local_caption():
@@ -206,6 +230,41 @@ def test_dependency_atlas_balances_sparse_final_sheets_without_upgrading_a_revie
         index = refreshed["pages"][0]["metadata"]["publicationIndex"]
         assert index["sourceArchitecture"]["version"] == version
         assert index["reusedPages"] == [page["id"] for page in book["pages"][:-1]]
+
+
+def test_direct_atlas_shortens_native_paths_and_keeps_editable_relationships_on_refresh(tmp_path):
+    hub = de.Node(1, "Project dependencies", ports=[de.Port("out", side="right", direction="output")])
+    ids = ["1", *range(2, 23)]
+    original = de.Diagram(
+        [hub, *[de.Node(value, f"Library {value}", ports=[de.Port("in", side="left", direction="input")])
+                for value in ids]],
+        [de.Edge(value, 1, value, label="2.1.0", EdgeParams=de.EdgeParams(source_port="out", target_port="in"),
+                 metadata={"signed": -0.0}) for value in ids], id="direct-dependencies",
+    )
+
+    def compose(variant):
+        return de.Open(de._kernel({"operation": "composeSourceArchitecture", "document": original,
+                                  "plan": None, "previous": None,
+                                  "frame": {"width": 1440, "height": 900, "minimum_label": 16, "max_pages": 40},
+                                  "architecture": {"version": 2, "kind": "dependency-atlas",
+                                                   "variant": variant}}, "node", 30))
+
+    plain, direct = compose("lanes"), compose("direct")
+    assert _validate_book(plain, original)["meanRelationshipLinkSteps"] == 2
+    evidence = _validate_book(direct, original)
+    assert evidence["relationshipsWithinOneLink"] == len(ids)
+    assert evidence["meanRelationshipLinkSteps"] == 1
+    plain_links = plain["pages"][0]["metadata"]["publicationIndex"]["edges"]
+    direct_links = direct["pages"][0]["metadata"]["publicationIndex"]["edges"]
+    assert plain_links == direct_links
+    assert len(plain["pages"]) == len(direct["pages"]) + 1
+    path = tmp_path / "dependencies.diagram.json"
+    de.Save(direct, path)
+    reopened = de.Open(path)
+    refreshed = de.RefreshPublication(reopened, original)["publication"]
+    assert (_validate_book(refreshed, original))["relationshipsWithinOneLink"] == len(ids)
+    assert refreshed["pages"][0]["metadata"]["publicationIndex"]["reusedPages"] == [
+        page["id"] for page in direct["pages"][:-1]]
 
 
 def test_multi_hub_dependency_catalog_keeps_exact_index_and_reuses_pages():

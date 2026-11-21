@@ -1,7 +1,9 @@
 SourceDeliveryParams <- function(max_candidates = 4L, refinement_passes = 1L, max_review_pages = 200L,
-                                 redesign_trials = 4L) {
+                                 redesign_trials = 4L, objective = "balanced") {
+  if (!is.character(objective) || length(objective) != 1L || !(objective %in% c("balanced", "briefing", "trace")))
+    .de_fail("Source delivery objective must be balanced, briefing or trace")
   structure(list(max_candidates = max_candidates, refinement_passes = refinement_passes,
-                 max_review_pages = max_review_pages, redesign_trials = redesign_trials),
+                 max_review_pages = max_review_pages, redesign_trials = redesign_trials, objective = objective),
             class = "diagramengine_source_delivery_params")
 }
 
