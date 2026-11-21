@@ -17,6 +17,7 @@ from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
 from .raster_hollow_dashes import hollow_dashed_routes
 from .raster_neutral_frames import _Frame, neutral_frames
 from .raster_open_routes import open_head_routes, same_stroke
+from .raster_dash_paths import dashed_path_routes
 from .raster_polygon_routes import polygon_arrow_routes
 from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
 
@@ -258,7 +259,7 @@ def _radial_profile(region, shape, np, *, local_notches=False):
         stop - start <= 4 for side in inward.T for start, stop in _runs(side > 4, np))
 
 
-def _outline_extents(region, ink, left, top, shape, np):
+def _outline_extents(region, ink, left, top, shape, np, *, limit=12):
     # Estimate the outer cardinal positions from nearby outline strips.
     # Ignore strokes longer than the outline could be at these sections,
     # such as a shaft meeting a cardinal point.
@@ -266,7 +267,7 @@ def _outline_extents(region, ink, left, top, shape, np):
     rows = np.flatnonzero(abs(np.arange(region.shape[0]) - center) <= max(2, 0.08 * region.shape[0]))
     distances = [[], []]
     candidates = [[], []]
-    probes = np.arange(1, 13)
+    probes = np.arange(1, limit + 1)
     for y in rows:
         inside = np.flatnonzero(region[y]) + left
         if len(inside) == 0:
@@ -423,7 +424,7 @@ def _sketch_outline(region, ink, left, top, density, np):
     return box, _SketchOutline(outer, tuple(overlap))
 
 
-def _enclosed_outlines(ink, boxes, np):
+def _enclosed_outlines(ink, boxes, np, *, compact=False):
     candidates = {}
     budget = 2 * ink.size
     # Even when arrows meet the outside border, the enclosed field stays
@@ -435,7 +436,10 @@ def _enclosed_outlines(ink, boxes, np):
         width, height = right - left + 1, bottom - top + 1
         if min(left, top) < 2 or right >= ink.shape[1] - 2 or bottom >= ink.shape[0] - 2:
             continue
-        if min(width, height) < 28 or max(width / height, height / width) > 12:
+        short = compact and (min(width, height) < 28 or width < 35)
+        if min(width, height) < (18 if compact else 28) or max(width / height, height / width) > (3 if short else 12):
+            continue
+        if short and compact and any(_contains(box, (left, top, right, bottom), inset=2) for box in boxes):
             continue
         if any(_overlap(box, (left, top, right, bottom)) and
                not _contains(box, (left, top, right, bottom), inset=6) for box in boxes):
@@ -462,13 +466,21 @@ def _enclosed_outlines(ink, boxes, np):
         shape, radius = model.shape, model.radius
         if shape in ("ellipse", "diamond") and max(width / height, height / width) > 5:
             continue
-        xs = _outline_extents(region, ink, left, top, shape, np)
-        ys = _outline_extents(region.T, ink.T, top, left, shape, np)
+        limit = 5 if short else 12
+        xs = _outline_extents(region, ink, left, top, shape, np, limit=limit)
+        ys = _outline_extents(region.T, ink.T, top, left, shape, np, limit=limit)
         if xs is None or ys is None:
             continue
         outline = tuple(map(int, (xs[0], ys[0], xs[1], ys[1])))
         if outline[2] - outline[0] < 36 or outline[3] - outline[1] < 30:
-            continue
+            # Compact digital symbols need a complete enclosed field and both
+            # fitted outlines. Tiny diamonds remain ambiguous with markers.
+            if not compact or shape not in ("rectangle", "ellipse") or model.local_notch:
+                continue
+            if density < (.90 if shape == "rectangle" else .67):
+                continue
+            if min(outline[2] - outline[0], outline[3] - outline[1]) < 19:
+                continue
         if any(_overlap(box, outline) and not _contains(box, outline) for box in boxes):
             continue
         if radius is not None:
@@ -1516,7 +1528,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
-        if (caption is not None or hollow is not None or block is not None or dashes is not None) and key in recorded:
+        markerless = measured_head is not None and measured_head[1] == "markerless"
+        if (markerless or caption is not None or hollow is not None or block is not None or dashes is not None) and key in recorded:
             return
         regions = frozenset(layers)
         if measured_head is not None and path is not None and any(
@@ -1528,7 +1541,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                     for region, side, offset in key)
                 for claimed in recorded):
             return
-        connection_id = f"connection-{len(connections) + 1}" if any(heads) else None
+        connection_id = f"connection-{len(connections) + 1}" if any(heads) or markerless else None
         stroke = None
         if stroke_observations is not None:
             if len(stroke_observations) >= 1000:
@@ -1559,7 +1572,10 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 stroke["dash_pattern"] = dashes
             if measured_head is not None:
                 lengths, shape = measured_head
-                stroke["arrowhead_geometry"] = {"shape": shape, "lengths": [length or None for length in lengths]}
+                if markerless:
+                    stroke["terminal_geometry"] = "markerless_at_both_contacts"
+                else:
+                    stroke["arrowhead_geometry"] = {"shape": shape, "lengths": [length or None for length in lengths]}
             stroke_observations.append(stroke)
         if connection_id is None:
             return
@@ -1570,7 +1586,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 path = path[::-1]
         edge = {
             "id": connection_id, "source": first, "target": second,
-            "direction": "bidirectional" if all(heads) else "directed",
+            "direction": "undirected" if markerless else ("bidirectional" if all(heads) else "directed"),
             "routing": "orthogonal" if axis != "curved" and path is not None and len(path) > 2 else "straight",
             "arrowhead": "triangle",
             "source_anchor": anchors[0], "target_anchor": anchors[1], "color": color, "width": width,
@@ -1601,8 +1617,11 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             edge["uncertainty"] = "Review the repeated dashes, arrow direction and both attachments."
         if measured_head is not None:
             _, shape = measured_head
-            edge["arrowhead"] = "triangle" if shape == "filled_triangle" else "arrow"
-            if shape in ("hollow_triangle", "notched_arrow"):
+            edge["arrowhead"] = ("none" if markerless else
+                                 ("triangle" if shape == "filled_triangle" else "arrow"))
+            if markerless:
+                edge["uncertainty"] = "Review the markerless shaft and its two visible contacts. No direction was inferred."
+            elif shape in ("hollow_triangle", "notched_arrow"):
                 name = "hollow triangle" if shape == "hollow_triangle" else "notched arrowhead"
                 if dashes is not None:
                     edge["uncertainty"] = "Review the dashed shaft and hollow head. The draft uses an editable open arrowhead."
@@ -1633,6 +1652,10 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 boxes, measured_contacts, ovals, free, ink, rgb, np, runs, color):
             record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
                    route.path, measured_head=(heads, shape))
+        for route, heads, shape, dashes in dashed_path_routes(
+                boxes, measured_contacts, ovals, containers, radial, ink, rgb, np, runs, color, inverted):
+            record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
+                   route.path, dashes=dashes, measured_head=(heads, shape))
 
     if len(containers | sketches) == len(boxes):
         polygons = {i: np.array(model.polygon.points) for i, model in (outlines or {}).items()
@@ -2003,7 +2026,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         solid = {}
     elif contrast is None:
         boxes = _faint_enclosures(boxes, luminance, np)
-        detected = _enclosed_outlines(ink, boxes, np)
+        detected = _enclosed_outlines(ink, boxes, np, compact=True)
         solid = _solid_contours(rgb, luminance, (*boxes, *detected), np)
         detected.update(solid)
         if not inverted:
@@ -2037,6 +2060,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                 if backdrop is not None or box in detected}
     if not boxes:
         raise ValueError("No supported closed outlines were found. Choose another provider for this image")
+    native_scale = max(native_scale, math.ceil(max(max(36 / (right - left), 30 / (bottom - top))
+                                                   for left, top, right, bottom in boxes)))
     if native_scale > 1 and flattened.width * flattened.height * native_scale ** 2 <= 4_000_000:
         # The original low-resolution lettering stays the authority. OCR
         # reads an enlarged copy and returns its boxes in source coordinates.
@@ -2059,10 +2084,10 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         if box in local:
             node["uncertainty"] += " The shape uses a measured local fill boundary."
     if observations is not None:
-        if polygons:
-            observations["analysis"] = {
-                "coordinate_space": "source_pixels", "native_units_per_pixel": native_scale,
-            }
+        if polygons or native_scale > 1:
+            analysis = observations.setdefault("analysis", {})
+            analysis.setdefault("coordinate_space", "rectified_pixels" if rectification is not None else "source_pixels")
+            analysis["native_units_per_pixel"] = native_scale
         observations["regions"] = [{
             "id": node["id"], "bounds": [node[k] for k in ("x", "y", "width", "height")],
             "containing_region": node.get("parent"), "stroke_color": node["border_color"],

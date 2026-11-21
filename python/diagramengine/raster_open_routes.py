@@ -6,7 +6,7 @@ from .raster_diagonals import _contact_painted, _oval_intersection, _surface_anc
 from .raster_routes import _Route, _components
 
 
-def _profile(points, origin, direction, np):
+def _profile(points, origin, direction, np, *, allow_rounding_gaps=False):
     offsets = points - origin
     normal = np.array((-direction[1], direction[0]))
     longitudinal, transverse = offsets @ direction, offsets @ normal
@@ -14,15 +14,21 @@ def _profile(points, origin, direction, np):
     bands = np.rint(longitudinal - start).astype(int)
     length = int(bands.max()) + 1
     counts = np.bincount(bands)
-    if not counts.all():
+    missing = np.flatnonzero(counts == 0)
+    if len(missing) and (not allow_rounding_gaps or len(missing) > .32 * length
+                         or (np.diff(missing) == 1).any()):
         return None
     lower, upper = np.full(length, np.inf), np.full(length, -np.inf)
     np.minimum.at(lower, bands, transverse)
     np.maximum.at(upper, bands, transverse)
+    if len(missing):
+        observed = np.flatnonzero(counts)
+        lower[missing] = np.interp(missing, observed, lower[observed])
+        upper[missing] = np.interp(missing, observed, upper[observed])
     return normal, start, bands, lower, upper, counts
 
 
-def _project(points, np):
+def _project(points, np, *, allow_rounding_gaps=False):
     origin = points.mean(axis=0)
     offsets = points - origin
     variance, axes = np.linalg.eigh(offsets.T @ offsets)
@@ -31,7 +37,7 @@ def _project(points, np):
     direction = axes[:, -1]
     if direction[0] < 0:
         direction = -direction
-    profile = _profile(points, origin, direction, np)
+    profile = _profile(points, origin, direction, np, allow_rounding_gaps=allow_rounding_gaps)
     return (origin, direction, *profile) if profile is not None else None
 
 
@@ -107,7 +113,7 @@ def _terminal(points, bands, widths, line, shaft, np):
     return stop, origin + start * inward + centers[0] * normal, symbol, peak + 1
 
 
-def _flat_contact(point, tangent, box, outbound):
+def _flat_contact(point, tangent, box, outbound, np, *, allow_corner=False):
     left, top, right, bottom = box
     candidates = []
     for axis, minimum, maximum, transverse_low, transverse_high, sides in (
@@ -127,10 +133,29 @@ def _flat_contact(point, tangent, box, outbound):
             candidates.append((distance, contact, {
                 "side": side, "offset": float((across - transverse_low) / (transverse_high - transverse_low)),
             }))
+    if candidates or not allow_corner:
+        return candidates[0] if len(candidates) == 1 else None
+    for high_x, x in enumerate((left, right)):
+        for high_y, y in enumerate((top, bottom)):
+            corner = np.array((x, y))
+            offset = corner - point
+            distance = float(offset @ tangent)
+            if abs(distance) > 3 or np.linalg.norm(offset - distance * tangent) > 1.25:
+                continue
+            if (bool(tangent[0] > 0) == bool(high_x)) != outbound:
+                continue
+            if (bool(tangent[1] > 0) == bool(high_y)) != outbound:
+                continue
+            if abs(tangent[0]) > abs(tangent[1]):
+                side, offset = ("right" if high_x else "left"), high_y
+            else:
+                side, offset = ("bottom" if high_y else "top"), high_x
+            candidates.append((distance, corner, {"side": side, "offset": float(offset)}))
     return candidates[0] if len(candidates) == 1 else None
 
 
-def _contact(point, tangent, outbound, boxes, leaves, ovals, ink, np):
+def _contact(point, tangent, outbound, boxes, leaves, ovals, ink, np, *, allow_corner=False,
+             markerless=False):
     hits = []
     for i in leaves:
         left, top, right, bottom = box = boxes[i]
@@ -144,11 +169,22 @@ def _contact(point, tangent, outbound, boxes, leaves, ovals, ink, np):
             root = point + distance * tangent
             anchor = _surface_anchor(root, box)
         else:
-            contact = _flat_contact(point, tangent, box, outbound)
+            contact = _flat_contact(point, tangent, box, outbound, np, allow_corner=allow_corner)
             if contact is None:
                 continue
             distance, root, anchor = contact
-        if abs(distance) <= 4.1 and _contact_painted(ink, point, tangent, distance, 0, np):
+        if abs(distance) > 4.1:
+            continue
+        painted = _contact_painted(ink, point, tangent, distance, 0, np)
+        if not painted and markerless and abs(distance) <= 1.7:
+            # Adjacent diagonal pixels can both be painted even if the
+            # continuous subpixel probe rounds their midpoint to a neighbor.
+            (sx, sy), (tx, ty) = np.rint([point, root]).astype(int)
+            if (max(abs(sx - tx), abs(sy - ty)) <= 1 and
+                    0 <= min(sx, tx) <= max(sx, tx) < ink.shape[1] and
+                    0 <= min(sy, ty) <= max(sy, ty) < ink.shape[0]):
+                painted = ink[sy, sx] and ink[ty, tx]
+        if painted:
             hits.append((i, root, anchor))
     return hits[0] if len(hits) == 1 else None
 
@@ -191,10 +227,12 @@ def same_stroke(first, second, np):
 
 
 def _fit(points, boxes, leaves, ovals, ink, np):
-    projected = _project(points, np)
+    # A thin, diagonally connected pixel sequence can skip buckets after
+    # rotation and rounding. Use that fallback only for a markerless link.
+    projected = _project(points, np, allow_rounding_gaps=True)
     if projected is None:
         return None
-    origin, direction, normal, start, bands, low, high, _ = projected
+    origin, direction, normal, start, bands, low, high, counts = projected
     widths, centers = high - low + 1, (high + low) / 2
     length = len(widths)
     if length < 19:
@@ -210,10 +248,15 @@ def _fit(points, boxes, leaves, ovals, ink, np):
         return None
     first, start_point, start_head, start_length = left
     last, end_point, end_head, end_length = right
-    if not (first or last) or (first and last and start_head != end_head):
+    markerless = not (first or last)
+    if not markerless and (not counts.all() or (first and last and start_head != end_head)):
         return None
     body = widths[first:length - last]
     if len(body) < 13 or np.max(body) > shaft + 2.2:
+        return None
+    # Require narrow, continuous ink for an unmarked link, then confirm an
+    # oval attachment and a straight fitted path before emitting it.
+    if markerless and (len(body) < 27 or np.max(body) > 3.1 or min(abs(direction)) < .22):
         return None
     # Derive the visible centerline of the shaft directly from measured ink.
     # An unmodeled branch or crossing creates wide bands and was refused above.
@@ -223,14 +266,18 @@ def _fit(points, boxes, leaves, ovals, ink, np):
     lengths = tuple(math.hypot(*tangent) for tangent in tangents)
     if min(lengths) < 3:
         return None
-    starts = _contact(start_point, tangents[0] / lengths[0], True, boxes, leaves, ovals, ink, np)
-    stops = _contact(end_point, tangents[1] / lengths[1], False, boxes, leaves, ovals, ink, np)
+    starts = _contact(start_point, tangents[0] / lengths[0], True, boxes, leaves, ovals, ink, np,
+                      markerless=markerless)
+    stops = _contact(end_point, tangents[1] / lengths[1], False, boxes, leaves, ovals, ink, np,
+                     markerless=markerless)
     if starts is None or stops is None or starts[0] == stops[0] or {starts[0], stops[0]} <= ovals:
+        return None
+    if markerless and not ({starts[0], stops[0]} & ovals):
         return None
     body_points = centerline[first:length - last]
     measured = np.vstack((starts[1], body_points, stops[1]))
     path = _simplify(measured, np)
-    if path is None:
+    if path is None or (markerless and len(path) != 2):
         return None
     if len(path) == 2 and (start_head or end_head) == "filled_triangle":
         # Existing straight readers own solid, narrow connectors. Only
@@ -238,12 +285,12 @@ def _fit(points, boxes, leaves, ovals, ink, np):
         return None
     return (
         (starts[0], stops[0]), (starts[2], stops[2]), (start_length, end_length),
-        shaft, path, start_head or end_head,
+        shaft, path, "markerless" if markerless else (start_head or end_head),
     )
 
 
 def open_head_routes(boxes, leaves, ovals, free, ink, rgb, np, runs, color):
-    """Yield continuously painted, headed strokes with unique contacts."""
+    """Yield measured strokes with unique contacts and supported terminal geometry."""
     if len(leaves) < 2:
         return
     for component in _components((runs(line) for line in free), diagonal=True):
