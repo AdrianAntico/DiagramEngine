@@ -5,7 +5,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {watch} from "node:fs";
 import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
-import {applyRevision, projectHistory, projectSnapshot, project, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
+import {applyRevision, projectHistory, projectSnapshot, project, projectSaveName, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
 import {writeHandoff, previewAdoption, readText, replaceDiagram, verifyHandoff} from "./handoff.mjs";
 import {readClipboardReference, readReferenceFiles} from "./references.mjs";
 import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
@@ -273,8 +273,8 @@ async function openRepository() {
 async function saveProject(forceDialog = false) {
   let path = file;
   if (!path || forceDialog) {
-    const answer = await dialog.showSaveDialog(window, {defaultPath: "studio.json",
-      filters: [{name: "Studio project", extensions: ["json", "destudio"]}]});
+    const answer = await dialog.showSaveDialog(window, {defaultPath: projectSaveName(current.value, path),
+      filters: [{name: "Studio project", extensions: ["destudio", "json"]}]});
     if (answer.canceled) return false;
     path = answer.filePath;
   }

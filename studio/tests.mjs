@@ -9,7 +9,7 @@ import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promise
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {project, save, load, projectHistory, projectSnapshot, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check, stringifyData} from "./dist/project.mjs";
+import {project, projectSaveName, save, load, projectHistory, projectSnapshot, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check, stringifyData} from "./dist/project.mjs";
 
 test("Checkout startup isolates managed tools and finds Chrome or Edge without launching a browser", async () => {
   const original = {ELECTRON_RUN_AS_NODE: "1", diagramengine_studio_profile: "old",
@@ -35,6 +35,18 @@ test("Checkout startup isolates managed tools and finds Chrome or Edge without l
   } finally {
     await rm(folder,{recursive:true,force:true});
   }
+});
+
+test("Save suggests a Windows-safe project filename from the current diagram title", () => {
+  const value = project("Original title");
+  const renamed = updateVisual(value, {...effective(value), title: "  Caf\u00e9: pressure/flow?.  "});
+  assert.equal(projectSaveName(renamed), "Caf\u00e9 pressure flow.destudio");
+  assert.equal(projectSaveName(renamed, join("folder", "original.json")), "original.json");
+  assert.equal(projectSaveName(renamed, join("folder", "review.destudio")), "review.destudio");
+  assert.equal(projectSaveName(project("NUL.txt")), "Diagram NUL.txt.destudio");
+  assert.equal(projectSaveName(project("COM\u00b2")), "Diagram COM\u00b2.destudio");
+  assert.equal(projectSaveName(project('..\\:*?|"<>')), "Untitled project.destudio");
+  assert.equal(projectSaveName(project("x".repeat(119) + "\u{1f6a7}")), "x".repeat(119) + ".destudio");
 });
 
 test("Manifest open recognizes exact technical files and refuses unrelated or remote paths", async () => {

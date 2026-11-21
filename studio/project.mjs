@@ -119,6 +119,14 @@ export function effective(value) {
   return applyOperations(value.base, value.operations);
 }
 
+const reservedWindowsName = /^(?:con|prn|aux|nul|(?:com|lpt)[1-9\u00b9\u00b2\u00b3]) *(?:\.|$)/iu;
+export function projectSaveName(value, path) {
+  if (path) return basename(path);
+  const stem = effective(value).title.trim().slice(0, 120)
+    .replace(/[\s\p{Cc}\p{Cs}<>:"/\\|?*]+/gu, " ").replace(/^[.\s]+|[.\s]+$/gu, "");
+  return (reservedWindowsName.test(stem) ? "Diagram " + stem : stem || "Untitled project") + ".destudio";
+}
+
 export class ViewportConflict extends Error {
   constructor(keepCanvas = true) {
     super(keepCanvas ? "The source and the visual editor both set the canvas view. Choose which view to keep."
