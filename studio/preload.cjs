@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld("studio", {
   reconstructionFrame: invoke("reconstructionFrame"),
   parseOperatorActions: invoke("parseOperatorActions"),
   operatorPropose: invoke("operatorPropose"),
+  operatorCancel: invoke("operatorCancel"),
   operatorCheckIntent: invoke("operatorCheckIntent"),
   operatorSelectStrategy: invoke("operatorSelectStrategy"),
   workspacePreferences: invoke("workspacePreferences"), saveWorkspacePreferences: invoke("saveWorkspacePreferences"),

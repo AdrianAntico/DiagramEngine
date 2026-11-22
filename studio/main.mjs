@@ -8,7 +8,8 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, projectSaveName, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict, sameReconstructionSource} from "./project.mjs";
 import {writeHandoff, previewAdoption, readText, replaceDiagram, verifyHandoff} from "./handoff.mjs";
 import {readClipboardReference, readReferenceFiles} from "./references.mjs";
-import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
+import {requestDiagramProposal} from "./diagram-ai.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
 import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
@@ -19,7 +20,7 @@ let window, file, current, subscription, timer, ready = false, changed = false, 
 let serial = Promise.resolve();
 let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame, stagedBuild;
 let pendingDesign = false, stagedDesign, pendingDependencies = false;
-let optimizationJob;
+let optimizationJob, operatorController;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -94,7 +95,7 @@ function reconstructionStage({id, expected, snapshot, result, reference, direct,
   }
   return {id, faithful:stringifyData(base), redesign:variants.redesign ? stringifyData(variants.redesign.base) : null,
     redesignError:result.redesign_error || "", referenceCheck:checkReference ? result.reference_check : null,
-    rasterConnections:guide ? base.edges.length : null, referenceGuide};
+    rasterConnections:guide ? base.edges.length : null, referenceGuide, aiStatus:result.optimization?.ai ?? null};
 }
 async function checkpoint(value = current.value) {
   await mkdir(dirname(recoveryPath()), {recursive: true});
@@ -785,11 +786,21 @@ app.whenReady().then(async () => {
   request("operatorPropose", async payload => {
     if (pendingOperator || pendingReconstruction) throw Error("A local interpretation is already running.");
     pendingOperator = true;
+    const controller = new AbortController();
+    operatorController = controller;
     try {
-      return await operatorProposal(payload);
+      if (payload?.profile === "advanced" || (payload?.feedback && payload?.context?.records?.length))
+        return await operatorProposal(payload, controller.signal);
+      return await requestDiagramProposal(requestAWInference, payload, {signal:controller.signal});
     } finally {
+      operatorController = undefined;
       pendingOperator = false;
     }
+  }, false);
+  request("operatorCancel", () => {
+    if (!operatorController) return false;
+    operatorController.abort();
+    return true;
   }, false);
   request("operatorCheckIntent", operatorCheckIntent, false);
   request("operatorSelectStrategy", operatorSelectStrategy, false);
@@ -810,17 +821,20 @@ app.whenReady().then(async () => {
       return {id,report};
     } finally { pendingReconstruction = false; }
   }, false);
-  request("optimizeReconstruction", async (expected, referenceId, id, normalizeLighting = false) => {
+  request("optimizeReconstruction", async (expected, referenceId, id, normalizeLighting = false, ai = null) => {
     if (expected !== current.token) throw Error("The project changed before conversion.");
     if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
     if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id) || typeof normalizeLighting !== "boolean")
       throw Error("Invalid image conversion request.");
+    if (ai !== null && (!ai || typeof ai !== "object" || Object.keys(ai).length !== 2 ||
+        typeof ai.model !== "string" || !/^[a-zA-Z0-9_./:-]{1,160}$/.test(ai.model) || typeof ai.critique !== "boolean"))
+      throw Error("Choose an installed local vision model.");
     const snapshot = current.value;
     const reference = snapshot.references.find(ref => ref.id === referenceId && ref.type.startsWith("image/"));
     if (!reference) throw Error("Select a PNG, JPEG or WebP reference in Compare.");
     const controller = new AbortController();
     pendingReconstruction = true;
-    const promise = optimizeReference({reference, normalizeLighting, signal:controller.signal,
+    const promise = optimizeReference({reference, normalizeLighting, ai, signal:controller.signal,
       onProgress:({phase, message, faithful}) => {
         if (window.isDestroyed() || !currentReconstruction(snapshot, expected)) {
           controller.abort();
@@ -851,13 +865,12 @@ app.whenReady().then(async () => {
     optimizationJob.controller.abort();
     return true;
   }, false);
-  request("reconstructionPreview", async (expected, referenceId, provider, model, confirmed, checkReference = false,
+  request("reconstructionPreview", async (expected, referenceId, provider, confirmed, checkReference = false,
                                            normalizeLighting = false) => {
     if (expected !== current.token) throw Error("The project changed before reconstruction.");
     if (pendingReconstruction || pendingOperator) throw Error("A local interpretation is already running.");
-    if (!["raster", "ollama", "proposal"].includes(provider) ||
-        (provider === "ollama" && (typeof model !== "string" || !/^[a-zA-Z0-9_./:-]{1,160}$/.test(model))))
-      throw Error("Choose a reconstruction provider and model.");
+    if (!["raster", "proposal"].includes(provider))
+      throw Error("Choose the offline reader or import a structured proposal.");
     if (typeof checkReference !== "boolean" || (checkReference && provider !== "proposal"))
       throw Error("Check against reference is available for imported proposals.");
     if (typeof normalizeLighting !== "boolean" || (normalizeLighting && provider !== "raster"))
@@ -894,7 +907,7 @@ app.whenReady().then(async () => {
         proposal = choice.filePaths[0];
       }
       if (current.value !== snapshot || current.token !== expected) throw Error("The project changed before reconstruction.");
-      const result = await reconstructionPreview({provider, reference, proposal, model: provider === "ollama" ? model : null,
+      const result = await reconstructionPreview({provider, reference, proposal,
         frame:corners === undefined ? frame?.report : undefined, frameSize, checkReference, normalizeLighting,
         rectification:corners === undefined ? undefined : {corners, width:frameSize[0], height:frameSize[1]}});
       if (current.value !== snapshot || current.token !== expected)
@@ -1227,4 +1240,8 @@ app.whenReady().then(async () => {
   if (startupProblem) window.webContents.send("studio:conflict", startupProblem);
 }).catch(error => { closing = true; dialog.showErrorBox("Studio could not start", error.message); app.quit(); });
 
-app.on("window-all-closed", () => app.quit());
+app.on("window-all-closed", () => {
+  operatorController?.abort();
+  optimizationJob?.controller.abort();
+  app.quit();
+});

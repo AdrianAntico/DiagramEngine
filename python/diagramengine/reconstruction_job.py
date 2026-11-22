@@ -1,4 +1,4 @@
-"""File delivery for a bounded offline reconstruction job."""
+"""File delivery for a bounded reconstruction job with optional host inference."""
 
 from contextlib import ExitStack
 import json
@@ -33,7 +33,8 @@ def _save_evidence(folder, result, report, final):
 
 def deliver_reconstruction(image_bytes, *, output, progress=None, evidence=None, cancel_file=None,
                            node="node", channel=None, max_trials=6, max_seconds=20,
-                           rectification=None, normalize_lighting=False):
+                           rectification=None, normalize_lighting=False,
+                           ai_model=None, ai_critique=False, ai_infer=None):
     """Keep the source bytes and write the current best native diagram and diagnostics locally."""
     from .reconstruction_optimizer import optimize_reconstruction
     from .reconstruction_render import reconstruction_renderer
@@ -87,7 +88,8 @@ def deliver_reconstruction(image_bytes, *, output, progress=None, evidence=None,
                                              on_progress=report_progress, interrupted=interrupted,
                                              on_accept=record_accepted if evidence_path is not None else None,
                                              node=node, rectification=rectification,
-                                             normalize_lighting=normalize_lighting)
+                                             normalize_lighting=normalize_lighting, ai_model=ai_model,
+                                             ai_critique=ai_critique, ai_infer=ai_infer)
         except (ValueError, OSError, RuntimeError, ImportError, RecursionError) as error:
             if evidence_path is not None:
                 (evidence_path / "refusal.json").write_text(_json({"reason": str(error)[:1500]}), encoding="utf-8")
@@ -102,6 +104,8 @@ def deliver_reconstruction(image_bytes, *, output, progress=None, evidence=None,
                    issue_count=len(ledger), source_regions=len(result["proposal"]["nodes"]),
                    source_connections=len(result["proposal"]["connections"]),
                    reinspected_connections=len(result["reinspection"]))
+    if result["ai"] is not None:
+        summary["ai"] = result["ai"]
     optimization = {**summary, "ledger": ledger[:24]}
     final = {**final, "metadata": {**final["metadata"], "reconstruction": {
         **final["metadata"]["reconstruction"], "optimization": optimization,

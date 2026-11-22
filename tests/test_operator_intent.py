@@ -37,14 +37,14 @@ class OperatorIntent(unittest.TestCase):
                     "action_index": 0, "expected_handle": "@n1", "candidate": draft}
         request = {"request": "Add New inside Inputs.", "model": "fixture", "guided": True, "context": {}, "feedback": feedback,
                    "guide": {"enabled": False, "goals": 2}}
-        with patch("diagramengine.operator_inference.ollama_models", return_value=["fixture"]), \
-             patch("diagramengine.operator_inference._ollama", return_value={
-                 "done": True, "done_reason": "stop", "response": '{"parent":"@n1"}'}) as call:
+        with patch("diagramengine.operator_inference.request_aw", return_value={
+                 "ok": True, "finish_reason": "stop", "text": '{"parent":"@n1"}',
+                 "provider": "ollama", "local": True, "model": "fixture"}) as call:
             result = propose(request)
             self.assertEqual(result["actions"], [{**draft[0], "parent": "@n1"}, draft[1]])
             self.assertEqual(result["correction"], {"field": "parent", "action_index": 0})
             self.assertNotIn("parent", draft[0])
-            call.return_value["response"] = '{"parent":"@n2","x":90}'
+            call.return_value["text"] = '{"parent":"@n2","x":90}'
             self.assertIsNone(propose(request)["actions"])
 
 

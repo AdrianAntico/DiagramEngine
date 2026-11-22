@@ -778,7 +778,8 @@ def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
 
 def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_seconds=20, node="node",
                             on_progress=None, on_accept=None, interrupted=None,
-                            normalize_lighting=False, rectification=None):
+                            normalize_lighting=False, rectification=None,
+                            ai_model=None, ai_critique=False, ai_infer=None):
     """Compile a local source once and measure bounded edits to one native diagram.
 
     The renderer receives the document and a frame with width, height, and
@@ -791,6 +792,8 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
         raise ValueError("Use between zero and 24 reconstruction trials")
     if type(max_seconds) not in (int, float) or not isfinite(max_seconds) or not 0 <= max_seconds <= 60:
         raise ValueError("Use a reconstruction budget of zero to 60 seconds")
+    if type(ai_critique) is not bool or (ai_model is None and ai_critique):
+        raise ValueError("Choose a local model to enable visual critique")
     started = monotonic()
     elapsed = lambda: monotonic() - started
 
@@ -833,6 +836,9 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     attempted = set()
     evaluated_images = set()
     history = IssueHistory()
+    advice = None if ai_model is None else {"model": ai_model, "critique": ai_critique,
+                                          "status": "not_needed", "fallback": False, "phases": []}
+    fingerprint = lambda action: stable_digest([action["kind"], action["target"], action["parameters"]])
 
     def should_stop():
         return canceled() or elapsed() >= max_seconds
@@ -890,12 +896,53 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
             if should_stop():
                 stop = "canceled" if canceled() else "time_budget"
                 break
+            candidates = _candidates(best, assessment, factor, reinspection, structure_hypotheses,
+                                     headings, splits, retirements)
+            advised = False
+            if advice is not None and iteration == 1 and candidates:
+                timeout = min(45, max(0, max_seconds - elapsed() - 5))
+                if timeout >= 1:
+                    from .ai_reconstruction import rank_actions
+                    from .host_inference import request_aw
+
+                    notify("advising", "Asking the selected local model to review supported corrections.")
+                    phase_started = monotonic()
+                    source_image = image_bytes
+                    if rectification is not None or normalize_lighting:
+                        _, image_type = _raster_dependencies()
+                        prepared = BytesIO()
+                        image_type.fromarray(reference_rgb).save(prepared, format="PNG")
+                        source_image = prepared.getvalue()
+                    ranked, phases = rank_actions(
+                        candidates, model=ai_model, source=source_image,
+                        rendered=initial_png if ai_critique else None,
+                        infer=ai_infer if ai_infer is not None else request_aw,
+                        timeout=timeout, interrupted=canceled,
+                    )
+                    timings["local_ai"] = monotonic() - phase_started
+                    statuses = {phase["status"] for phase in phases}
+                    fallback = "fallback" in statuses
+                    if "ranked" in statuses:
+                        advised = ranked[0] is not candidates[0]
+                        candidates = ranked
+                        status = "ranked"
+                    elif "canceled" in statuses:
+                        status = "canceled"
+                    elif fallback:
+                        status = "fallback"
+                    else:
+                        status = "abstained" if "abstained" in statuses else "not_needed"
+                    advice.update(status=status, fallback=fallback, phases=phases)
+                else:
+                    advice.update(status="budget_unavailable", fallback=True)
+            if should_stop():
+                stop = "canceled" if canceled() else "time_budget"
+                break
             action = None
-            for candidate in _candidates(best, assessment, factor, reinspection, structure_hypotheses,
-                                         headings, splits, retirements):
-                fingerprint = stable_digest([candidate["kind"], candidate["target"], candidate["parameters"]])
-                if fingerprint not in attempted:
-                    attempted.add(fingerprint)
+            for candidate in candidates:
+                identity = fingerprint(candidate)
+                if identity not in attempted:
+                    attempted.add(identity)
                     action = candidate
                     break
             if action is None:
@@ -978,6 +1025,8 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                       "region_before": region_before, "region_after": region_after, "addressed_issues": related,
                       "candidate_opened_issues": added_issues, "candidate_resolved_issues": resolved_issues,
                       "rendered_sha256": output_digest, "elapsed_seconds": monotonic() - trial_started}
+            if advised:
+                record["model_reordered"] = True
             trajectory.append(record)
             history.attempted(related, iteration, action["kind"], reason, accepted)
             if accepted:
@@ -1011,5 +1060,5 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
         "issue_history": history.report(), "phase_seconds": timings,
         "initial_score": initial_assessment.score if initial_assessment is not None else None,
         "score": assessment.score if assessment is not None else None, "stop_reason": stop,
-        "elapsed_seconds": elapsed(), "frame": frame,
+        "elapsed_seconds": elapsed(), "frame": frame, "ai": advice,
     }

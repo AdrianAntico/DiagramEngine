@@ -518,6 +518,7 @@ const operatorStatus = byId("operator-status");
 const operatorRequest = byId("operator-request");
 const operatorModel = byId("operator-model");
 const operatorPropose = byId("operator-propose");
+const operatorCancel = byId("operator-cancel");
 const operatorAdvanced = byId("operator-advanced");
 const operatorStrategy = byId("operator-strategy");
 const operatorGoalStatus = byId("operator-goal-status");
@@ -533,6 +534,7 @@ function operatorMessage(error) {
   return (error.message || String(error)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
 }
 operatorPanel.addEventListener("toggle", () => {
+  if (!operatorPanel.open && operatorPending) void window.studio.operatorCancel().catch(diagnostic);
   operatorContext = operatorPanel.open ? mount.diagramEngine?.Operator({operation: "inspect"}).context : undefined;
   operatorGoal = undefined;
   operatorGoalStatus.textContent = "";
@@ -566,7 +568,12 @@ function showOperatorPreview({context, result}, validation = null, run = null) {
 
 function refreshOperatorPropose() {
   operatorPropose.disabled = operatorPending || !operatorRequest.value.trim();
+  operatorCancel.hidden = !operatorPending;
 }
+operatorCancel.onclick = () => {
+  operatorStatus.textContent = "Canceling local inference…";
+  void window.studio.operatorCancel().catch(diagnostic);
+};
 function resetOperatorRequest() {
   operatorGoal = undefined;
   operatorGoalStatus.textContent = "";
@@ -621,7 +628,7 @@ async function prepareOperatorRequest() {
     const api = mount.diagramEngine, intake = editingContext(api,{allowEmpty:true});
     const intention = extractDiagramGoal(request,intake.context.records);
     decision = intention?.actions ? {strategy:"deterministic",reason:"complete_typed_actions"} :
-      !intake.context.records.length ? {strategy:"clarify",reason:"missing_selection",
+      !intake.context.records.length && api.Inspect().document.nodes.length ? {strategy:"clarify",reason:"missing_selection",
         clarification:"Select the existing objects this request may use, or specify exact new root nodes."} :
       model ? await window.studio.operatorSelectStrategy({model,advanced,require_reasoning:!!intention}) :
         {strategy:"clarify",reason:"local_model_missing",clarification:"Choose an installed local model in Local model settings to interpret this request."};
@@ -657,13 +664,13 @@ async function prepareOperatorRequest() {
     operatorContext = intake.expected;
     for (const {response, feedback, intent} of result.attempts) {
       const row = document.createElement("li"), data = document.createElement("pre");
-      const {raw, communication, reasoning, metrics, correction} = response;
-      data.textContent = JSON.stringify({reply: (raw ?? "").slice(0,8000), correction, communication, reasoning, intent, metrics, feedback}, null, 2);
+      const {raw, communication, reasoning, metrics, correction, receipt} = response;
+      data.textContent = JSON.stringify({reply: (raw ?? "").slice(0,8000), correction, communication, reasoning, intent, metrics, receipt, feedback}, null, 2);
       row.append(data);
       attempts.append(row);
     }
     for (const [field, metric] of [["input_tokens","prompt_eval_count"],["output_tokens","eval_count"]]) {
-      const values = result.attempts.map(({response})=>response.metrics?.[metric]);
+      const values = result.attempts.map(({response})=>response.metrics?.[metric] ?? response.receipt?.usage?.[field]);
       if (values.length&&values.every(Number.isFinite)) run[field] = values.reduce((sum,value)=>sum+value,0);
     }
     attemptsPanel.hidden = !result.attempts.length;
@@ -964,7 +971,7 @@ const resetPreview = byId("reset-reconstruction-edits");
 const review = byId("reconstruction-review");
 const providerHelp = {
   raster: "Reads supported boxes, diamonds and ovals on this computer. Check all recognized labels and connectors.",
-  ollama: "Sends the selected image to Ollama on this computer. Choose an installed vision model.",
+  ollama: "The offline draft stays editable. AW sends the selected image to local Ollama to review supported corrections.",
   proposal: "Open a structured JSON proposal from another interpreter. Studio validates the proposal locally.",
 };
 const boardFramePanel = byId("board-frame-confirmation");
@@ -1200,7 +1207,8 @@ function clearBoardFrame() {
 }
 function updateReconstructionControls() {
   const compatible = references.some(ref => ref.id === referenceList.value && ref.type.startsWith("image/"));
-  reconstructionMode.disabled = reconstructionBusy;
+  reconstructionMode.disabled = reconstructionBusy || reconstructionProvider.value === "ollama";
+  byId("reconstruction-ai-critique").disabled = reconstructionBusy;
   reconstructionProvider.disabled = reconstructionBusy;
   referenceList.disabled = reconstructionBusy;
   byId("remove-reference").disabled = reconstructionBusy || !referenceList.value;
@@ -1451,6 +1459,7 @@ previewDiagram.addEventListener("diagramengine:change", event => {
 });
 reconstructionProvider.onchange = () => {
   clearBoardFrame();
+  if (reconstructionProvider.value === "ollama") reconstructionMode.value = "faithful";
   showReference();
   byId("reconstruction-models").hidden = reconstructionProvider.value !== "ollama";
   byId("reconstruction-provider-help").textContent = providerHelp[reconstructionProvider.value];
@@ -1467,7 +1476,7 @@ byId("reconstruction-list-models").onclick = async () => {
   const button = byId("reconstruction-list-models");
   button.disabled = true;
   try {
-    const models = await window.studio.reconstructionModels();
+    const models = await window.studio.reconstructionModels(true);
     reconstructionModel.replaceChildren(new Option("Choose a vision model", ""),
       ...models.map(name => new Option(name, name)));
     reconstructionModel.disabled = !models.length;
@@ -1569,7 +1578,9 @@ function finishDirectDraft(job, result) {
   byId("reconstruction-preview-title").textContent = "Editable reconstruction";
   const message = !adopted ? "Kept the draft you were editing. Later automatic changes were skipped." :
     result.stopped ? "Conversion stopped. The best available draft is ready to edit." :
-    result.interrupted ? "Conversion ended early. The best available draft is ready to edit." : "Draft ready to edit.";
+    result.interrupted ? "Conversion ended early. The best available draft is ready to edit." :
+    result.aiStatus?.fallback ? "Local AI advice was unavailable for part of the review. The editable draft is ready." :
+    "Draft ready to edit.";
   referenceFeedback(message);
   updateReconstructionEditControls();
   // Do not move keyboard focus away from a user editing the same canvas.
@@ -1577,7 +1588,7 @@ function finishDirectDraft(job, result) {
     byId("reconstruction-preview-title").focus();
 }
 
-async function convertReference() {
+async function convertReference(ai = null) {
   if (reconstructionBusy || pastingReference) return;
   if (!await permitDraftAbandonment("replace")) return;
   const job = {id:crypto.randomUUID(), referenceId:referenceList.value, previous:reconstructionDraft};
@@ -1602,7 +1613,7 @@ async function convertReference() {
     job.started = true;
     delete byId("conversion-status").dataset.phase;
     referenceFeedback("Reading the image on this computer…");
-    const result = await window.studio.optimizeReconstruction(token, job.referenceId, job.id, normalizePhotoLighting.checked);
+    const result = await window.studio.optimizeReconstruction(token, job.referenceId, job.id, normalizePhotoLighting.checked, ai);
     job.finishing = true;
     updateReconstructionControls();
     if (job.abandoned) return;
@@ -1663,6 +1674,10 @@ window.studio.onReconstructionProgress(update => {
 async function generateReconstruction(confirmed = null) {
   if (reconstructionBusy || pastingReference) return;
   const referenceId = referenceList.value, provider = reconstructionProvider.value, model = reconstructionModel.value;
+  if (provider === "ollama") {
+    if (!model) return;
+    return convertReference({model, critique:byId("reconstruction-ai-critique").checked});
+  }
   const checkReference = provider === "proposal" && checkProposalReference.checked;
   const normalizeLighting = provider === "raster" && normalizePhotoLighting.checked;
   reconstructionBusy = true;
@@ -1673,7 +1688,7 @@ async function generateReconstruction(confirmed = null) {
     await flushContext();
     referenceFeedback();
     status("Interpreting the selected reference…");
-    const result = await window.studio.reconstructionPreview(token, referenceId, provider, model, confirmed,
+    const result = await window.studio.reconstructionPreview(token, referenceId, provider, confirmed,
                                                                checkReference, normalizeLighting);
     if (!result) { status("Reconstruction canceled."); return; }
     if (referenceList.value !== referenceId || reconstructionProvider.value !== provider)
@@ -1690,7 +1705,7 @@ async function generateReconstruction(confirmed = null) {
   } catch (error) { diagnostic(error); }
   finally { reconstructionBusy = false; updateReconstructionControls(); }
 }
-byId("convert-image").onclick = convertReference;
+byId("convert-image").onclick = () => convertReference();
 byId("stop-conversion").onclick = () => stopConversion();
 byId("generate-reconstruction").onclick = () => generateReconstruction();
 byId("confirm-board-frame").onclick = () => {

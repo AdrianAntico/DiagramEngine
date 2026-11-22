@@ -194,25 +194,36 @@ async function runDiagramTool(module, args, options) {
   }
 }
 
-export async function reconstructionModels() {
-  return parseData((await runDiagramTool("diagramengine.vision", ["models"], {timeout: 8000})).stdout);
+export async function reconstructionModels(visionOnly = false) {
+  const args = visionOnly === true ? ["models", "--vision"] : ["models"];
+  return parseData((await runDiagramTool("diagramengine.vision", args, {timeout: 10000})).stdout);
 }
 
-async function operatorTool(module, payload, args = []) {
+async function operatorTool(module, payload, args = [], signal) {
   const data = stringifyData(payload);
   if (Buffer.byteLength(data) > 256 * 1024) throw Error("The local operator context exceeds 256 KiB.");
   const work = await mkdtemp(join(tmpdir(), "diagramengine-operator-"));
+  const cancellation = join(work, "cancel");
+  let cancellationWrite;
+  const cancel = () => { cancellationWrite ??= writeFile(cancellation, "").catch(() => {}); };
   try {
     const input = join(work, "request.json"), output = join(work, "proposal.json");
     await writeFile(input, data, {flag: "wx"});
-    await runDiagramTool(module, [input, output, ...args], {timeout: 85000, cwd: work});
+    if (signal?.aborted) throw Error("Local inference was canceled.");
+    signal?.addEventListener("abort", cancel, {once: true});
+    await runDiagramTool(module, [input, output, ...args, ...(signal ? ["--cancel-file", cancellation] : [])],
+      {timeout: 85000, cwd: work});
+    if (signal?.aborted) throw Error("Local inference was canceled.");
     const result = await readBoundedFile(output, 1024 * 1024, "Local operator response");
     return parseData(new TextDecoder("utf-8", {fatal: true}).decode(result));
   } finally {
+    signal?.removeEventListener("abort", cancel);
+    await cancellationWrite;
     await rm(work, {recursive: true, force: true});
   }
 }
-export const operatorProposal = payload => operatorTool("diagramengine.operator_inference", payload);
+export const operatorProposal = (payload, signal) => operatorTool("diagramengine.operator_inference", payload, [], signal);
+export const requestAWInference = (request, {signal} = {}) => operatorTool("diagramengine.host_inference", request, [], signal);
 export const operatorCheckIntent = payload => operatorTool("diagramengine.operator_intent", payload);
 export const operatorSelectStrategy = payload => operatorTool("diagramengine.operator_intent", payload, ["--select-strategy"]);
 
@@ -334,7 +345,7 @@ function readReconstructionProgress(path, onProgress) {
   };
 }
 
-export async function optimizeReference({reference, normalizeLighting, signal, onProgress}) {
+export async function optimizeReference({reference, normalizeLighting, signal, onProgress, ai = null}) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-optimize-"));
   const controller = new AbortController();
   let finished, best;
@@ -350,16 +361,20 @@ export async function optimizeReference({reference, normalizeLighting, signal, o
     const cancel = join(work, "cancel");
     await writeFile(input, Buffer.from(reference.content, "base64"), {flag:"wx"});
     const args = ["optimize", input, output, "--progress", progress, "--cancel-file", cancel,
-      "--max-trials", "6", "--max-seconds", "24"];
+      "--max-trials", "6", "--max-seconds", ai ? "60" : "24"];
     const runningElectron = Boolean(process.versions.electron);
     if (runningElectron) args.push("--node", process.execPath);
     if (normalizeLighting) args.push("--normalize-lighting");
+    if (ai) {
+      args.push("--ai-model=" + ai.model);
+      if (ai.critique) args.push("--ai-critique");
+    }
     let running = true, cancellation;
     const poll = readReconstructionProgress(progress, event => {
       onProgress(event);
       if (event.faithful) best = event;
     });
-    finished = runDiagramTool("diagramengine.vision", args, {timeout:42000, cwd:work, signal:controller.signal,
+    finished = runDiagramTool("diagramengine.vision", args, {timeout:ai ? 78000 : 42000, cwd:work, signal:controller.signal,
       ...(runningElectron && {env:{...process.env, ELECTRON_RUN_AS_NODE:"1"}})})
       .then(() => null, error => error).finally(() => { running = false; });
     while (running) {
@@ -385,7 +400,7 @@ export async function optimizeReference({reference, normalizeLighting, signal, o
   }
 }
 
-export async function reconstructionPreview({provider, reference, proposal, model, frame, frameSize, rectification,
+export async function reconstructionPreview({provider, reference, proposal, frame, frameSize, rectification,
                                              checkReference, normalizeLighting}) {
   const work = await mkdtemp(join(tmpdir(), "diagramengine-reconstruct-"));
   try {
@@ -405,7 +420,6 @@ export async function reconstructionPreview({provider, reference, proposal, mode
       await writeFile(referencePath, raster, {flag: "wx"});
       args.push("--review-image", referencePath);
     }
-    if (model) args.push("--model=" + model);
     if (normalizeLighting) args.push("--normalize-lighting");
     if (runningElectron && provider !== "frame") args.push("--node", process.execPath);
     if (frame) {

@@ -1,4 +1,5 @@
 import {execFile} from "node:child_process";
+import {createHash} from "node:crypto";
 import {promisify} from "node:util";
 import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
@@ -11,15 +12,43 @@ if (!directory) throw Error("Usage: node studio/verify-runtime.mjs RUNTIME_DIREC
 const root = resolve(directory);
 const python = join(root, "python", "python.exe");
 const r = join(root, "R", "bin", "Rscript.exe");
+const aw = join(root, "R", "library", "AWGenAI");
+const hasPython = existsSync(python), hasR = existsSync(r), hasAW = existsSync(aw);
+if (!hasPython && !hasR) throw Error("The runtime folder has no bundled Python or R.");
+if (hasAW && !hasR) throw Error("The optional AWGenAI package requires its bundled R executable.");
 const env = {...process.env};
 for (const key of Object.keys(env)) {
-  if (/^(?:PYTHON[A-Z_]*|R_(?:HOME|USER|LIBS.*|ENVIRON.*|PROFILE.*))$/i.test(key)) delete env[key];
+  if (/^(?:PYTHON[A-Z_]*|R_(?:HOME|USER|LIBS.*|ENVIRON.*|PROFILE.*)|AWGENAI_LOCAL_BASE_URL|DIAGRAMENGINE_AW_.*|DIAGRAMENGINE_VERIFY_AW)$/i.test(key)) delete env[key];
 }
 Object.assign(env, {R_LIBS_SITE: "NULL", R_LIBS_USER: "NULL", DIAGRAMENGINE_PYTHON: python});
+if (hasAW) {
+  // The installed provider refuses the sentinel during argument validation.
+  // It has no generation operation and uses an isolated loopback address.
+  Object.assign(env, {DIAGRAMENGINE_VERIFY_AW: r, AWGENAI_LOCAL_BASE_URL: "http://127.0.0.1:1"});
+}
 const options = {env, windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024};
+const gitObject = value => typeof value === "string" && /^(?!0{40})[0-9a-f]{40}$/.test(value);
+
+async function awSourceReceipt() {
+  const manifest = JSON.parse(await readFile(join(aw, "provider-source.json"), "utf8"));
+  const sources = manifest?.blobs;
+  const cli = "tools/aw-genai/aw-genai.R";
+  if (manifest?.repository !== "AdrianAntico/AnalyticsWorkstation" ||
+      !gitObject(manifest.revision) || !gitObject(manifest.tree) ||
+      !sources || typeof sources !== "object" || Array.isArray(sources) ||
+      !["R/diagram_ai_service.R", "R/genai_service.R", cli].every(name => Object.hasOwn(sources, name)) ||
+      !Object.values(sources).every(gitObject)) {
+    throw Error("AWGenAI is missing a valid Analytics Workstation source revision, tree, and blob inventory.");
+  }
+  const bytes = await readFile(join(aw, "exec", "aw-genai.R"));
+  const blob = createHash("sha1").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
+  if (blob !== sources[cli]) throw Error("The installed AWGenAI CLI differs from the declared Git source blob.");
+  return {repository:manifest.repository, revision:manifest.revision, tree:manifest.tree, cliBlob:blob};
+}
+
 const pyProbe = String.raw`
 import importlib.metadata as md
-import json, pathlib, site, sys
+import json, os, pathlib, site, sys
 import diagramengine, lxml.etree, polars, pptx
 root = pathlib.Path(sys.executable).parent.resolve()
 assert site.ENABLE_USER_SITE is not True
@@ -32,12 +61,30 @@ assert int(polars.Series([1, 2]).sum()) == 3
 assert lxml.etree.fromstring(b"<witness/>").tag == "witness"
 deck = pptx.Presentation()
 deck.slides.add_slide(deck.slide_layouts[0])
-print(json.dumps({"version": sys.version.split()[0], "packages": dict(packages)}))
+result = {"version": sys.version.split()[0], "packages": dict(packages)}
+if provider_r := os.environ.get("DIAGRAMENGINE_VERIFY_AW"):
+    from diagramengine import host_inference
+    assert pathlib.Path(host_inference.__file__).resolve().is_relative_to(root)
+    assert pathlib.Path(host_inference._provider_executable()).resolve() == pathlib.Path(provider_r).resolve()
+    reply = host_inference.request_aw({"operation": "runtime-probe"}, timeout=8)
+    assert reply.get("ok") is False and reply.get("code") == "INVALID_REQUEST", reply
+    result["awGenAIBridge"] = reply["code"]
+print(json.dumps(result))
 `;
 const rProbe = String.raw`
 bundled <- normalizePath(.Library, winslash="/")
 stopifnot(identical(normalizePath(.libPaths(), winslash="/"), bundled))
 invisible(loadNamespace("DiagramEngine"))
+if (nzchar(Sys.getenv("DIAGRAMENGINE_VERIFY_AW"))) {
+  invisible(loadNamespace("AWGenAI"))
+  cli <- system.file("exec", "aw-genai.R", package = "AWGenAI")
+  expected <- file.path(bundled, "AWGenAI", "exec", "aw-genai.R")
+  stopifnot(nzchar(cli), identical(normalizePath(cli, winslash="/"),
+    normalizePath(expected, winslash="/", mustWork=TRUE)))
+  reply <- jsonlite::fromJSON(AWGenAI::RequestJSON('{"operation":"runtime-probe"}',
+    local_base_url=Sys.getenv("AWGENAI_LOCAL_BASE_URL")))
+  stopifnot(identical(reply$ok, FALSE), identical(reply$code, "INVALID_REQUEST"))
+}
 stopifnot(all(vapply(setdiff(loadedNamespaces(),"base"), function(name) {
   startsWith(normalizePath(getNamespaceInfo(getNamespace(name), "path"), winslash="/"), paste0(bundled, "/"))
 }, logical(1))))
@@ -55,8 +102,7 @@ async function probe(executable, args) {
     throw Error(basename(executable) + " bundled runtime check failed. " + reason);
   }
 }
-const hasPython = existsSync(python), hasR = existsSync(r);
-if (!hasPython && !hasR) throw Error("The runtime folder has no bundled Python or R.");
+const awSource = hasAW ? await awSourceReceipt() : null;
 if (editorAsset) {
   const expected = await readFile(editorAsset);
   for (const [language, available, path] of [
@@ -75,7 +121,7 @@ if (editorAsset) {
 
 const results = {};
 if (hasPython) {
-  const result = await probe(python, ["-I", "-c", pyProbe]);
+  const result = await probe(python, ["-I", "-B", "-c", pyProbe]);
   if (result.stderr) process.stderr.write(result.stderr);
   results.python = JSON.parse(result.stdout);
 }
@@ -91,4 +137,6 @@ if (hasR) {
     await rm(work, {recursive: true, force: true});
   }
 }
+if (awSource) results.awGenAI = {...awSource, version:results.r.packages.AWGenAI,
+  offlineRefusal:"INVALID_REQUEST", checkedThroughPython:hasPython};
 console.log(JSON.stringify(results, null, 2));

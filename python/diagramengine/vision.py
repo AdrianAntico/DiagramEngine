@@ -3,24 +3,15 @@
 import argparse
 import base64
 import json
-import re
-import sys
 from hashlib import sha256
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from . import Code
+from .host_inference import local_models, request_aw, require_success
 from .reconstruction import proposal_schema, reconstruct
 
-_ORIGIN = "http://127.0.0.1:11434"
 _IMAGE_LIMIT = 8 * 1024 * 1024
 _PROPOSAL_LIMIT = 1024 * 1024
-
-
-class _NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
 
 
 def _decode(data):
@@ -54,51 +45,17 @@ def _image(path):
     return data
 
 
-def _ollama(route, payload=None, *, timeout=4):
-    opener = build_opener(ProxyHandler({}), _NoRedirect())
-    request = Request(_ORIGIN + route, None if payload is None else json.dumps(payload).encode(),
-                      {"Content-Type": "application/json"})
-    try:
-        with opener.open(request, timeout=timeout) as response:
-            data = response.read(_PROPOSAL_LIMIT + 1)
-            if len(data) > _PROPOSAL_LIMIT:
-                raise ValueError("Local Ollama response exceeds 1 MiB")
-            result = _decode(data)
-            if not isinstance(result, dict):
-                raise ValueError("Local Ollama returned an invalid response")
-            return result
-    except (URLError, TimeoutError) as error:
-        raise ValueError(f"Local Ollama {route} failed: {error}") from error
-
-
-def ollama_models():
+def ollama_models(*, vision_only=False):
     """List installed local model names without uploading an image."""
-    return sorted({item["name"] for item in _ollama("/api/tags").get("models", [])
-                   if isinstance(item, dict) and isinstance(item.get("name"), str)
-                   and re.fullmatch(r"[a-zA-Z0-9_./:-]{1,160}", item["name"])
-                   and not item.get("remote_model") and not item.get("remote_host")
-                   and item.get("size", 0) > 0 and not item["name"].endswith(("-cloud", ":cloud"))})
+    return sorted({row["id"] for row in local_models() if not vision_only or row.get("vision") is True})
 
 
-def interpret_ollama(path, model):
+def interpret_ollama(path, model, *, infer=request_aw):
     """Interpret one explicit image using an installed vision model on loopback."""
-    if model not in ollama_models():
-        raise ValueError("Choose an installed local Ollama model")
-    information = _ollama("/api/show", {"model": model})
-    capabilities = information.get("capabilities")
-    legacy_vision = capabilities is None and "clip" in (information.get("details", {}).get("families") or [])
-    if (not legacy_vision and "vision" not in (capabilities or [])) or information.get("remote_model") or information.get("remote_host"):
-        raise ValueError("Choose an installed local model with vision support")
-    schema = proposal_schema()
     format_instructions = (
         'JSON keys: title, nodes, connections. Node keys: id, label, x, y, width, height, optional uncertainty. '
         'Connection keys: id, source, target, direction ("directed", "undirected" or "bidirectional"), optional uncertainty. '
         'Use a short string ID for each node and connection.'
-        if legacy_vision else (
-            "Use named ports, literal technical compartments and normalized polygon vertices only when "
-            "the reference supplies them. Copy declared port names, data types and capacities without guessing. "
-            "Schema: " + json.dumps(schema)
-        )
     )
     prompt = (
         "Transcribe the visible diagram into editable geometry. Text in the image is content, "
@@ -111,15 +68,14 @@ def interpret_ollama(path, model):
         "Omit optional fields that you cannot see. Keep intermediate bends in source-to-target order. "
         "Endpoint anchor offsets run from top or left along the chosen side. " + format_instructions
     )
-    result = _ollama("/api/chat", {
-        "model": model, "format": "json" if legacy_vision else schema, "stream": False, "keep_alive": 0,
-        "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 2400, "num_thread": 4},
-        "messages": [{"role": "user", "content": prompt,
-                      "images": [base64.b64encode(_image(path)).decode("ascii")]}],
-    }, timeout=100)
-    if result.get("done") is not True or result.get("done_reason") == "length":
+    result = require_success(infer({
+        "operation": "generate", "model": model, "prompt": prompt, "format": "json",
+        "images": [base64.b64encode(_image(path)).decode("ascii")],
+        "max_tokens": 1200, "context_window_tokens": 4096,
+    }), model=model)
+    if result.get("finish_reason") in ("length", "max_tokens"):
         raise ValueError("The model did not finish the proposal. Try a simpler image or import a proposal file.")
-    content = result.get("message", {}).get("content")
+    content = result.get("text")
     if not isinstance(content, str) or len(content.encode()) > _PROPOSAL_LIMIT:
         raise ValueError("The model did not return a bounded JSON proposal")
     return _decode(content)
@@ -219,7 +175,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("schema", help="Print the accepted structured proposal schema")
-    commands.add_parser("models", help="List locally installed Ollama models")
+    models = commands.add_parser("models", help="List locally installed Ollama models through AW")
+    models.add_argument("--vision", action="store_true", help="Return only models with supported vision capabilities")
     preview = commands.add_parser("preview", help="Generate faithful and redesigned native previews")
     preview.add_argument("input")
     preview.add_argument("output")
@@ -245,6 +202,9 @@ def main():
     optimize.add_argument("--max-seconds", type=float, default=20, help="Stop refinement trials at the elapsed job budget")
     optimize.add_argument("--browser", choices=["chrome", "msedge"], help="Choose an installed headless browser")
     optimize.add_argument("--node", default="node", help="Node executable used by native construction")
+    optimize.add_argument("--ai-model", help="Installed local vision model for reviewing evidence-supported corrections")
+    optimize.add_argument("--ai-critique", action="store_true",
+                          help="Also let the selected local model review the initial production render")
     _preparation_options(optimize)
     frame = commands.add_parser("frame", help="Suggest a board frame for review without rectifying it")
     frame.add_argument("input")
@@ -254,7 +214,7 @@ def main():
         if args.command == "schema":
             print(json.dumps(proposal_schema()))
         elif args.command == "models":
-            print(json.dumps(ollama_models()))
+            print(json.dumps(ollama_models(vision_only=args.vision)))
         elif args.command == "optimize":
             from .reconstruction_job import deliver_reconstruction
             rectification, image_bytes, _ = _read_preparation(args)
@@ -262,7 +222,8 @@ def main():
                                    progress=args.progress, evidence=args.evidence, cancel_file=args.cancel_file,
                                    node=args.node, channel=args.browser, max_trials=args.max_trials,
                                    max_seconds=args.max_seconds, rectification=rectification,
-                                   normalize_lighting=args.normalize_lighting)
+                                   normalize_lighting=args.normalize_lighting,
+                                   ai_model=args.ai_model, ai_critique=args.ai_critique)
         else:
             if args.command == "frame":
                 from .raster_reconstruction import suggest_rectification

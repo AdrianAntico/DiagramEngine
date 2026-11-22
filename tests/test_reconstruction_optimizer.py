@@ -99,6 +99,37 @@ def test_trial_with_lost_observable_node_keeps_previous_bytes_and_identity(monke
     assert len({tuple(item["action"]["parameters"].items()) for item in result["trajectory"]}) == 2
 
 
+def test_optional_vision_prioritizes_one_native_trial_and_falls_back_on_invalid_advice(monkeypatch):
+    monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
+    source = _png(_BOXES)
+
+    def render(document, frame):
+        assert frame == _FRAME
+        return _png(_from_document(document, offset=3))
+
+    baseline = optimize_reconstruction(source, render, max_trials=1)
+    def infer(choice):
+        return lambda *args, **options: {
+            "ok": True, "local": True, "provider": "ollama", "model": "fixture:1", "finish_reason": "stop",
+            "text": '{"choices":["' + choice + '"]}',
+        }
+
+    guided = optimize_reconstruction(source, render, max_trials=1, ai_model="fixture:1", ai_critique=True,
+                                     ai_infer=infer("P2"))
+    first, = guided["trajectory"]
+    assert guided["initial"] == baseline["initial"]
+    assert first["model_reordered"] and first["accepted"]
+    assert first["action"]["target"] != baseline["trajectory"][0]["action"]["target"]
+    assert [phase["phase"] for phase in guided["ai"]["phases"]] == ["source", "critique"]
+    assert guided["diagram"]["edges"] == baseline["diagram"]["edges"]
+    assert guided["score"]["geometry_error_px"] < guided["initial_score"]["geometry_error_px"]
+
+    fallback = optimize_reconstruction(source, render, max_trials=1, ai_model="fixture:1", ai_critique=True,
+                                       ai_infer=infer("fabricated"))
+    assert fallback["ai"]["fallback"] and fallback["diagram"] == baseline["diagram"]
+    assert fallback["trajectory"][0]["action"] == baseline["trajectory"][0]["action"]
+
+
 def test_source_stroke_can_recover_rendered_visibility_without_changing_the_edge(monkeypatch):
     monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
 

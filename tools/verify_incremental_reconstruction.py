@@ -1,4 +1,4 @@
-"""Run predeclared image-only cases through installed offline reconstruction."""
+"""Run frozen image-only cases through deterministic or local-AI reconstruction."""
 
 import argparse
 from collections import Counter
@@ -289,7 +289,31 @@ def _run_worker(command, work):
             return exit_code, _worker_peak(process)
 
 
-def run(output, manifest, trial_limit, time_limit, *, inputs=None, selected=(), revision=None):
+def _ai_evidence(report, model, critique):
+    advice = report.get("ai") or {}
+    phases = advice.get("phases", [])
+    return {
+        "requested_model": model,
+        "requested_mode": "source_and_render_critique" if critique else "source_vision",
+        "status": advice.get("status", "no_receipt"),
+        "fallback": advice.get("fallback"),
+        "phases": phases,
+        "observed_models": sorted({phase["model"] for phase in phases
+                                   if phase.get("provider") == "ollama" and phase.get("local") is True
+                                   and phase.get("model") == model}),
+        "advisory_seconds": report.get("phase_seconds", {}).get("local_ai"),
+        "native_trials": [
+            {"iteration": row["iteration"], "kind": row["action"]["kind"], "target": row["action"]["target"],
+             "accepted": row["accepted"], "reason": row["reason"], "rendered_sha256": row["rendered_sha256"]}
+            for row in report.get("trajectory", ())
+        ],
+    }
+
+
+def run(output, manifest, trial_limit, time_limit, *, inputs=None, selected=(), revision=None,
+        ai_model=None, ai_critique=False):
+    if ai_critique and not ai_model:
+        raise ValueError("Render critique requires an explicit local model")
     manifest_bytes = manifest.read_bytes()
     cases = json.loads(manifest_bytes)
     names = [case["name"] for case in cases]
@@ -307,6 +331,7 @@ def run(output, manifest, trial_limit, time_limit, *, inputs=None, selected=(), 
         "declared_revision": revision, "package_version": metadata.version("diagramengine"),
         "installed_module_sha256": module_hashes, "manifest_sha256": sha256(manifest_bytes).hexdigest(),
         "trial_limit": trial_limit, "time_limit": time_limit, "selected_cases": list(selected), "python": sys.version,
+        "requested_ai_model": ai_model, "requested_ai_critique": ai_critique,
     }, indent=2), encoding="utf8")
     reports = []
     for case in cases:
@@ -336,6 +361,10 @@ def run(output, manifest, trial_limit, time_limit, *, inputs=None, selected=(), 
                    "--max-trials", str(trial_limit), "--max-seconds", str(time_limit)]
         if case.get("normalize_lighting"):
             command.append("--normalize-lighting")
+        if ai_model:
+            command.extend(["--ai-model", ai_model])
+        if ai_critique:
+            command.append("--ai-critique")
         started = perf_counter()
         returncode, worker_peak = _run_worker(command, work)
         receipt.update(wall_seconds=round(perf_counter() - started, 3), worker_peak_working_set_bytes=worker_peak)
@@ -379,6 +408,8 @@ def run(output, manifest, trial_limit, time_limit, *, inputs=None, selected=(), 
                            engine_elapsed_seconds=report["elapsed_seconds"],
                            **{key: report[key] for key in
                               ("initial_score", "score", "evaluated", "accepted", "issue_count", "stop_reason")})
+            if ai_model:
+                receipt["ai"] = _ai_evidence(report, ai_model, ai_critique)
         reports.append(receipt)
         _write_results(output, reports)
 
@@ -397,6 +428,10 @@ if __name__ == "__main__":
     parser.add_argument("--inputs", type=Path, help="Folder containing optional external raster witnesses")
     parser.add_argument("--case", action="append", default=[], help="Run only the named case. Repeat to select more cases")
     parser.add_argument("--revision", help="Git revision used to build the installed package")
+    parser.add_argument("--ai-model", help="Explicit installed local model for comparing source-vision runs")
+    parser.add_argument("--ai-critique", action="store_true", help="Include the initial native render in local advice")
     args = parser.parse_args()
+    if args.ai_critique and not args.ai_model:
+        parser.error("--ai-critique requires --ai-model")
     run(args.output.resolve(), args.manifest.resolve(), args.trials, args.seconds, inputs=args.inputs,
-        selected=args.case, revision=args.revision)
+        selected=args.case, revision=args.revision, ai_model=args.ai_model, ai_critique=args.ai_critique)

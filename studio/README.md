@@ -158,7 +158,7 @@ Switch between **Faithful Reconstruction** and **Professional Redesign** above t
 
 The offline reader needs an installed DiagramEngine Python environment with the `reconstruction` extra. Set `DIAGRAMENGINE_PYTHON` to that environment's Python executable if Studio does not already use it. On other systems or when Windows OCR is unavailable, labels are blank and flagged for review. The reader supports light screenshots and consistent dark fields, including regular horizontal and vertical dashed arrows with visibly painted heads. Photos, sketches, curved connectors, ambiguous markings, and unrestricted shapes need another interpretation method.
 
-**Local Ollama vision** explicitly sends the selected image to the Ollama installation at `127.0.0.1:11434` when you choose **Generate preview**. Choose an installed vision model. The geometry and topology still require review. **Import structured proposal** accepts the same data-only contract from any interpreter and validates it locally. See the [reconstruction contract and CLI](../docs/IMAGE-RECONSTRUCTION.md).
+With the optional AWGenAI runtime and a local Ollama installation, choose **Offline reader with local AI assistance**, select an installed vision model, and choose **Generate preview**. Studio builds an editable draft first. The model can prioritize source-supported corrections, and **Compare a rendered draft with local AI** adds a second review of the production render. Check geometry and topology before applying it. **Import structured proposal** accepts a data-only proposal from another interpreter and validates it locally. [Reconstruction contract and CLI](../docs/IMAGE-RECONSTRUCTION.md)
 
 ### Hand off to a coding agent
 
@@ -178,7 +178,7 @@ This controlled Chrome comparison uses the [maintained Enterprise AI example](..
 
 In **Code** or **Split**, open **Assistant edits**, select the relevant objects, then open **Describe an edit**. Write what should change and choose **Preview request**. Review the proposed changes before selecting **Apply edits**. An exact quoted rename, declared fill, connection, or supported placement can use native operations without invoking a model.
 
-Use **Local model settings** for requests that need interpretation. Studio sends the request and selected records to the chosen Ollama model on this computer and may request one correction. **Execution receipt** distinguishes native validation, goal checks, and observed results. Exact goal checks require the optional ReasoningIntelligence package.
+Use **Local model settings** for requests that need interpretation. Start from a blank project to request new nodes and connections, or select the records an edit may touch. Studio uses the installed AWGenAI service to send this context to the chosen Ollama model on this computer. Review the native changes before choosing **Apply edits**. **Cancel inference** stops the active request. **Execution receipt** distinguishes native validation, goal checks, and observed results. Exact goal checks require the optional ReasoningIntelligence package. [AW provider and standalone runtime](../docs/architecture/AW-DUAL-HOST.md)
 
 For a structured edit, copy the current editing context or paste an action or array from the [operator contract](../docs/OPERATOR.md). Choose **Preview edits** and review the changes. Apply records one undoable edit. A changed diagram requires a fresh editing context. [Integration and verification](../docs/architecture/INTELLIGENCE-INTEGRATION.md)
 

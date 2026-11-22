@@ -14,11 +14,7 @@ const model = "diagram-host-fixture:1";
 const rename = 'Rename the selected node to "Reviewed by the host".';
 const creation = "Create a two-step intake workflow from new records.";
 const renamed = {actions:[{action_type:"set_label",kind:"node",id:"@n1",label:"Reviewed by the host"}]};
-const created = {actions:[
-  {action_type:"add_node",id:"intake",label:"Intake",x:80,y:90},
-  {action_type:"add_node",id:"review",label:"Review",x:300,y:90},
-  {action_type:"add_connection",id:"intake-review",source:"intake",target:"review",direction:"directed"},
-]};
+const created = {nodes:["Intake","Review"],connections:[[1,2]]};
 const loopback = server => "http://127.0.0.1:" + server.address().port;
 const listen = server => new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const send = (response, value) => {
@@ -288,8 +284,8 @@ async function verify() {
       return {nodes:generatedDiagram.nodes.map(n=>n.id),
         edges:generatedDiagram.edges.map(e=>[e.id,e.source,e.target,e.EdgeParams.direction]),receipt:proposal.receipt};
     },{model,creation});
-    assert.deepEqual(generated.nodes,["intake","review"]);
-    assert.deepEqual(generated.edges,[["intake-review","intake","review","directed"]]);
+    assert.deepEqual(generated.nodes,["generated-node-1","generated-node-2"]);
+    assert.deepEqual(generated.edges,[["generated-edge-1","generated-node-1","generated-node-2","directed"]]);
     assert.equal(await page.locator("#diagram .react-flow").count(),1);
     await page.screenshot({path:join(folder,"generated.png"),animations:"disabled"});
     await page.evaluate(() => demo.host.destroy());

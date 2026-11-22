@@ -67,14 +67,15 @@
       <summary>Assistant edits</summary>
       <details id="operator-local">
         <summary>Describe an edit</summary>
-        <p>Select the objects the edit may use. Preview the result before applying it.</p>
+        <p>Describe a new diagram on an empty canvas, or select the existing objects you want to change. Review the preview before applying it.</p>
         <label for="operator-request">What should change?</label>
         <textarea id="operator-request" rows="3" maxlength="2000" placeholder='Rename "Review" to "Final review".'></textarea>
         <button id="operator-propose" type="button" disabled>Preview request</button>
+        <button id="operator-cancel" type="button" hidden>Cancel inference</button>
         <p id="operator-strategy" role="status"></p>
         <details>
           <summary>Local model settings</summary>
-          <p>Studio sends your request and selected records to Ollama on this computer when it needs interpretation. Choose a stronger installed model explicitly for advanced work.</p>
+          <p>The Analytics Workstation provider service sends the request and selected records to Ollama on this computer. Choose an installed model to enable interpretation.</p>
           <button id="operator-models" type="button">List local operator models</button>
           <label>Operator model <select id="operator-model" disabled></select></label>
           <label><input id="operator-advanced" type="checkbox"> Request advanced interpretation</label>
@@ -174,12 +175,13 @@
         <div class="reference-controls">
           <label>Interpretation <select id="reconstruction-provider">
             <option value="raster">Offline flowchart reader</option>
-            <option value="ollama">Local Ollama vision</option>
+            <option value="ollama">Offline reader with local AI assistance</option>
             <option value="proposal">Import structured proposal</option>
           </select></label>
           <div id="reconstruction-models" class="reference-controls" hidden>
             <button id="reconstruction-list-models">List local models</button>
             <label>Model <select id="reconstruction-model" disabled></select></label>
+            <label><input id="reconstruction-ai-critique" type="checkbox"> Compare a rendered draft with local AI</label>
           </div>
           <button id="generate-reconstruction" class="accent" disabled>Generate preview</button>
         </div>

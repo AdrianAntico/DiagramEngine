@@ -6,15 +6,16 @@ Studio can paste a reference and refine an editable draft locally with image fee
 
 ## Interpret and preview from the command line
 
-Install DiagramEngine with its optional `reconstruction` dependencies for the offline reader. The Ollama and proposal-file paths use the standard library and DiagramEngine. Arrange requires a compatible Node runtime.
+Install DiagramEngine with its optional `reconstruction` dependencies for the offline reader. Local model requests also need the installed [AWGenAI service](architecture/AW-DUAL-HOST.md) and Ollama. Arrange requires a compatible Node runtime.
 
 ```powershell
 python -m diagramengine.vision schema
-python -m diagramengine.vision models
+python -m diagramengine.vision models --vision
 python -m diagramengine.vision preview flowchart.png preview.json --provider raster
 python -m diagramengine.vision preview flowchart.png model-preview.json --provider ollama --model llava:latest
 python -m diagramengine.vision preview proposal.json imported-preview.json --provider proposal
 python -m diagramengine.vision review flowchart.png proposal.json evidence-review.json
+python -m diagramengine.vision optimize flowchart.png assisted.json --ai-model llava:latest --ai-critique --max-seconds 60
 ```
 
 Choose a new output file. The output contains `faithful` and, when layout is available, `redesign`. Each contains a validated native `diagram` and matching generated Python `source`. Use `diagramengine.Save(result["faithful"]["diagram"], "editable.json")` for an individual native file. In Studio, **Generate preview** displays both modes and **Apply preview** applies the selected mode. Changing the project during interpretation requires a fresh preview. The preview itself does not apply edits.
@@ -22,7 +23,7 @@ Choose a new output file. The output contains `faithful` and, when layout is ava
 ## What the interpreters can read
 
 - **Offline raster** reads closed rectangles, moderately rounded rectangles, axis-aligned ovals, and symmetric diamonds in light screenshots and consistent dark fields. It reads visible containment and horizontal, vertical, or bent orthogonal paths with discernible arrowheads. Oval and diamond attachments use continuous straight strokes at cardinal points. Closed hollow arrowheads use a separate outline check. It can separate some perpendicular crossings using consistent stroke colors. Faint outlines qualify as groups when they enclose at least two independently detected boxes. The PNG, JPEG or WebP decoder bounds image size. Windows OCR uses the installed languages and supplies editable text with review notes. A path without reliable direction evidence is withheld from the proposal. When OCR is unavailable, the box remains editable with a note for its missing label.
-- **Local Ollama** reads an explicit image on the local machine. Studio sends the selected raster bytes to the installed service at `127.0.0.1:11434` only on request. There is no hosted endpoint or credential in the adapter. Installed model output is treated as a proposal. Check all labels, geometry and relationships in the preview. The legacy LLaVA model tested during this work misread labels, box coordinates and a branch, and its response was refused.
+- **Local AI-assisted conversion** uses the same editable draft and incremental repair loop as offline conversion. AWGenAI sends the image to the user's chosen local vision model on request. Advice can change which evidence-supported repair the optimizer tests first. The optimizer renders and checks the repair before accepting it. Unsupported advice, model failures and oversized images leave deterministic conversion available. The CLI also retains an explicit `preview --provider ollama` operation for auditing a model's standalone native proposal separately from the incremental workflow.
 - **Structured proposal** accepts the same shape from a different interpreter. Export the schema using `python -m diagramengine.vision schema`. A proposal contains `title`, `nodes`, and `connections`. Optional fields include visible enclosure, colors, anchor sides and offsets, route bends and uncertainty notes. Use absolute image coordinates and explicit typed endpoints. Images, executable content and arbitrary metadata are outside this interchange.
 
 

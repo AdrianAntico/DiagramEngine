@@ -17,18 +17,18 @@ class LocalOperatorCorrection(unittest.TestCase):
                     "action_index": 0, "field": "id", "received": "@e1", "candidate": actions}
         request = {"model": "fixture", "request": "Add connection named branch and style its source.", "guided": True,
                    "context": {}, "feedback": feedback}
-        options = {"done": True, "done_reason": "stop"}
-        with patch("diagramengine.operator_inference.ollama_models", return_value=["fixture"]), \
-             patch("diagramengine.operator_inference.communication_guidance",
+        options = {"ok": True, "finish_reason": "stop", "provider": "ollama", "local": True, "model": "fixture"}
+        with patch("diagramengine.operator_inference.communication_guidance",
                    return_value={"directives": [], "receipt": {"status": "unavailable"}}), \
-             patch("diagramengine.operator_inference._ollama", return_value={**options, "response": '{"id":"branch"}'}) as call:
+             patch("diagramengine.operator_inference.request_aw", return_value={**options, "text": '{"id":"branch"}'}) as call:
             result = propose(request)
             self.assertEqual(result["correction"], {"field": "id", "action_index": 0})
             self.assertEqual(result["actions"], [{**actions[0], "id": "branch"}, actions[1]])
             self.assertEqual(actions[0]["id"], "@e1")
-            self.assertIn('single "id" field', call.call_args.args[1]["prompt"])
+            self.assertIn('single "id" field', call.call_args.args[0]["prompt"])
+            self.assertEqual(call.call_args.args[0]["operation"], "generate")
             for rejected in ('{"id":"branch","target":"other"}', '{"id":"@n1"}', '{"id":""}'):
-                call.return_value = {**options, "response": rejected}
+                call.return_value = {**options, "text": rejected}
                 result = propose(request)
                 self.assertIsNone(result["actions"])
                 self.assertIn("only a new connection ID", result["error"])
@@ -47,22 +47,21 @@ class LocalOperatorCorrection(unittest.TestCase):
         request = {"model": "fixture", "request": "Add the declared connections and style.",
                    "guided": True, "context": {}, "feedback": feedback, "guide": {"enabled": False, "goals": 2}}
         before = deepcopy(request)
-        response = {"done": True, "done_reason": "stop"}
-        with patch("diagramengine.operator_inference.ollama_models", return_value=["fixture"]), \
-             patch("diagramengine.operator_inference._ollama") as provider:
-            provider.return_value = {**response, "response": '{"direction":"undirected"}'}
+        response = {"ok": True, "finish_reason": "stop", "provider": "ollama", "local": True, "model": "fixture"}
+        with patch("diagramengine.operator_inference.request_aw") as provider:
+            provider.return_value = {**response, "text": '{"direction":"undirected"}'}
             result = propose(request)
             self.assertEqual(result["correction"], {"field": "direction", "action_index": 1})
             self.assertEqual(result["actions"], [actions[0], {**actions[1], "direction": "undirected"}, actions[2]])
             self.assertEqual(request, before)
-            self.assertIn('ID 1.', provider.call_args.args[1]["prompt"])
-            self.assertIn('only "direction"', provider.call_args.args[1]["prompt"])
-            self.assertNotIn("Keep this edge", provider.call_args.args[1]["prompt"])
+            self.assertIn('ID 1.', provider.call_args.args[0]["prompt"])
+            self.assertIn('only "direction"', provider.call_args.args[0]["prompt"])
+            self.assertNotIn("Keep this edge", provider.call_args.args[0]["prompt"])
             for rejected in ('{"direction":"directed"}', '{"direction":"UNDIRECTED"}',
                              '{"direction":"undirected","source":"elsewhere"}', '["undirected"]',
                              '{"direction":"undirected","direction":"undirected"}'):
                 with self.subTest(rejected=rejected):
-                    provider.return_value = {**response, "response": rejected}
+                    provider.return_value = {**response, "text": rejected}
                     result = propose(request)
                     self.assertIsNone(result["actions"])
                     self.assertIn("only the exact connection direction", result["error"])
@@ -79,14 +78,12 @@ class LocalOperatorCorrection(unittest.TestCase):
         invalid = [{"edge_id": "1"}, {"edge_id": True}, {"action_index": True}, {"action_index": 2},
                    {"field": "id"}, {"actual_direction": "undirected"}, {"expected_direction": "DIRECTED"},
                    {"expected_direction": "directed"}, {"candidate": [None]}]
-        with patch("diagramengine.operator_inference.ollama_models") as models, \
-             patch("diagramengine.operator_inference._ollama") as provider:
+        with patch("diagramengine.operator_inference.request_aw") as provider:
             for update in invalid:
                 with self.subTest(update=update):
                     with self.assertRaisesRegex(ValueError, "Invalid connection direction repair feedback"):
                         propose({**request, "feedback": {**feedback, **update}})
             provider.assert_not_called()
-            models.assert_not_called()
 
 
 if __name__ == "__main__":

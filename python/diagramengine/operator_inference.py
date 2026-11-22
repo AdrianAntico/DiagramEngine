@@ -5,14 +5,14 @@ import json
 from pathlib import Path
 
 from . import _SCHEMA, _id, _key
-from .vision import _bounded, _decode, _ollama, ollama_models
+from .host_inference import request_aw, require_success
+from .vision import _bounded, _decode
 from .operator_intelligence import communication_guidance, review_plan_dependencies, structured_tool_guidance
 
-_OPTIONS = {"temperature": 0, "seed": 42, "num_ctx": 3072, "num_predict": 320,
-            "num_thread": 4, "stop": ["\n\n"]}
-
-
-_ADVANCED_OPTIONS = {**_OPTIONS, "num_ctx": 6144, "num_predict": 640}
+_PROFILES = {
+    "local": {"context_window_tokens": 3072, "max_tokens": 320},
+    "advanced": {"context_window_tokens": 6144, "max_tokens": 640},
+}
 _EDGE_DIRECTION = _SCHEMA["params"]["EdgeParams"]["direction"]
 
 
@@ -128,7 +128,7 @@ def _repair_direction(content, repair):
     return actions, None, None
 
 
-def propose(value):
+def propose(value, *, infer=None, interrupted=None):
     fields = {"model", "request", "context", "guided", "feedback"}
     if not isinstance(value, dict) or not fields <= set(value) or set(value) - fields - {"guide", "profile"}:
         raise ValueError("Invalid local operator request")
@@ -142,12 +142,11 @@ def propose(value):
         direction = _direction_repair(feedback) if guided else None
         if direction is None:
             raise ValueError("Invalid connection direction repair feedback")
-    if model not in ollama_models():
+    if not isinstance(model, str) or not 1 <= len(model) <= 160:
         raise ValueError("Choose an installed local Ollama model")
     profile = value.get("profile", "local")
-    if profile not in ("local", "advanced"):
+    if profile not in _PROFILES:
         raise ValueError("Choose the local or advanced inference profile")
-    options = _ADVANCED_OPTIONS if profile == "advanced" else _OPTIONS
     guide = value.get("guide")
     if guide is not None:
         if (not isinstance(guide, dict) or set(guide) != {"enabled", "goals"} or type(guide["enabled"]) is not bool or
@@ -212,11 +211,13 @@ def propose(value):
         )
     if (direction or parent or repair) and communication["directives"]:
         prompt += "\nCorrection guidance: " + " ".join(communication["directives"])[:600]
-    result = _ollama("/api/generate", {"model": model, "prompt": prompt, "format": "json",
-                     "stream": False, "keep_alive": 0, "options": options}, timeout=75)
-    raw = result.get("response")
+    inference_request = {"operation": "generate", "model": model, "prompt": prompt,
+                         "format": "json", **_PROFILES[profile]}
+    result = require_success(request_aw(inference_request, interrupted=interrupted)
+                             if infer is None else infer(inference_request), model=model)
+    raw = result.get("text")
     raw = raw if isinstance(raw, str) else ""
-    complete = result.get("done") is True and result.get("done_reason") != "length"
+    complete = result.get("finish_reason") not in ("length", "max_tokens", "incomplete")
     if complete and raw:
         if direction:
             actions, question, problem = _repair_direction(raw, direction)
@@ -229,26 +230,29 @@ def propose(value):
     else:
         actions, question, problem = None, None, "The model response was incomplete."
     reasoning = review_plan_dependencies(actions) if guided and actions is not None else {"status": "not_applicable"}
+    usage = result.get("usage") or {}
     return {"actions": actions, "question": question, "error": problem, "raw": raw,
             "correction": {"field": "direction", "action_index": direction[1]} if direction else
                           {"field": "parent", "action_index": parent[1]} if parent else
                           {"field": "id", "action_index": repair[1]} if repair else None,
             "communication": communication["receipt"], "reasoning": reasoning, "profile": profile,
-            "metrics": {name: result.get(name) for name in
-                        ("done", "done_reason", "prompt_eval_count", "eval_count", "total_duration", "load_duration")}}
+            "metrics": {"done": complete, "done_reason": result.get("finish_reason"),
+                        "prompt_eval_count": usage.get("input_tokens"), "eval_count": usage.get("output_tokens"),
+                        "total_duration": usage.get("total_duration"), "load_duration": usage.get("load_duration")}}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input")
     parser.add_argument("output")
+    parser.add_argument("--cancel-file")
     args = parser.parse_args()
     try:
         payload = _decode(_bounded(args.input, 256 * 1024))
-        result = propose(payload)
+        result = propose(payload, interrupted=Path(args.cancel_file).exists if args.cancel_file else None)
         with Path(args.output).open("x", encoding="utf-8") as stream:
             stream.write(_compact(result))
-    except (KeyError, ValueError, OSError, TypeError, RecursionError) as error:
+    except (KeyError, ValueError, OSError, TypeError, RuntimeError, RecursionError) as error:
         parser.exit(1, f"Local operator failed: {error}\n")
 
 
