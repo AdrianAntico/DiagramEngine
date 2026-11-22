@@ -202,6 +202,14 @@ def with_split_expectations(observations, proposal, findings, factor):
     return {**observations, "regions": regions}, {**proposal, "nodes": nodes}
 
 
+def without_redundant_expectations(observations, proposal, findings):
+    identities = {finding["target"] for finding in findings}
+    return (
+        {**observations, "regions": [row for row in observations["regions"] if row["id"] not in identities]},
+        {**proposal, "nodes": [node for node in proposal["nodes"] if node["id"] not in identities]},
+    )
+
+
 def split_discrepancies(document, findings, rendered_observations, match_split, factor):
     nodes, points = _positions(document)
     for item in findings:

@@ -11,6 +11,7 @@ const observations = {
   enclosure_membership_unverified: ["objects", "Check which shapes belong in this enclosure"],
   enclosure_render_unverified: ["objects", "Check the enclosure outline"],
   incorrect_segmentation: ["objects", "Check whether this shape is two separate objects"],
+  unsupported_spanning_object: ["objects", "Check the outline spanning these shapes"],
   region_unmatched: ["objects", "Check for a missing shape"],
   outline_bounds_differ: ["objects", "Check the shape's position or size"],
   shape_differs: ["objects", "Check the shape's outline"],

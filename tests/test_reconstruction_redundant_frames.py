@@ -1,6 +1,8 @@
 """Remove an extra composite box while protecting the independent cards."""
 
 from io import BytesIO
+from importlib.util import find_spec
+import os
 
 import pytest
 
@@ -77,3 +79,24 @@ def test_unsupported_retirement_after_text_or_contact_is_added():
     ]}, proposal) == []
     authored = Update(reconstruct(proposal), target=owner, label="Keep this box")
     assert retirement_plan(authored, finding) is None
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the production renderer")
+def test_optimizer_removes_a_spurious_frame_with_byte_exact_surroundings():
+    from diagramengine.reconstruction_optimizer import optimize_reconstruction
+    from diagramengine.reconstruction_render import reconstruction_renderer
+
+    source, _, _ = _reference()
+    with BytesIO() as stream:
+        Image.fromarray(source).save(stream, format="PNG")
+        png = stream.getvalue()
+    with reconstruction_renderer(channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]) as render:
+        result = optimize_reconstruction(png, render, max_trials=1)
+    initial, final = result["initial"], result["diagram"]
+    assert len(initial["nodes"]) == 5 and len(initial["edges"]) == 1
+    assert final["nodes"] == [node for node in initial["nodes"] if node["id"] != "node-35-35"]
+    assert final["edges"] == initial["edges"]
+    trial, = result["trajectory"]
+    assert trial["accepted"] and trial["action"]["kind"] == "remove_redundant_frame"
+    assert trial["outside_unchanged"] is True

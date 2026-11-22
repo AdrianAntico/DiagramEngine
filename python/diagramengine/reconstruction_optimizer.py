@@ -16,12 +16,15 @@ from .raster_reconstruction import (
 )
 from .reconstruction import reconstruct
 from .reconstruction_headings import match_heading, observe_headings
+from .reconstruction_redundant_frames import (
+    identify_redundant_frames, retirement_plan, retirement_render_evidence,
+)
 from .reconstruction_reinspection import _region_pairs, reinspect_faint_connections
 from .reconstruction_scene import build_source_scene, enrich_source_scene
 from .reconstruction_segmentation import identify_splits, split_plan, split_render_evidence
 from .reconstruction_structure import (
     enclosure_actions, enclosure_discrepancies, heading_action, omit_added_enclosures,
-    split_discrepancies, structure_region_improved, with_split_expectations,
+    split_discrepancies, structure_region_improved, with_split_expectations, without_redundant_expectations,
 )
 from .reconstruction_structure_patch import apply_structure
 from .reconstruction_structure_source import observe_structure
@@ -32,7 +35,7 @@ from .reconstruction_structure_source import observe_structure
 _FEEDBACK_MAX_PIXELS = 2_000_000
 _FEEDBACK_MAX_OBJECTS = 300
 _GEOMETRY = ("x", "y", "width", "height")
-_STRUCTURAL_ACTIONS = {"recover_enclosure", "recover_heading", "split_rectangle"}
+_STRUCTURAL_ACTIONS = {"recover_enclosure", "recover_heading", "split_rectangle", "remove_redundant_frame"}
 
 
 @dataclass
@@ -421,7 +424,7 @@ def _group_contents(document, identity, target):
     return proposed
 
 
-def _candidates(document, assessment, factor, reinspections, hypotheses=(), headings=(), splits=()):
+def _candidates(document, assessment, factor, reinspections, hypotheses=(), headings=(), splits=(), retirements=()):
     model = {node["id"]: node for node in document["nodes"]}
     missing = {issue["target"]["id"] for issue in assessment.ledger if issue["code"] == "enclosure_missing"}
     actions = []
@@ -439,6 +442,13 @@ def _candidates(document, assessment, factor, reinspections, hypotheses=(), head
             plan = split_plan(document, item, native_units_per_pixel=factor)
             if plan is not None:
                 actions.append((2250, {"kind": "split_rectangle", "target": identity,
+                                      "parameters": plan, "evidence": item}))
+    for item in retirements:
+        identity = item["target"]
+        if ("unsupported_spanning_object", identity) in codes and identity in model:
+            plan = retirement_plan(document, item, native_units_per_pixel=factor)
+            if plan is not None:
+                actions.append((2250, {"kind": "remove_redundant_frame", "target": identity,
                                       "parameters": plan, "evidence": item}))
     for identity, (expected, measured) in assessment.matches.items():
         node = model.get(identity)
@@ -626,7 +636,7 @@ def _affected_objects(document, action):
     return targets
 
 
-def _decision(previous, candidate, action, region_before, region_after):
+def _decision(previous, candidate, action, region_before, region_after, *, outside_unchanged=False):
     if candidate.issues - previous.issues:
         return "structural_regression"
     if (previous.label_metrics.keys() - candidate.label_metrics.keys() or
@@ -638,10 +648,15 @@ def _decision(previous, candidate, action, region_before, region_after):
             "recover_enclosure": ("enclosure_missing", action["evidence"].get("enclosures")),
             "recover_heading": ("heading_missing", [action["target"]]),
             "split_rectangle": ("incorrect_segmentation", [action["target"]]),
+            "remove_redundant_frame": ("unsupported_spanning_object", [action["target"]]),
         }[action["kind"]]
         expected = {(code, "node", _key(identity)) for identity in identities}
         if not expected <= previous.issues - candidate.issues:
             return "structure_still_unverified"
+        if action["kind"] == "remove_redundant_frame":
+            if outside_unchanged and candidate.score["pixel_error"] <= previous.score["pixel_error"] + .004:
+                return "structural_improvement"
+            return "removal_changed_surroundings"
         heading = action["kind"] == "recover_heading"
         if (heading and candidate.score["pixel_error"] > previous.score["pixel_error"] + .001
                 or not structure_region_improved(region_before, region_after, recognized_heading=heading)):
@@ -725,7 +740,7 @@ def _capture_rgb(png, frame):
 
 def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
                 recheck_rendered=False, should_stop=lambda: False, previous=None, previous_rgb=None,
-                hypotheses=(), headings=(), splits=(), document=None, factor=1):
+                hypotheses=(), headings=(), splits=(), retirements=(), document=None, factor=1):
     np, _ = _raster_dependencies()
     rendered_evidence, rendered_proposal = observe_image(png)
     if recheck_rendered:
@@ -743,6 +758,12 @@ def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
     if splits:
         structure_issues.extend(split_discrepancies(document, splits, rendered_evidence, split_render_evidence, factor))
         observations, proposal = with_split_expectations(observations, proposal, splits, factor)
+    if retirements:
+        native_ids = {item["id"] for item in document["nodes"]}
+        for item in retirements:
+            if item["target"] in native_ids or retirement_render_evidence(item, rendered_evidence) is None:
+                structure_issues.append(("unsupported_spanning_object", {**item, "id": item["target"]}, None))
+        observations, proposal = without_redundant_expectations(observations, proposal, retirements)
     if headings:
         nodes = {item["id"]: item for item in document["nodes"]}
         for item in headings:
@@ -805,6 +826,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     structure_hypotheses = []
     headings = []
     splits = []
+    retirements = []
     trajectory = []
     limitation = None
     stop = "trial_budget"
@@ -842,6 +864,9 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                 splits = identify_splits(reference_rgb, observations, proposal, should_stop)
                 if splits:
                     source_scene = {**source_scene, "segmentation_hypotheses": splits}
+                retirements = identify_redundant_frames(reference_rgb, observations, proposal, should_stop)
+                if retirements:
+                    source_scene = {**source_scene, "retirement_hypotheses": retirements}
             timings["structural_perception"] = monotonic() - phase_started
             phase_started = monotonic()
             reinspection = reinspect_faint_connections(reference_rgb, observations, proposal, should_stop)
@@ -850,7 +875,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
             initial_assessment = assessment = _assess_png(
                 initial_png, best_rgb, reference_rgb, compared_observations, compared_proposal,
                 recheck_rendered=bool(reinspection), should_stop=should_stop, hypotheses=structure_hypotheses,
-                headings=headings, splits=splits, document=initial, factor=factor,
+                headings=headings, splits=splits, retirements=retirements, document=initial, factor=factor,
             )
             history.observe(assessment.ledger, 0)
             timings["initial_comparison"] = monotonic() - phase_started
@@ -866,7 +891,8 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                 stop = "canceled" if canceled() else "time_budget"
                 break
             action = None
-            for candidate in _candidates(best, assessment, factor, reinspection, structure_hypotheses, headings, splits):
+            for candidate in _candidates(best, assessment, factor, reinspection, structure_hypotheses,
+                                         headings, splits, retirements):
                 fingerprint = stable_digest([candidate["kind"], candidate["target"], candidate["parameters"]])
                 if fingerprint not in attempted:
                     attempted.add(fingerprint)
@@ -880,6 +906,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
             trial_score = None
             output_digest = None
             accepted = False
+            outside_unchanged = None
             region_before = region_after = None
             current_issues = {item["id"] for item in assessment.ledger}
             affected = _affected_objects(best, action)
@@ -904,15 +931,26 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                     trial = _assess_png(png, rendered_rgb, reference_rgb, compared_observations, compared_proposal,
                                         recheck_rendered=bool(reinspection), should_stop=should_stop,
                                         previous=assessment, previous_rgb=best_rgb, hypotheses=structure_hypotheses,
-                                        headings=headings, splits=splits, document=proposed, factor=factor)
+                                        headings=headings, splits=splits, retirements=retirements,
+                                        document=proposed, factor=factor)
                     retained_pixel_labels = trial.retained_text
                     evaluated_images.add(output_digest)
                     trial_score = trial.score
                     bounds = action_region(action)
                     region_before = compare_region(reference_rgb, best_rgb, bounds, np)
                     region_after = compare_region(reference_rgb, rendered_rgb, bounds, np)
+                    if action["kind"] == "remove_redundant_frame" and region_before is not None:
+                        x, y, width, height = region_before["bounds"]
+                        outside_unchanged = all(np.array_equal(best_rgb[row, col], rendered_rgb[row, col])
+                                                for row, col in (
+                                                    (slice(None, y), slice(None)),
+                                                    (slice(y + height, None), slice(None)),
+                                                    (slice(y, y + height), slice(None, x)),
+                                                    (slice(y, y + height), slice(x + width, None)),
+                                                ))
                     reason = ("canceled" if canceled() else
-                              _decision(assessment, trial, action, region_before, region_after))
+                              _decision(assessment, trial, action, region_before, region_after,
+                                        outside_unchanged=outside_unchanged))
                     accepted = reason in ("structural_improvement", "outline_improvement", "typography_improvement",
                                           "marker_improvement", "material_improvement", "route_improvement",
                                           "caption_improvement")
@@ -936,6 +974,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                       "prior_score": prior_score, "score": trial_score, "reward": reward,
                       "affected_objects": affected,
                       "retained_pixel_labels": retained_pixel_labels,
+                      "outside_unchanged": outside_unchanged,
                       "region_before": region_before, "region_after": region_after, "addressed_issues": related,
                       "candidate_opened_issues": added_issues, "candidate_resolved_issues": resolved_issues,
                       "rendered_sha256": output_digest, "elapsed_seconds": monotonic() - trial_started}
