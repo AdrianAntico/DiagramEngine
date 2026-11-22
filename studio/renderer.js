@@ -541,6 +541,7 @@ const agentVision = byId("agent-vision");
 const agentCritic = byId("agent-critic");
 const agentExport = byId("agent-export");
 const agentInspect = byId("agent-inspect");
+const agentRequestReview = byId("agent-request-review");
 const agentDraftDialog = byId("agent-draft-dialog");
 const agentDraftView = byId("agent-draft-view");
 let agentPublication;
@@ -549,8 +550,13 @@ let operatorContext, operatorDraft, operatorGoal, operatorPending = false;
 function focusAssistantAction() {
   (operatorPanel.open && !agentRun.disabled ? agentRun : byId("assistant")).focus();
 }
-function clearOperatorPreview(message = "") {
+function clearOperatorPreview(message = "", keepRequestReview = false) {
   operatorDraft = undefined;
+  if (!keepRequestReview) {
+    agentRequestReview.hidden = true;
+    byId("agent-unresolved-requirements").replaceChildren();
+    byId("agent-verified-links").replaceChildren();
+  }
   agentInspect.hidden = true;
   if (agentDraftDialog.open) agentDraftDialog.close();
   operatorApply.disabled = true;
@@ -567,11 +573,53 @@ function clearOperatorPreview(message = "") {
   operatorStatus.textContent = message;
 }
 function invalidateAgentDraft(message = "The project changed. Run Assistant again to review a new draft.") {
-  if (!operatorDraft?.agentId) return;
-  const wasInspecting = agentDraftDialog.open || document.activeElement === agentInspect;
+  if (!operatorDraft?.agentId && agentRequestReview.hidden) return;
+  const wasInspecting = agentDraftDialog.open || document.activeElement === agentInspect ||
+    agentRequestReview.contains(document.activeElement);
   clearOperatorPreview(message);
   if (wasInspecting) focusAssistantAction();
 }
+function showAgentRequestReview({components,groups,verified,unresolved}) {
+  const listItem = text => {
+    const item = document.createElement("li");
+    item.textContent = text;
+    return item;
+  };
+  byId("agent-request-review-summary").textContent =
+    `The last request identified ${components} components and ${groups} groups. Your diagram is unchanged.`;
+  byId("agent-unresolved-count").textContent =
+    `${unresolved.length} ${unresolved.length === 1 ? "requirement needs" : "requirements need"} clarification`;
+  byId("agent-unresolved-review").open = true;
+  byId("agent-unresolved-requirements").replaceChildren(...unresolved.map(({text}) => {
+    const item = listItem(text);
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = "Edit this requirement";
+    edit.setAttribute("aria-label", "Edit requirement " + text);
+    edit.onclick = () => {
+      const start = operatorRequest.value.indexOf(text);
+      operatorRequest.focus();
+      if (start >= 0 && start === operatorRequest.value.lastIndexOf(text))
+        operatorRequest.setSelectionRange(start,start+text.length);
+    };
+    item.append(" ",edit);
+    return item;
+  }));
+  byId("agent-verified-count").textContent =
+    `${verified.length} ${verified.length === 1 ? "connection" : "connections"} stated explicitly`;
+  byId("agent-verified-link-review").hidden = !verified.length;
+  byId("agent-verified-link-review").open = false;
+  byId("agent-verified-links").replaceChildren(...verified.map(({source,target,direction}) => {
+    if (direction === "directed") return listItem(`${source} → ${target}`);
+    return listItem(`${source} and ${target} (${direction === "bidirectional" ? "both ways" : "undirected"})`);
+  }));
+  agentRequestReview.hidden = false;
+  operatorStatus.textContent = "";
+  const heading = byId("agent-request-review-title");
+  heading.focus({preventScroll:true});
+  heading.scrollIntoView({block:"start"});
+}
+byId("agent-request-review-edit").onclick = () => operatorRequest.focus();
 agentDraftDialog.addEventListener("close", () => {
   if (agentDraftDialog.open) return;
   agentDraftView.diagramEngine?.Destroy();
@@ -634,8 +682,12 @@ function operatorMessage(error) {
   return (error.message || String(error)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
 }
 operatorPanel.addEventListener("toggle", () => {
-  if (!operatorPanel.open && operatorPending) void window.studio.operatorCancel().catch(diagnostic);
-  operatorContext = operatorPanel.open ? mount.diagramEngine?.Operator({operation: "inspect"}).context : undefined;
+  if (operatorPanel.open) {
+    operatorContext = mount.diagramEngine?.Operator({operation: "inspect"}).context;
+    return;
+  }
+  if (operatorPending) void window.studio.operatorCancel().catch(diagnostic);
+  operatorContext = undefined;
   operatorGoal = undefined;
   operatorGoalStatus.textContent = "";
   operatorStrategy.textContent = "";
@@ -677,12 +729,12 @@ operatorCancel.onclick = () => {
   operatorStatus.textContent = "Canceling the request…";
   void window.studio.operatorCancel().catch(diagnostic);
 };
-function resetOperatorRequest() {
+function resetOperatorRequest(event) {
   operatorGoal = undefined;
   operatorGoalStatus.textContent = "";
   operatorStrategy.textContent = "";
   showOperatorReceipt(null);
-  clearOperatorPreview();
+  clearOperatorPreview("", event?.target === operatorRequest);
   refreshOperatorPropose();
 }
 operatorRequest.addEventListener("input", resetOperatorRequest);
@@ -693,7 +745,7 @@ byId("assistant").onclick = () => {
   document.querySelector('button[data-mode="code"]').click();
   operatorPanel.open = true;
   byId("operator-local").open = true;
-  requestAnimationFrame(() => operatorRequest.focus());
+  operatorRequest.focus();
 };
 byId("operator-models").onclick = async () => {
   const button = byId("operator-models");
@@ -706,7 +758,7 @@ byId("operator-models").onclick = async () => {
     if (providers.some(entry=>entry.id===provider)) agentProvider.value=provider;
     const models = await window.studio.agentModels(agentProvider.value);
     const selectedOperator=operatorModel.value, selectedCritic=agentCritic.value;
-    operatorModel.replaceChildren(new Option("Choose a local model", ""), ...models.map(({id,vision}) => {
+    operatorModel.replaceChildren(new Option("No model", ""), ...models.map(({id,vision}) => {
       const option = new Option(id,id);
       option.dataset.vision = String(vision);
       return option;
@@ -769,6 +821,10 @@ agentRun.onclick = async () => {
     const result=await window.studio.runAgent(token,{...payload,selection:inspected.selection});
     if (operatorRequest.value!==payload.request || operatorModel.value!==payload.model || !operatorPanel.open) {
       clearOperatorPreview();
+      return;
+    }
+    if (result.sourceReview) {
+      showAgentRequestReview(result.sourceReview);
       return;
     }
     showOperatorReceipt(result.receipt);

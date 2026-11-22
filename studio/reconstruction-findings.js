@@ -109,6 +109,16 @@ export function collectReconstructionFindings(diagram, choices = []) {
         reviewed.add(key);
     }
   }
+  const titles = new Map(), titleCounts = new Map();
+  if (choices.length) for (const {id,label} of objects.nodes.values()) {
+    const title = label?.split(/\r?\n/,1)[0].trim() || JSON.stringify(id);
+    titles.set(id,title);
+    titleCounts.set(title,(titleCounts.get(title) ?? 0) + 1);
+  }
+  const routeTitle = id => {
+    const title = titles.get(id) ?? JSON.stringify(id);
+    return titleCounts.get(title) > 1 ? title + " (" + JSON.stringify(id) + ")" : title;
+  };
   for (const [index, item] of ledger.entries()) {
     if (typeof item?.code !== "string" || !Object.hasOwn(observations, item.code)) continue;
     const [group, text] = observations[item.code];
@@ -124,11 +134,12 @@ export function collectReconstructionFindings(diagram, choices = []) {
     if (!finding.observations.includes(text)) finding.observations.push(text);
     if (item.code === "source_crossing_unresolved") {
       if (availableRoutes) finding.routeChoices = availableRoutes.map(route => ({
-        ...route, sourceLabel:objects.nodes.get(route.source)?.label || JSON.stringify(route.source),
-        targetLabel:objects.nodes.get(route.target)?.label || JSON.stringify(route.target),
+        ...route, sourceLabel:routeTitle(route.source), targetLabel:routeTitle(route.target),
       }));
-      for (const route of crossingRouteDescriptions(item.source_evidence, objects.nodes))
-        if (!finding.observations.includes(route)) finding.observations.push(route);
+      if (!measuredRoutes || measuredRoutes.length !== item.source_evidence?.straight_through?.length) {
+        for (const route of crossingRouteDescriptions(item.source_evidence, objects.nodes))
+          if (!finding.observations.includes(route)) finding.observations.push(route);
+      }
     }
     finding.sourceBounds ??= observationBounds(item.source_evidence);
   }

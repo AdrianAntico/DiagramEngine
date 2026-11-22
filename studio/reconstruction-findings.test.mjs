@@ -113,3 +113,13 @@ test("confirming a measured strand resolves only the affected crossing findings"
   assert.equal(after.observationCount,3);
   assert.deepEqual(collectReconstructionFindings(diagram,choices),before);
 });
+
+test("multiline record labels have concise, disambiguated measured route actions", () => {
+  const nodes = [{...node(1),label:"Record\n- start field"}, {...node("1"),label:"Record\n- finish field"},
+    {...node("lab"),label:"Instrument\nColumn definitions"}];
+  const ledger = [{...issue("source_crossing_unresolved", null, null, {}),id:"crossing"}];
+  const choices = [{findingId:"crossing", id:"route", source:1, target:"lab", direction:"directed"}];
+  const {findings} = collectReconstructionFindings(document(nodes,[],ledger),choices);
+  assert.equal(findings[0].routeChoices[0].sourceLabel,"Record (1)");
+  assert.equal(findings[0].routeChoices[0].targetLabel,"Instrument");
+});

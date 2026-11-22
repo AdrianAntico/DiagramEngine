@@ -204,6 +204,11 @@ main[data-mode=reference] #code-pane { display:none; }
 #operator-request { display:block; width:100%; margin:4px 0 8px; }
 #operator-attempts pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 #operator-status:empty { display:none; }
+#agent-request-review { border:1px solid var(--border); background:var(--work-bg); border-radius:8px; padding:12px; margin:10px 0; }
+#agent-request-review h3 { margin:0; scroll-margin-top:8px; }
+#agent-request-review p { margin:8px 0; }
+#agent-request-review details { margin:8px 0 0; }
+#agent-unresolved-requirements li { margin:6px 0; }
 #operator-preview { padding-left:20px; }
 #operator-preview li { margin:8px 0; overflow-wrap:anywhere; }
 #operator-preview code { display:block; white-space:pre-wrap; }

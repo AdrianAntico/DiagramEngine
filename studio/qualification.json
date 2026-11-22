@@ -19,6 +19,11 @@
       "commit": "170c94bf8ca61c1151e16867a948c887f3e6428a",
       "tree": "f3964a74e06a0b80e20e8ed3069f8131e772b303",
       "scope": "Native Assistant draft inspection, compact self-loop reconstruction, and smaller host responses"
+    },
+    {
+      "commit": "40034c4591c8f35ef4bcddd3b1257562af415592",
+      "tree": "2a98976f9fbc7e012c81c70982ca194d6cd43e05",
+      "scope": "Editable raster route review, compact publication details, and explicit source handoffs"
     }
   ],
   "qualificationPolicy": {
@@ -43,7 +48,7 @@
   "priorityQueue": [
     {
       "capability": "ai-authoring",
-      "next": "Expose verifiably grounded partial requirements during authoring, with explicit review of outstanding links. Test the full 100-object inspection and apply experience with first-time users when available."
+      "next": "Independent operators should complete a clarified prose brief and inspect a 100-object draft. A scripted exact clarification now completes the 27-object workflow without inference."
     },
     {
       "capability": "image-reconstruction",
@@ -247,7 +252,7 @@
       "id": "ai-authoring",
       "readiness": 7,
       "requiredBehavior": "Turn unfamiliar requirements into correct, editable complex diagrams with inspectable assumptions.",
-      "measuredShortcomings": "Real provider runs produced exact native graphs from explicitly grounded briefs at 25, 50 and 100 objects. The whole-page previews remain too small and the 100-object preview clips ten labels.",
+      "measuredShortcomings": "Real provider runs produced exact native graphs from explicitly grounded briefs at 25, 50 and 100 objects. The whole-page previews remain too small. A 27-object held-out run reached connection review with 12 verified links and eight unresolved clauses.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-CONTINUOUS.md",
@@ -257,7 +262,7 @@
         "200-object prose workload refuses before inference under the 100-object and 160-connection limits",
         "The 100-object single-frame preview clips ten labels at 800 × 520"
       ],
-      "independentGaps": "A held-out 27-object maintenance brief refused on role assignment and copied example names in two live responses. Broader semantic inference and unaided draft review remain open.",
+      "independentGaps": "A held-out 27-object maintenance brief reached connection review after exact inventory recovery. Broader semantic inference, unaided draft review and completion after clarification remain open.",
       "priority": {
         "severity": 5,
         "userValue": 5,
@@ -271,7 +276,7 @@
         "local-provider",
         "frozen-intent-oracles"
       ],
-      "nextExperiment": "The held-out maintenance brief grew from 3 to 12 provably correct literal links out of 24, with zero false and eight unresolved clauses. A new live run still refused the inventory. Surface verified partial source facts and let the user resolve remaining declarations.",
+      "nextExperiment": "Validate a user clarify-and-retry workflow with model-independent exact declarations. Preserve literal names and native identity. Report operator time and whether the second request produces all 24 expected links.",
       "status": "in-progress"
     },
     {
@@ -303,7 +308,7 @@
       "id": "image-reconstruction",
       "readiness": 6,
       "requiredBehavior": "Recover editable topology, content and visual structure from unfamiliar references with honest ambiguity review.",
-      "measuredShortcomings": "Batch improved from 3/11 to 6/11 automatic links and from 4/8 to 8/8 exact labels. Five explicitly reviewed strands produced all 11 annotated directed links in the same native draft. Inventory improved from 1/6 to 4/6 links and from 3/6 to 6/6 tables. Harbor remains at 9/10 links and 10/12 labels.",
+      "measuredShortcomings": "Batch improved from 3/11 to 6/11 automatic links and from 4/8 to 8/8 exact labels, with 11/11 links after explicit review. Inventory improved from 1/6 to 4/6 automatic links and from 3/6 to 6/6 tables, with 6/6 links after explicit review. Harbor remains at 9/10 links and 10/12 labels.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/INCREMENTAL-RECONSTRUCTION.md",
@@ -312,7 +317,7 @@
       ],
       "knownFailures": [
         "batch-release-states still withholds five crossing-dependent directed links until manual confirmation",
-        "specimen-inventory-scan withholds two crossing-dependent directed links and has unverified field transcription",
+        "specimen-inventory-scan withholds two crossing-dependent directed links until manual confirmation and has imperfect field transcription",
         "Some closed same-color wire loops are indistinguishable from an empty framed shape"
       ],
       "independentGaps": "Independent unfamiliar references, human correction effort and measurable live vision contribution.",
@@ -329,7 +334,7 @@
         "installed-python",
         "headless-chrome"
       ],
-      "nextExperiment": "Measure reviewed route coverage on the inventory scan and improve grouped labels, caption-attached self-loops, and photographic sources.",
+      "nextExperiment": "Use independently annotated phone captures and sketched routes, then qualify native arrowhead and caption fidelity with distinct visual and structural metrics.",
       "status": "in-progress"
     },
     {
@@ -514,6 +519,8 @@
     "reproduce": [
       "node --test tests/publication_caption_attachment.mjs",
       "node studio/verify-direct-reconstruction.cjs <installed-studio> <evidence-dir> tests/fixtures/reconstruction-benchmark/batch-release-states.png --measured-route",
+      "node studio/verify-direct-reconstruction.cjs <installed-studio> <evidence-dir> tests/fixtures/reconstruction-benchmark/specimen-inventory-scan.png --inventory-routes",
+      "node studio/verify-agent-clarification.cjs <installed-studio> <evidence-dir> <frozen-maintenance-request.txt>",
       "python -m pytest tests/test_raster_record_text.py",
       "python tools/verify_incremental_reconstruction.py <evidence-dir> tests/fixtures/reconstruction-benchmark/structural-cases.json --case batch-release-states --case specimen-inventory-scan --case harbor-resilience --trials 4 --seconds 60"
     ],

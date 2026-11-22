@@ -266,6 +266,58 @@ test("staged plans refuse an ungrounded component or reversed explicit relations
   assert.equal(original.nodes.length,0);
 });
 
+test("checked relationship refusal reports deduplicated literal evidence and unresolved source clauses",async()=>{
+  const task=semanticAuthoring[0], original={...makeTemplate("approval"),nodes:[],edges:[]};
+  const open="The notice path carries a copy from Alert panel to Operations archive.";
+  const request=task.request+"\n"+task.links[0][2];
+  const options={document:original,model,provider:"ollama",whole:true,vision:false,request,
+    selection:{nodes:[],edges:[]},maxTurns:2,capture:async()=>assert.fail("Never render an incomplete relationship plan."),
+    compilePrepared:async()=>assert.fail("Never compile an incomplete relationship plan.")};
+  await assert.rejects(runStudioAgent({...options,infer:async({prompt})=>{
+    if (prompt.startsWith("List the editable")) return packet(task.inventory);
+    return packet({connections:[[99,1,1]]});
+  }}),error=>{
+    assert.match(error.message,/unknown node number/);
+    const review=error.sourceReview;
+    assert.equal(review.components,task.inventory.nodes.length);
+    assert.equal(review.groups,task.inventory.groups.length);
+    assert.deepEqual(review.verified,task.links.slice(0,-1).map(([source,target])=>({source,target,direction:"directed"})));
+    assert.deepEqual(review.unresolved,[{id:19,text:open,endpoints:["Alert panel","Operations archive"]}]);
+    return true;
+  });
+  await assert.rejects(runStudioAgent({...options,infer:async({prompt})=>{
+    if (prompt.startsWith("List the editable")) return packet(task.inventory);
+    throw Error("Provider unavailable");
+  }}),error=>error.message==="Provider unavailable" && error.sourceReview===undefined);
+  assert.equal(original.nodes.length,0);
+});
+
+test("a request without a link count refuses an uncited relationship and leaves layout text optional",async()=>{
+  const task=semanticAuthoring[0], original={...makeTemplate("approval"),nodes:[],edges:[]};
+  const request=task.request.replace("exactly 13 directed connections","the stated directed connections")+
+    "\nAlign Rain gauge with Tide gauge.";
+  const options={document:original,model,provider:"ollama",whole:true,vision:false,request,
+    selection:{nodes:[],edges:[]},capture:async()=>assert.fail("Never render an incomplete relationship plan.")};
+  let calls=0;
+  await assert.rejects(runStudioAgent({...options,infer:async({prompt})=>{
+    calls++;
+    if (prompt.startsWith("List the editable")) return packet(task.inventory);
+    return packet({connections:frozenConnections(task,prompt).slice(0,-1)});
+  }}),error=>{
+    assert.match(error.message,/Clarify the relationship in requirement 19/);
+    assert.equal(error.sourceReview.verified.length,12);
+    assert.deepEqual(error.sourceReview.unresolved.map(({id})=>id),[19]);
+    return true;
+  });
+  assert.equal(calls,2);
+  const result=await runStudioAgent({...options,infer:async({prompt})=>packet(prompt.startsWith("List the editable") ?
+    task.inventory : {connections:frozenConnections(task,prompt)}),
+    capture:async()=>({image:png,receipt:{image_sha256:"captured",quality:{small_labels:0}}}),
+  });
+  assert.equal(result.document.edges.length,13);
+  assert.equal(original.nodes.length,0);
+});
+
 test("complete literal containment makes an invented title container redundant and exact links skip inference",async()=>{
   const task=semanticAuthoring[0], original={...makeTemplate("approval"),nodes:[],edges:[]};
   const request=task.request.replace(task.links.at(-1)[2],"Alert panel forwards alerts to Operations archive.");
@@ -311,6 +363,42 @@ test("named professional prose preserves shared endpoints, payloads and passive 
   assert.deepEqual(result.document.edges.map(edge=>[
     names.get(edge.source),names.get(edge.target),edge.EdgeParams.direction,edge.label,
   ]).sort(),task.links.map(([from,to])=>[from,to,"directed",""]).sort());
+});
+
+test("a rejected model inventory falls back to complete source containment without another inventory call",async()=>{
+  const task=studioLiveAuthoring[0], original={...makeTemplate("approval"),nodes:[],edges:[]};
+  const groups=task.groups.map(({name})=>name);
+  const nodes=task.groups.flatMap(({contents},i)=>contents.map(name=>[name,i+1]));
+  const rejected={groups:[...groups,...nodes],nodes:[...nodes,"Receiver","Pass gate","Archive"]};
+  const options={document:original,model,provider:"ollama",whole:true,vision:false,maxTurns:2,
+    selection:{nodes:[],edges:[]},capture:async()=>({image:png,receipt:{image_sha256:"captured",quality:{small_labels:0}}})};
+  const result=await runStudioAgent({...options,request:task.request,infer:async()=>packet(rejected)});
+  assert.equal(result.receipt.turns,1);
+  assert.equal(result.receipt.steps[0].source,"exact_membership_declarations");
+  assert.match(result.receipt.steps[0].rejectedProposal,/listed fields/);
+  assert.deepEqual(result.document.nodes.map(({label})=>label),[...groups,...nodes.map(([name])=>name)]);
+  assert.equal(result.document.edges.length,task.links.length);
+  assert.equal(original.nodes.length,0);
+
+  const shapeRequest=task.request+"\nDraw Incident desk as a diamond.";
+  await assert.rejects(runStudioAgent({...options,request:shapeRequest,infer:async()=>packet(rejected)}),/listed fields/);
+  const styled=await runStudioAgent({...options,request:shapeRequest,infer:async()=>packet({
+    groups,nodes:nodes.map(([name,group])=>name==="Incident desk" ? [name,"diamond",group] : [name,group]),
+  })});
+  assert.equal(styled.receipt.steps[0].source,undefined);
+  assert.equal(styled.document.nodes.find(({label})=>label==="Incident desk").NodeParams.shape,"diamond");
+});
+
+test("explicit counted group lists and named arrows compile without a local model",async()=>{
+  const task=studioLiveAuthoring[0], document={...makeTemplate("approval"),nodes:[],edges:[]};
+  const result=await runStudioAgent({document,request:task.request,provider:"ollama",
+    selection:{nodes:[],edges:[]},whole:true,vision:false,
+    infer:async()=>{throw Error("Exact declarations must not call the provider.");},
+    capture:async()=>({image:png,receipt:{image_sha256:"captured",quality:{small_labels:0}}})});
+  assert.equal(result.receipt.turns,0);
+  assert.equal(result.document.edges.length,task.links.length);
+  assert.equal(result.receipt.steps.find(step=>step.stage==="topology_compiled").source,"exact_declarations");
+  assert.equal(document.nodes.length,0);
 });
 
 test("complete listed membership and explicit sequence clauses tolerate a partial model inventory",async()=>{

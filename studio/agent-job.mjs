@@ -6,8 +6,8 @@ import {motionField} from "../js/motion.js";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {advancedTools, runAdvancedTool} from "./agent-native.mjs";
 import {compileAgentTopology, compilePreparedTopology, knownStagedLinks, mergeStagedTopology, parsePreparedTopology, preparedTopologyFormat,
-  preparedTopologyLimits, stagedInventory, stagedInventoryPrompt, stagedLinkBatches, stagedLinks, stagedLinksPrompt,
-  stagedTopologyLimits, stagedTopologyRequest, stagedTopologySource, topologyPlanningPrompt} from "./agent-topology.mjs";
+  preparedTopologyLimits, recoverClosedInventory, stagedInventory, stagedInventoryPrompt, stagedLinkBatches, stagedLinks, stagedLinksPrompt,
+  stagedSourceReview, stagedTopologyLimits, stagedTopologyRequest, stagedTopologySource, topologyPlanningPrompt} from "./agent-topology.mjs";
 import {layoutRequest} from "./layout-quality.mjs";
 import {actionBrief, createRecordHandles, declaredScopedEdits, declaredTopology, explicitPublication, nativeEditTools, offeredTools, requestedTitle, resolveToolArguments, routineLayout, scopedRecords, taskFocus} from "./agent-planning.mjs";
 import {captionRepairActions, diagnosticContext, preservesVisualFindings, recommendedVisualCrop} from "./agent-visual-diagnostics.mjs";
@@ -338,8 +338,9 @@ export async function runStudioAgent({document, request, model="", criticModel =
     return report;
   };
   const planStep=async(purpose,prompt,verify,minRemaining=0)=>{
-    let problem;
+    let problem, checkedProposal=false;
     for (let attempt=0;attempt<2 && charges.length+minRemaining<maxTurns;attempt++) {
+      checkedProposal=false;
       try {
         const response=await invoke(prompt({feedback:problem}),{
           maxTokens:1200,contextTokens:4096,purpose,
@@ -349,14 +350,18 @@ export async function runStudioAgent({document, request, model="", criticModel =
         if (shape(proposal,["question"]) && text(proposal.question,400)) {
           throw Object.assign(Error(proposal.question),{clarification:true});
         }
+        checkedProposal=true;
         return verify(proposal);
       } catch(error) {
+        if (checkedProposal && error.clarification) error.checkedProposal=true;
         if (stop.aborted || error.clarification || error.providerReason && error.providerReason!=="INVALID_RESPONSE") throw error;
         problem=String(error.message).slice(0,240);
         trace.push({tool:purpose,status:"refused",message:problem});
       }
     }
-    throw Error(problem ?? "The local planning budget ended before the topology could be checked.");
+    const error=Error(problem ?? "The local planning budget ended before the topology could be checked.");
+    if (checkedProposal) error.checkedProposal=true;
+    throw error;
   };
   let autoPublication = false;
   try {
@@ -411,14 +416,31 @@ export async function runStudioAgent({document, request, model="", criticModel =
       const title=requestedTitle(request);
       const source=stagedTopologySource(request,{title});
       emit("planning","Identifying the named components and groups.");
-      const inventory=await planStep("topology_inventory",options=>stagedInventoryPrompt(source,options),
-        proposal=>stagedInventory(source,proposal),1);
+      const declaredInventory=model ? null : recoverClosedInventory(source);
+      if (!model && !declaredInventory)
+        throw Error("Choose an installed model or supply exact counts and complete component lists for each group.");
+      let inventoryRecovery;
+      const inventory=declaredInventory ?? await planStep("topology_inventory",options=>stagedInventoryPrompt(source,options),
+        proposal=>{
+          try { return stagedInventory(source,proposal); }
+          catch (error) {
+            const recovery=recoverClosedInventory(source);
+            if (!recovery) throw error;
+            inventoryRecovery=String(error.message).slice(0,240);
+            return recovery;
+          }
+        },1);
       complete("topology_inventory",{nodes:inventory.nodes.length,groups:inventory.groups.length,
         expected:source.counts,requirements:source.units.length,ownershipCorrections:inventory.ownershipCorrections,
-        listedComponentRepairs:inventory.listedComponentRepairs,suppressedTitleGroup:inventory.dropTitle});
+        listedComponentRepairs:inventory.listedComponentRepairs,suppressedTitleGroup:inventory.dropTitle,
+        ...((declaredInventory || inventoryRecovery) && {source:"exact_membership_declarations"}),
+        ...(inventoryRecovery && {rejectedProposal:inventoryRecovery})});
 
       const batches=stagedLinkBatches(source,inventory), sections=[];
       let plan=knownStagedLinks(source,inventory,batches);
+      if (!model && !plan)
+        throw Object.assign(Error("Declare the exact connection count and use named arrows, or choose an installed model."),
+          {sourceReview:stagedSourceReview(inventory,batches)});
       if (plan) complete("topology_relationships",{source:"exact_declarations",
         connections:plan.proposal.connections.length,citedRequirements:plan.citedRequirements});
       for (const [index,batch] of (plan ? [] : batches).entries()) {
@@ -426,20 +448,27 @@ export async function runStudioAgent({document, request, model="", criticModel =
         const section=await planStep("topology_relationships",options=>stagedLinksPrompt(inventory,batch,options),
           proposal=>{
             const checked=stagedLinks(inventory,batch,proposal);
-            if (index===batches.length-1) plan=mergeStagedTopology(source,inventory,[...sections,checked]);
+            if (index===batches.length-1) plan=mergeStagedTopology(source,inventory,[...sections,checked],batches);
             return checked;
-          },batches.length-index-1);
+          },batches.length-index-1).catch(error=>{
+            if (error.checkedProposal && !stop.aborted) {
+              const review=stagedSourceReview(inventory,batches);
+              if (review) error.sourceReview=review;
+            }
+            throw error;
+          });
         sections.push(section);
         complete("topology_relationships",{batch:index+1,connections:section.rows.length,citedRequirements:section.evidence.size});
       }
-      plan??=mergeStagedTopology(source,inventory,sections);
+      plan??=mergeStagedTopology(source,inventory,sections,batches);
       const compilationStart=performance.now();
       const {document:compiled,objectives}=await compilePrepared(before,
         {...plan.proposal,...(title && {title}),format:preparedTopologyFormat},{signal:stop});
       checked();
       const draft=validate(compiled);
       planned=objectives;
-      complete("topology_compiled",{...objectives,source:"staged_model_plan",citedRequirements:plan.citedRequirements,
+      complete("topology_compiled",{...objectives,source:declaredInventory?"exact_declarations":"staged_model_plan",
+        citedRequirements:plan.citedRequirements,
         elapsed_ms:Math.round(performance.now()-compilationStart)});
       emit("render","Rendering the checked native draft.");
       try {

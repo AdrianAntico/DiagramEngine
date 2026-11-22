@@ -402,7 +402,7 @@ def _separate_crossing(mask, pixels, origin, leaves, np, runs, head, color):
                  for route in routes)
 
 
-def _crossing_paths(segments, limit=1):
+def _crossing_paths(segments, limit=1, *, verified_terminal_crossing=None):
     """Separate bends from interior crossings on a bounded stroke component."""
     if not 2 <= len(segments) <= 12:
         return None
@@ -420,7 +420,8 @@ def _crossing_paths(segments, limit=1):
         if _segment_end(horizontal, x) and _segment_end(vertical, y):
             bonds[a].add(b)
             bonds[b].add(a)
-        elif min(x - horizontal.low, horizontal.high - x, y - vertical.low, vertical.high - y) >= 20:
+        elif (min(x - horizontal.low, horizontal.high - x, y - vertical.low, vertical.high - y) >= 20
+              or (x, y) == verified_terminal_crossing):
             crossings.append((h, v, horizontal, vertical))
         else:
             return None
@@ -599,6 +600,145 @@ def _review_crossings(mask, pixels, origin, leaves, segments, np, head, color, s
         yield tuple(routes[index]._replace(crossing=point) for index in (a, b))
 
 
+def _wall_tip(point, adjacent, origin, leaves, ink):
+    endpoints = [tuple(value + offset for value, offset in zip(item, origin)) for item in (point, adjacent)]
+    contact = _endpoint(*endpoints, leaves)
+    if contact is None:
+        return None
+    x, y = endpoints[0]
+    nx, ny = endpoints[1]
+    vertical = x == nx
+    across, start, inside = (x, y, ny) if vertical else (y, x, nx)
+    side = 1 if inside > start else -1
+    wall = dict(leaves)[contact[0]][int(vertical) + (2 if side > 0 else 0)]
+    view = ink.T if vertical else ink
+    if not view[across, min(wall, start):max(wall, start) + 1].all():
+        return None
+    return contact
+
+
+def _short_open_tip(ink, point, adjacent, origin, np):
+    """Two visibly open wings from a receiving tip through its last nine pixels."""
+    x, y = (value + offset for value, offset in zip(point, origin))
+    nx, ny = (value + offset for value, offset in zip(adjacent, origin))
+    vertical = x == nx
+    across, start, inside = (x, y, ny) if vertical else (y, x, nx)
+    side = 1 if inside > start else -1
+    view = ink.T if vertical else ink
+    columns = start + side * np.arange(9)
+    if not (6 <= across < view.shape[0] - 6 and 0 <= columns.min() <= columns.max() < view.shape[1]):
+        return False
+    profile = view[across - 6:across + 7, columns]
+    if not profile[6].all() or profile[[0, -1]].any():
+        return False
+    low, high = profile.argmax(axis=0), 12 - profile[::-1].argmax(axis=0)
+    widths = high - low + 1
+    if (widths[0] > 3 or widths[-1] < 7 or (np.diff(widths) < -1).any() or
+            (np.diff(widths) > 3).any() or np.abs(low + high - 12).max() > 3):
+        return False
+    # A filled triangle, border run, and simple junction do not have the
+    # two independently widening gaps between their shaft and outer wings.
+    return all(sum(not profile[a:b, idx].all() for idx, (a, b) in enumerate(bands, start=5)) >= 2
+               for bands in (zip(low[5:], [6] * 4), zip([6] * 4, high[5:] + 1)))
+
+
+def _short_terminal_segments(mask, segments, origin, leaves, ink, np, runs):
+    shorts = set()
+    for segment in segments:
+        axis = 1 - segment.axis
+        view = mask.T if axis else mask
+        for turn in (segment.low, segment.high):
+            for low, high in runs(view[turn]):
+                if not 9 <= high - low < 22 or not low <= segment.fixed < high:
+                    continue
+                ends = (int(low), int(high - 1))
+                bend, tip = sorted(ends, key=lambda value: abs(value - segment.fixed))
+                if bend != segment.fixed:
+                    continue
+                points = ((turn, tip), (turn, bend)) if axis else ((tip, turn), (bend, turn))
+                if _wall_tip(*points, origin, leaves, ink) and _short_open_tip(ink, *points, origin, np):
+                    shorts.add(_Segment(axis, turn, *ends, 1))
+    return shorts
+
+
+def _terminal_crossing(mask, segments, origin, leaves, ink, np):
+    """Find an interior crossing whose near side ends at an independently measured head."""
+    possible = []
+    for h, v in combinations(segments, 2):
+        horizontal, vertical = sorted((h, v), key=lambda segment: segment.axis)
+        if horizontal.axis == vertical.axis or max(horizontal.width, vertical.width) > 2:
+            continue
+        x, y = vertical.fixed, horizontal.fixed
+        for along, across in ((horizontal, vertical), (vertical, horizontal)):
+            position = across.fixed
+            if min(position - along.low, along.high - position) < 20:
+                continue
+            position = along.fixed
+            if not across.low < position < across.high:
+                continue
+            near, far = sorted((across.low, across.high), key=lambda value: abs(position - value))
+            if not 9 <= abs(near - position) <= 12 or abs(far - position) < 20:
+                continue
+            tip = (across.fixed, near) if across.axis else (near, across.fixed)
+            if not (_wall_tip(tip, (x, y), origin, leaves, ink) and _short_open_tip(ink, tip, (x, y), origin, np)):
+                continue
+            view = mask.T if across.axis else mask
+            direction = 1 if far > position else -1
+            before = view[across.fixed - 8:across.fixed + 9, position + direction * np.arange(1, 8)]
+            # The opposite side of the crossing has no head. A broad
+            # junction or competing stroke there invalidates the witness.
+            if before.shape == (17, 7) and not (before[:6].any() or before[11:].any()):
+                possible.append((x, y))
+    return possible[0] if len(possible) == 1 else None
+
+
+def _review_short_terminal_crossing(mask, pixels, origin, leaves, segments, np, runs, color, ink):
+    if not 3 <= len(segments) <= 9:
+        return ()
+    shorts = _short_terminal_segments(mask, segments, origin, leaves, ink, np, runs)
+    if len(shorts) != 1:
+        return ()
+    point = _terminal_crossing(mask, segments, origin, leaves, ink, np)
+    if point is None:
+        return ()
+    interpretation = _crossing_paths([*segments, *shorts], verified_terminal_crossing=point)
+    if interpretation is None:
+        return ()
+    strands, _ = interpretation
+    outside = np.ones_like(mask)
+    routes = []
+    for strand in strands:
+        path = _trace(strand)
+        if path is None:
+            return ()
+        tips = ((path[0], path[1]), (path[-1], path[-2]))
+        contacts = [_wall_tip(*tip, origin, leaves, ink) for tip in tips]
+        if any(contact is None for contact in contacts) or contacts[0][0] == contacts[1][0]:
+            return ()
+        heads = tuple(_short_open_tip(ink, *tip, origin, np) for tip in tips)
+        if sum(heads) != 1:
+            return ()
+        for a, b in zip(path, path[1:]):
+            _clear_tube(outside, a, b, 2)
+        (x, y), (nx, ny) = tips[heads.index(True)]
+        if x == nx:
+            outside.T[x - 5:x + 6, y + (1 if ny > y else -1) * np.arange(9)] = False
+        else:
+            outside[y - 5:y + 6, x + (1 if nx > x else -1) * np.arange(9)] = False
+        layers, anchors = zip(*contacts)
+        left, top = origin
+        long = [segment for segment in strand if segment not in shorts]
+        width = int(np.median([segment.width for segment in long]))
+        sample = max(long, key=lambda segment: segment.high - segment.low)
+        panel = pixels.swapaxes(0, 1) if sample.axis else pixels
+        paint = color(panel[sample.fixed, sample.low + 4:sample.high - 3])
+        routes.append(_Route(layers, anchors, heads, paint, width,
+                             [(x + left, y + top) for x, y in path], (point[0] + left, point[1] + top)))
+    if (mask & outside).any() or len({layer for route in routes for layer in route.layers}) != 4:
+        return ()
+    return tuple(routes)
+
+
 def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color, *, unresolved=None, centered=()):
     """Yield bent routes and separable crossings without creating junctions."""
     leaves = [(i, b) for i, b in enumerate(boxes) if i not in containers]
@@ -643,9 +783,14 @@ def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color, 
                 if ambiguous:
                     unresolved(ambiguous)
                 else:
-                    for candidate in _review_crossings(mask, pixels, origin, review_leaves, segments,
-                                                       np, head, color, (ink, rgb), centered):
+                    review = tuple(_review_crossings(mask, pixels, origin, review_leaves, segments,
+                                                     np, head, color, (ink, rgb), centered))
+                    for candidate in review:
                         unresolved(candidate, kind="unresolved_orthogonal_crossing")
+                    if not review:
+                        short = _review_short_terminal_crossing(mask, pixels, origin, leaves, segments, np, runs, color, ink)
+                        if short:
+                            unresolved(short, kind="unresolved_short_terminal_crossing")
 
 
 def _caption_words(words, boxes):

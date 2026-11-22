@@ -909,6 +909,8 @@ app.whenReady().then(async () => {
     } catch (error) {
       if (controller.signal.reason==="stale_revision") throw Error("The project changed during the run. Your current edits remain open.");
       if (controller.signal.aborted) throw Error("Agent run canceled.");
+      if (error.sourceReview && current.value===snapshot && current.token===expected)
+        return {sourceReview:error.sourceReview};
       throw error;
     } finally {
       operatorController = agentWorking = undefined;

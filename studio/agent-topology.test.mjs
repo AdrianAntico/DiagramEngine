@@ -10,7 +10,7 @@ import {studioLiveAuthoring} from "../tests/fixtures/studio-live-authoring.mjs";
 
 const packed=await build({stdin:{contents:`
   export {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyFormat,preparedTopologyLimits,
-    knownStagedLinks,stagedInventory,stagedLinkBatches,stagedLinks,stagedTopologySource,topologyPlanningPrompt} from "./studio/agent-topology.mjs";
+    knownStagedLinks,recoverClosedInventory,stagedInventory,stagedLinkBatches,stagedLinks,stagedTopologySource,topologyPlanningPrompt} from "./studio/agent-topology.mjs";
   export {makeTemplate} from "./js/templates.js";
   export {parseData,stringifyData} from "./js/model.js";
 `,resolveDir:fileURLToPath(new URL("../",import.meta.url))},
@@ -19,7 +19,7 @@ const work=await mkdtemp(join(tmpdir(),"diagramengine-topology-test-"));
 const file=join(work,"agent-topology.mjs");
 await writeFile(file,packed.outputFiles[0].text);
 const {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyFormat,preparedTopologyLimits,
-  knownStagedLinks,stagedInventory,stagedLinkBatches,stagedLinks,stagedTopologySource,topologyPlanningPrompt,makeTemplate,parseData,stringifyData}
+  knownStagedLinks,recoverClosedInventory,stagedInventory,stagedLinkBatches,stagedLinks,stagedTopologySource,topologyPlanningPrompt,makeTemplate,parseData,stringifyData}
   =await import(pathToFileURL(file));
 await unlink(file);
 await rmdir(work);
@@ -48,6 +48,33 @@ test("live inventory errors recover type-identifiable rows and omissions from co
   const undeclared=stagedTopologySource(request.replace("Incident desk, Metrics", "an incident tool or team, Metrics"),{title});
   assert.throws(()=>stagedInventory(undeclared,{groups:groupRows,nodes:incomplete}),/exactly 21 components/);
   assert.throws(()=>stagedInventory(source,{groups:groupRows,nodes:[...incomplete,["Duplicate server",5]]}),/was not found/);
+});
+
+test("closed source recovery requires exact counts and flat, unambiguous membership",()=>{
+  const request=[
+    'Draw a diagram titled "Color routing". Include exactly 4 shapes and exactly 2 groups.',
+    "Review contains Shape monitor and Archive.",
+    "Intake contains Color sample and Source register.",
+    "Use a top-to-bottom layout.",
+  ].join("\n");
+  const source=text=>stagedTopologySource(text,{title:"Color routing"});
+  const result=recoverClosedInventory(source(request));
+  assert.deepEqual(result.proposal,{groups:["Review","Intake"],direction:"TB",
+    nodes:[["Shape monitor","roundrect",1],["Archive","roundrect",1],["Color sample","roundrect",2],["Source register","roundrect",2]]});
+  for (const invalid of [
+    request.replace("exactly 4 shapes","4 shapes"),
+    request.replace("Shape monitor and Archive","Shape monitor and Intake"),
+    request.replace("Color sample and Source register","Color sample and Archive"),
+    request.replace("Shape monitor and Archive","Shape monitor and a blue Archive"),
+    request.replace("Review contains","The Review contains"),
+    request.replace("Review contains","Do not assume Review contains"),
+    request+"\nRender Archive as a cylinder.",
+    request+"\nUse squares for Archive.",
+    request+"\nUse red for Archive.",
+    request+"\nMake the Archive heading bold.",
+    request+"\nUse a left-to-right layout.",
+    request+"\nUse a night theme.",
+  ]) assert.equal(recoverClosedInventory(source(invalid)),null);
 });
 
 test("qualified clauses cannot warrant extra arrows in the exact source relationship path",()=>{

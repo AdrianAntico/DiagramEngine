@@ -48,6 +48,7 @@ export function prepareReviewedRoute(document, witness) {
   // Explicit corners describe the measured polyline. Do not run the obstacle router.
   candidate.EdgeParams = {...candidate.EdgeParams, direction:route.direction,
     routing:"straight", waypoints:route.waypoints};
+  if (witness.arrowhead === "arrow") candidate.EdgeParams.arrowhead = "arrow";
   if (route.color) candidate.EdgeStyleParams.color = route.color;
   candidate.EdgeStyleParams.width = route.width;
   candidate.metadata.reconstructionConfirmedRoute = route.id;

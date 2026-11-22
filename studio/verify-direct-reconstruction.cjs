@@ -5,8 +5,9 @@ const {dirname, join, resolve} = require("node:path");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
 const [executable, evidence, flowchart, dense, lowResolution] = process.argv.slice(2);
-const measuredRoute = dense === "--measured-route";
-if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTRON EVIDENCE FLOWCHART_PNG DENSE_PNG [LOW_RESOLUTION_PNG], or ELECTRON EVIDENCE BATCH_PNG --measured-route");
+const inventory = dense === "--inventory-routes";
+const measuredRoute = inventory || dense === "--measured-route";
+if (!dense) throw Error("Use ELECTRON EVIDENCE FLOWCHART_PNG DENSE_PNG [LOW_RESOLUTION_PNG], or ELECTRON EVIDENCE IMAGE_PNG --measured-route|--inventory-routes");
 
 (async () => {
   await mkdir(evidence, {recursive:true});
@@ -110,9 +111,23 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     const draftTimeMs = Date.now() - started;
     const reconstructed = await doc(draft);
     if (measuredRoute) {
-      const routeName = "Add route from Run checks to Hold lot";
-      assert.equal(reconstructed.nodes.length,8);
-      assert.equal(reconstructed.edges.length,6);
+      const expected = inventory ? {
+        nodes:6, baseline:4, source:"Facility", target:"Assay result",
+        sourceId:"node-29-102", targetId:"node-639-308",
+        sourceOffset:.48717948717948717, targetOffset:.23976608187134502,
+        waypoints:[[124,298],[680,298]], arrowhead:"arrow", other:[["Vial","Aliquot"]],
+      } : {
+        nodes:8, baseline:6, source:"Run checks", target:"Hold lot",
+        sourceId:"node-205-172", targetId:"node-798-327",
+        sourceOffset:.7931034482758621, targetOffset:.4485294117647059,
+        waypoints:[[320,281],[859,281]], arrowhead:"triangle",
+        other:[["Quality gate","Correct variance"],["Approve lot","Log decision"],
+          ["Log decision","Approve lot"],["Hold lot","Log decision"]],
+      };
+      const relation = `from ${expected.source} to ${expected.target}`;
+      const routeName = "Add route " + relation;
+      assert.equal(reconstructed.nodes.length,expected.nodes);
+      assert.equal(reconstructed.edges.length,expected.baseline);
       await page.locator("#open-reconstruction-review").click();
       await page.locator("#reconstruction-review-filter").selectOption("relationships");
       const route = button(routeName);
@@ -124,8 +139,8 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
         await choice.waitFor();
       }
       await findRoute();
-      await page.getByText("Trace from Run checks to Hold lot in the original", {exact:true}).click();
-      const trace = page.getByRole("img", {name:"Possible route from Run checks to Hold lot traced over the original image"});
+      await page.getByText(`Trace ${relation} in the original`, {exact:true}).click();
+      const trace = page.getByRole("img", {name:`Possible route ${relation} traced over the original image`});
       assert.ok(await trace.evaluate(canvas => canvas.width >= 400 && canvas.height > 100));
       await capture(page, "01-measured-route-choice");
       await route.focus();
@@ -133,12 +148,13 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       await page.getByText("Added the measured route to the draft. Undo removes it.", {exact:true}).waitFor();
       const confirmed = await doc(draft);
       const edge = confirmed.edges.at(-1);
-      assert.equal(confirmed.edges.length,7);
+      assert.equal(confirmed.edges.length,expected.baseline+1);
       assert.deepEqual(confirmed.edges.slice(0,-1),reconstructed.edges);
-      assert.equal(edge.source,"node-205-172");
-      assert.equal(edge.target,"node-798-327");
+      assert.equal(edge.source,expected.sourceId);
+      assert.equal(edge.target,expected.targetId);
       assert.equal(edge.EdgeParams.direction,"directed");
-      assert.deepEqual(edge.EdgeParams.waypoints,[[320,281],[859,281]]);
+      assert.equal(edge.EdgeParams.arrowhead,expected.arrowhead);
+      assert.deepEqual(edge.EdgeParams.waypoints,expected.waypoints);
       const attachment = (endpoint, port) => {
         const node = confirmed.nodes.find(node => node.id === endpoint);
         return node.ports.find(({id}) => id === port);
@@ -146,9 +162,9 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       const sourcePort = attachment(edge.source,edge.EdgeParams.source_port);
       const targetPort = attachment(edge.target,edge.EdgeParams.target_port);
       assert.equal(sourcePort.side,"bottom");
-      assert.equal(sourcePort.offset,.7931034482758621);
+      assert.equal(sourcePort.offset,expected.sourceOffset);
       assert.equal(targetPort.side,"top");
-      assert.equal(targetPort.offset,.4485294117647059);
+      assert.equal(targetPort.offset,expected.targetOffset);
       assert.equal(await route.isVisible(),false);
       assert.deepEqual(await doc(target),original);
       assert.deepEqual(await page.$eval(draft, root => root.diagramEngine.Inspect().history),{undo:1,redo:0});
@@ -162,26 +178,25 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       await findRoute();
       await page.locator("#project-redo").click();
       assert.deepEqual((await doc(draft)).edges,confirmed.edges);
-      const added = [["Run checks","Hold lot"]];
-      for (const [source,destination] of [["Quality gate","Correct variance"],["Approve lot","Log decision"],
-        ["Log decision","Approve lot"],["Hold lot","Log decision"]]) {
+      const added = [[expected.source,expected.target]];
+      for (const [source,destination] of expected.other) {
         const choice = button(`Add route from ${source} to ${destination}`);
         await findRoute(choice);
         await choice.click();
         const latest = await doc(draft);
         const edge = latest.edges.at(-1);
-        const label = id => latest.nodes.find(node => node.id === id).label;
+        const label = id => latest.nodes.find(node => node.id === id).label.split(/\r?\n/,1)[0];
         assert.deepEqual([label(edge.source),label(edge.target),edge.EdgeParams.direction],
           [source,destination,"directed"]);
-        assert.equal(latest.edges.length,7+added.length);
+        assert.equal(latest.edges.length,expected.baseline+1+added.length);
         added.push([source,destination]);
       }
       const reviewed = await doc(draft);
-      assert.equal(reviewed.edges.length,11);
-      assert.deepEqual(reviewed.edges.slice(0,6),reconstructed.edges);
+      assert.equal(reviewed.edges.length,expected.baseline+added.length);
+      assert.deepEqual(reviewed.edges.slice(0,expected.baseline),reconstructed.edges);
       assert.deepEqual(await doc(target),original);
       await page.locator(draft).getByRole("button",{name:"Fit",exact:true}).click();
-      await capture(page, "03-all-five-routes-reviewed");
+      await capture(page, "03-all-measured-routes-reviewed");
       await button("Use this diagram").click();
       await page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("Reconstruction applied."));
       const applied = await doc(target);
@@ -195,7 +210,8 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       assert.deepEqual((await doc(target)).edges,original.edges);
       await page.locator("#project-redo").click();
       assert.deepEqual((await doc(target)).edges,applied.edges);
-      const result = {folder,convertedShapes:8,initialConnections:6,confirmedConnections:11,added,
+      const result = {folder,convertedShapes:expected.nodes,initialConnections:expected.baseline,
+        confirmedConnections:reviewed.edges.length,added,
         measured:{edge,sourcePort,targetPort},draftTimeMs,initialProjectUntouched:true,
         exactDraftUndoRedo:true,exactNativeApply:true,projectUndoRedo:true};
       await writeFile(join(folder,"results.json"),JSON.stringify(result,null,2)+"\n");

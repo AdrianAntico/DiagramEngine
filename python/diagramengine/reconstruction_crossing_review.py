@@ -111,6 +111,8 @@ def crossing_review_ledger(ledger, document, frame, coordinate_frame):
                 for strand in strands:
                     candidate = _strand_evidence(strand, frame, nodes, positions)
                     if candidate is not None:
+                        if evidence.get("kind") == "unresolved_short_terminal_crossing":
+                            candidate["arrowhead"] = "arrow"
                         candidates[candidate["id"]] = candidate
         review = ({"status": "requires_confirmation", "candidates": list(candidates.values())} if candidates else
                   {"status": "unavailable", "reason": "invalid_source_frame" if frame is None else "unverified_strands"})

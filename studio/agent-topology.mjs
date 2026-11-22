@@ -167,12 +167,14 @@ export function stagedInventory(source, proposal) {
 
 // Recover omissions only from a complete inventory of explicitly listed components.
 // The list parser is deliberately limited to flat, unqualified containment.
+const literalGroupList=sentence=>/^(?:the\s+)?(.+?)\s+contains\s+(.+?)[.!?;]*$/iu.exec(sentence);
+
 function listedComponents(source,groups) {
   const {counts}=source;
   if (counts.nodes===null || counts.groups===null) return null;
   const lists=new Map(), possibleGroups=new Map(groups.map(({name},index)=>[name,index+1]));
   for (const [,sentence] of source.units) {
-    const match=/^(?:the\s+)?(.+?)\s+contains\s+(.+?)[.!?;]*$/iu.exec(sentence);
+    const match=literalGroupList(sentence);
     if (!match || !possibleGroups.has(match[1])) continue;
     const [,name,members]=match;
     if (lists.has(name)) return null;
@@ -190,6 +192,43 @@ function listedComponents(source,groups) {
   return lists.size===counts.groups && nameToGroup.size===counts.nodes ? nameToGroup : null;
 }
 
+export function recoverClosedInventory(source) {
+  const {counts}=source;
+  if (!counts.nodes || !counts.groups) return null;
+  const groups=[], groupRequirements=new Set();
+  for (const [id,sentence] of source.units) {
+    const match=literalGroupList(sentence);
+    if (!match) continue;
+    const name=match[1];
+    if (name===source.title || !label(name) || /^the\s+/i.test(sentence) || !positiveDirection(name) ||
+        !/^[\p{L}\p{N}][\p{L}\p{N}_'’\p{Pd} ]*$/u.test(name)) return null;
+    groups.push({name});
+    groupRequirements.add(id);
+  }
+  if (groups.length!==counts.groups) return null;
+  const listed=listedComponents(source,groups);
+  if (!listed || [...listed.keys()].some(name=>/^(?:a|an|the)\s+/i.test(name))) return null;
+  const named=[...groups,...[...listed.keys(),...(source.title ? [source.title] : [])].map(name=>({name}))];
+  const orientations={"left to right":"LR","right to left":"RL","top to bottom":"TB","bottom to top":"BT"};
+  const appearance=/\b(?:shapes?|shaped|icons?|symbols?|rectangles?|roundrect|ellipses?|diamonds?|circles?|ovals?|squares?|rhombus|database|cylinder|hexagon|octagon|terminator|subprocess|cloud|appearance|layout|orientation|typography|fonts?|styles?|styling|themes?|palettes?|colou?rs?|fill|stroke|borders?|background|foreground|bold|italics?|serif|opacity|gradient|red|green|blue|yellow|teal|orange|purple|black|white|gray|grey|portrait|landscape|left to right|right to left|top to bottom|bottom to top)\b/i;
+  let direction;
+  for (const [id,sentence] of source.units) {
+    if (groupRequirements.has(id)) continue;
+    const wording=outsideNames(sentence,named).replace(/\bexactly\s+\d{1,4}\s+(?:(?:named|editable|directed|typed)\s+)*shapes\b/gi,"").trim();
+    const words=wording.toLowerCase().replaceAll("-"," ");
+    const orientation=/^(?:please\s+)?(?:arrange|draw|orient|lay out|use)\s+(?:(?:the diagram|this diagram|a|from)\s+)*(left to right|right to left|top to bottom|bottom to top)(?:\s+(?:layout|flow|orientation))?[.!?;]*$/i.exec(words);
+    if (orientation) {
+      const next=orientations[orientation[1]];
+      if (direction && direction!==next) return null;
+      direction=next;
+    } else if (appearance.test(words)) return null;
+  }
+  const inventory=stagedInventory(source,{groups:groups.map(({name})=>name),nodes:[...listed],...(direction && {direction})});
+  if (inventory.groups.some(({parent})=>parent!==null) || inventory.nodes.some(({name,group})=>listed.get(name)!==group) ||
+      [...groupRequirements].some(id=>!inventory.containment.has(id))) return null;
+  return inventory;
+}
+
 function namedMentions(sentence,nodes) {
   const matches=nodes.flatMap(({name},position)=>Array.from(sentence.matchAll(sourcePattern(name)),match=>({
     node:position+1,start:match.index,end:match.index+name.length,
@@ -198,6 +237,15 @@ function namedMentions(sentence,nodes) {
   const mentions=[];
   for (const match of matches) if (!mentions.length || match.start>=mentions.at(-1).end) mentions.push(match);
   return mentions;
+}
+
+function outsideNames(sentence,items) {
+  let cursor=0, outside="";
+  for (const {start,end} of namedMentions(sentence,items)) {
+    outside+=sentence.slice(cursor,start)+" ";
+    cursor=end;
+  }
+  return outside+sentence.slice(cursor);
 }
 
 function statedParents(units,groups,nodes) {
@@ -379,35 +427,55 @@ export function stagedLinks(inventory,batch,proposal) {
   return {rows:linkRows,evidence};
 }
 
-export function mergeStagedTopology(source,inventory,sections) {
+const relationshipWording=/\b(?:connect(?:s|ed|ion|ions)?|links?|routes?|route[ds]|routing|sends?|transfers?|pass(?:es)?|forwards?|suppl(?:y|ies)|feeds?|deliver(?:s|ed)?|receiv(?:e|es|ed)|carr(?:y|ies)|reports?|assigns?|reads?|dependencies|depends? on|recipients?|inputs?|outputs?|handoffs?|originates?|belongs in|takes? a copy of|(?:draws?|needs?|gets?)\b[^.!?;]*\bfrom)\b/i;
+const openRelationship=(unit,inventory)=>!unit.closed && relationshipWording.test(outsideNames(unit.sentence,inventory.nodes));
+
+export function mergeStagedTopology(source,inventory,sections,batches=null) {
   const connections=sections.flatMap(item=>item.rows);
+  const evidence=new Set(sections.flatMap(item=>[...item.evidence]));
   enforceCount(source.counts.edges,connections.length,"connections");
+  if (source.counts.edges===null) {
+    const missing=(batches??stagedLinkBatches(source,inventory)).flat().find(unit=>
+      !evidence.has(unit.id) && openRelationship(unit,inventory));
+    if (missing) throw Object.assign(Error(`Clarify the relationship in requirement ${missing.id}.`),{clarification:true});
+  }
   if (connections.length>stagedTopologyLimits.edges) throw Error("The staged plan exceeds 160 connections.");
   verifyDeclarations(inventory.groups,inventory.nodes,connections.map((row,i)=>edgeRow(row,i+1,inventory.nodes.length)));
-  return {proposal:{...inventory.proposal,connections},citedRequirements:new Set(sections.flatMap(item=>[...item.evidence])).size};
+  return {proposal:{...inventory.proposal,connections},citedRequirements:evidence.size};
 }
 
-export function knownStagedLinks(source,inventory,batches) {
-  const appearance=/\b(?:captions?|label(?:led|ed|s)?|annotations?|ports?)\b/i;
-  if (source.counts.edges===null || source.units.some(([id,sentence])=>{
-    if (inventory.containment.has(id) || !appearance.test(sentence)) return false;
-    let cursor=0, outside="";
-    for (const {start,end} of namedMentions(sentence,inventory.nodes)) {
-      outside+=sentence.slice(cursor,start)+" ";
-      cursor=end;
-    }
-    return appearance.test(outside+sentence.slice(cursor));
-  }))
-    return null;
-  const units=batches.flat();
+function literalStagedConnections(units) {
   const byConnection=new Map();
   for (const unit of units) for (const [from,to,direction] of unit.arrows) {
     const endpoints=direction==="directed" ? [from,to] : [Math.min(from,to),Math.max(from,to)];
     const signature=stringifyData([...endpoints,direction]);
     if (!byConnection.has(signature)) byConnection.set(signature,[from,to,unit.id,"",direction]);
   }
-  if (byConnection.size!==source.counts.edges) return null;
-  const section=stagedLinks(inventory,units,{connections:[...byConnection.values()]});
+  return [...byConnection.values()];
+}
+
+export function stagedSourceReview(inventory,batches) {
+  const units=batches.flat();
+  const unresolved=units.filter(unit=>openRelationship(unit,inventory)).map(({id,sentence,endpoints})=>({
+    id,text:sentence,endpoints:[...endpoints].map(index=>inventory.nodes[index-1].name),
+  }));
+  if (!unresolved.length) return null;
+  const relationships=literalStagedConnections(units);
+  if (relationships.length>stagedTopologyLimits.edges) return null;
+  return {components:inventory.nodes.length,groups:inventory.groups.length,
+    verified:relationships.map(([from,to,,,direction])=>({
+      source:inventory.nodes[from-1].name,target:inventory.nodes[to-1].name,direction,
+    })),unresolved};
+}
+
+export function knownStagedLinks(source,inventory,batches) {
+  const appearance=/\b(?:captions?|label(?:led|ed|s)?|annotations?|ports?)\b/i;
+  if (source.counts.edges===null || source.units.some(([id,sentence])=>
+    !inventory.containment.has(id) && appearance.test(sentence) && appearance.test(outsideNames(sentence,inventory.nodes))))
+    return null;
+  const units=batches.flat(), connections=literalStagedConnections(units);
+  if (connections.length!==source.counts.edges) return null;
+  const section=stagedLinks(inventory,units,{connections});
   return mergeStagedTopology(source,inventory,[section]);
 }
 

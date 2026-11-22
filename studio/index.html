@@ -106,6 +106,21 @@
         </details>
       </details>
       <p id="operator-status" role="status"></p>
+      <section id="agent-request-review" aria-labelledby="agent-request-review-title" hidden>
+        <h3 id="agent-request-review-title" tabindex="-1">Clarify connections</h3>
+        <p id="agent-request-review-summary"></p>
+        <p>Rewrite unclear requirements with exact names and arrows, such as <code>Intake -&gt; Review</code>.
+          To run without inference, state the total connection count and choose <strong>No model</strong>.</p>
+        <button id="agent-request-review-edit" type="button">Edit request</button>
+        <details id="agent-unresolved-review" open>
+          <summary id="agent-unresolved-count"></summary>
+          <ul id="agent-unresolved-requirements"></ul>
+        </details>
+        <details id="agent-verified-link-review">
+          <summary id="agent-verified-count"></summary>
+          <ul id="agent-verified-links"></ul>
+        </details>
+      </section>
       <button id="agent-inspect" type="button" aria-haspopup="dialog" aria-controls="agent-draft-dialog" hidden>Inspect draft</button>
       <button id="operator-apply" type="button" disabled>Apply edits</button>
       <button id="agent-export" type="button" hidden>Export prepared slides</button>
