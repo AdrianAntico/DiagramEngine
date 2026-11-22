@@ -3,6 +3,7 @@
 from base64 import b64decode
 from copy import deepcopy
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -31,8 +32,12 @@ def _rank(actions, infer, **options):
 
 
 def test_uses_source_and_render_only_to_reorder_a_closed_menu():
-    rendered = b"\x89PNG\r\n\x1a\nproduction test render"
-    calls = []
+    image_type = pytest.importorskip("PIL.Image")
+    buffer = BytesIO()
+    with image_type.open(BytesIO(_SOURCE)) as source:
+        source.convert("RGB").save(buffer, format="PNG", compress_level=0)
+    rendered = buffer.getvalue()
+    calls, comparisons = [], []
 
     def infer(request, *, timeout, interrupted):
         assert request["operation"] == "generate"
@@ -50,8 +55,9 @@ def test_uses_source_and_render_only_to_reorder_a_closed_menu():
     actions = [_action("restore_connection" if i == 2 else "align_outline", f"secret-native-{i}")
                for i in range(8)]
     baseline = deepcopy(actions)
-    ordered, receipts = _rank(actions, infer, rendered=rendered)
-    assert [row[0] for row in calls] == [_SOURCE, rendered]
+    ordered, receipts = _rank(actions, infer, rendered=rendered, on_review_image=comparisons.append)
+    assert [row[0] for row in calls] == [_SOURCE, comparisons[0]]
+    assert comparisons[0] not in (_SOURCE, rendered)
     assert calls[0][1] >= calls[1][1]
     assert all(item is actions[index] for item, index in zip(ordered, [1, 2, 0, 3, 4, 5, 6, 7]))
     assert actions == baseline
@@ -60,7 +66,9 @@ def test_uses_source_and_render_only_to_reorder_a_closed_menu():
     ]
     assert receipts[0]["candidates"] == receipts[1]["candidates"]
     assert receipts[0]["image_sha256"] == sha256(_SOURCE).hexdigest()
-    assert receipts[1]["image_sha256"] == sha256(rendered).hexdigest()
+    assert receipts[1]["source_sha256"] == sha256(_SOURCE).hexdigest()
+    assert receipts[1]["rendered_sha256"] == sha256(rendered).hexdigest()
+    assert receipts[1]["image_sha256"] == sha256(comparisons[0]).hexdigest()
     assert receipts[0]["usage"] == {"input_tokens": 16, "output_tokens": 3}
 
 
@@ -127,3 +135,21 @@ def test_explicit_abstention_image_limit_and_insufficient_candidates():
     assert _rank(actions, unused, source=b"\x89PNG\r\n\x1a\n" + bytes(2_500_000))[1][0]["reason"] == (
         "unsupported_or_oversized_image")
     assert _rank(actions[:1], unused)[1][0]["status"] == "skipped"
+
+
+def test_critique_refuses_a_candidate_with_no_visible_comparison_row():
+    pytest.importorskip("PIL.Image")
+    visible = _action("align_outline", "node")
+    hidden = _action("restore_connection", "far-edge")
+    hidden["evidence"]["bounds"] = [-1000, -1000, 40, 40]
+
+    def infer(request, **kwargs):
+        if "Compare the Reference" in request["prompt"]:
+            assert '"id":"P2"' not in request["prompt"]
+            return _response('{"choices":["P2"]}')
+        return _response('{"choices":[]}')
+
+    ordered, receipts = _rank([visible, hidden], infer, rendered=_SOURCE)
+    assert ordered == [visible, hidden]
+    assert receipts[1]["reason"] == "invalid_ranking"
+    assert list(receipts[1]["candidates"]) == ["P1"]

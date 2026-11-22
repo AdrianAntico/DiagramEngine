@@ -585,6 +585,12 @@ function resetOperatorRequest() {
 operatorRequest.addEventListener("input", resetOperatorRequest);
 operatorModel.addEventListener("change", resetOperatorRequest);
 operatorAdvanced.addEventListener("change", resetOperatorRequest);
+byId("assistant").onclick = () => {
+  document.querySelector('button[data-mode="code"]').click();
+  operatorPanel.open = true;
+  byId("operator-local").open = true;
+  requestAnimationFrame(() => operatorRequest.focus());
+};
 byId("operator-models").onclick = async () => {
   const button = byId("operator-models");
   button.disabled = true;

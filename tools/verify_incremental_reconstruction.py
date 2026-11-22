@@ -304,7 +304,8 @@ def _ai_evidence(report, model, critique):
         "advisory_seconds": report.get("phase_seconds", {}).get("local_ai"),
         "native_trials": [
             {"iteration": row["iteration"], "kind": row["action"]["kind"], "target": row["action"]["target"],
-             "accepted": row["accepted"], "reason": row["reason"], "rendered_sha256": row["rendered_sha256"]}
+             "accepted": row["accepted"], "reason": row["reason"], "rendered_sha256": row["rendered_sha256"],
+             "model_reordered": row.get("model_reordered", False)}
             for row in report.get("trajectory", ())
         ],
     }

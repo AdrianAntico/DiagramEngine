@@ -66,6 +66,7 @@ async function verify() {
         getType:async type => new Blob([Buffer.from(reference,"base64")],{type})}];
       dialog.showSaveDialog = async () => ({canceled:false,filePath:project});
       dialog.showOpenDialog = async () => ({canceled:false,filePaths:[project]});
+      dialog.showMessageBox = async () => { throw Error("Unexpected modal in direct authoring."); };
     }, {project,reference});
     const page = await app.firstWindow(), errors = [];
     page.setDefaultTimeout(25000);
@@ -83,9 +84,8 @@ async function verify() {
     await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine?.flow);
     await button("New blank project").click();
     await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine?.Save().nodes.length === 0);
-    await button("Code").click();
-    await page.getByText("Assistant edits",{exact:true}).click();
-    await page.getByText("Describe an edit",{exact:true}).click();
+    await button("Assistant").click();
+    await page.waitForFunction(() => document.activeElement?.id === "operator-request");
     await page.getByText("Local model settings",{exact:true}).click();
     await button("List local operator models").click();
     const picker = page.locator("#operator-model");
@@ -147,8 +147,17 @@ async function verify() {
       assert.ok(draft.nodes.length);
       assert.ok(calls.some(call => call.images === 1), "AW must receive the bounded vision payload");
       assert.deepEqual(await native(),edited);
-      assisted = {nodes:draft.nodes.length,edges:draft.edges.length,imageCalls:calls.filter(call => call.images).length};
       await capture("02-assisted-draft.png");
+      await button("Use this diagram").click();
+      await page.waitForFunction(
+        () => document.querySelector("#diagram").diagramEngine.Save().nodes.length === 4);
+      assert.equal((await native()).edges.length,3);
+      await button("Undo project edit").click();
+      await page.waitForFunction(
+        () => document.querySelector("#diagram").diagramEngine.Save().nodes[0].label === "Ready for audit");
+      assert.deepEqual(await native(),edited);
+      assisted = {nodes:draft.nodes.length,edges:draft.edges.length,imageCalls:calls.filter(call => call.images).length,
+        appliedAndUndone:true};
     }
     const receipt = {folder, transport:"installed AWGenAI against a controlled localhost provider",
       nativeCreation:[edited.nodes.length,edited.edges.length], editedLabel:edited.nodes[0].label,

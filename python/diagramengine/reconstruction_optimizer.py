@@ -779,7 +779,7 @@ def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
 def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_seconds=20, node="node",
                             on_progress=None, on_accept=None, interrupted=None,
                             normalize_lighting=False, rectification=None,
-                            ai_model=None, ai_critique=False, ai_infer=None):
+                            ai_model=None, ai_critique=False, ai_infer=None, on_review_image=None):
     """Compile a local source once and measure bounded edits to one native diagram.
 
     The renderer receives the document and a frame with width, height, and
@@ -917,7 +917,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                         candidates, model=ai_model, source=source_image,
                         rendered=initial_png if ai_critique else None,
                         infer=ai_infer if ai_infer is not None else request_aw,
-                        timeout=timeout, interrupted=canceled,
+                        timeout=timeout, interrupted=canceled, on_review_image=on_review_image,
                     )
                     timings["local_ai"] = monotonic() - phase_started
                     statuses = {phase["status"] for phase in phases}

@@ -82,6 +82,9 @@ def deliver_reconstruction(image_bytes, *, output, progress=None, evidence=None,
             Save(diagram, prefix.with_suffix(".diagram.json"))
             prefix.with_suffix(".png").write_bytes(png)
 
+        def record_review_image(png):
+            (evidence_path / "ai-critique.png").write_bytes(png)
+
         try:
             result = optimize_reconstruction(image_bytes, render,
                                              max_trials=max_trials, max_seconds=max_seconds,
@@ -89,7 +92,8 @@ def deliver_reconstruction(image_bytes, *, output, progress=None, evidence=None,
                                              on_accept=record_accepted if evidence_path is not None else None,
                                              node=node, rectification=rectification,
                                              normalize_lighting=normalize_lighting, ai_model=ai_model,
-                                             ai_critique=ai_critique, ai_infer=ai_infer)
+                                             ai_critique=ai_critique, ai_infer=ai_infer,
+                                             on_review_image=record_review_image if evidence_path is not None else None)
         except (ValueError, OSError, RuntimeError, ImportError, RecursionError) as error:
             if evidence_path is not None:
                 (evidence_path / "refusal.json").write_text(_json({"reason": str(error)[:1500]}), encoding="utf-8")
