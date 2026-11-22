@@ -5,7 +5,9 @@ import {assertLayerEdit} from "../js/desktop-layers.js";
 import {motionField} from "../js/motion.js";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {advancedTools, runAdvancedTool} from "./agent-native.mjs";
-import {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyLimits,topologyPlanningPrompt} from "./agent-topology.mjs";
+import {compileAgentTopology, compilePreparedTopology, knownStagedLinks, mergeStagedTopology, parsePreparedTopology, preparedTopologyFormat,
+  preparedTopologyLimits, stagedInventory, stagedInventoryPrompt, stagedLinkBatches, stagedLinks, stagedLinksPrompt,
+  stagedTopologyLimits, stagedTopologyRequest, stagedTopologySource, topologyPlanningPrompt} from "./agent-topology.mjs";
 import {layoutRequest} from "./layout-quality.mjs";
 import {actionBrief, createRecordHandles, declaredScopedEdits, declaredTopology, explicitPublication, nativeEditTools, offeredTools, requestedTitle, resolveToolArguments, routineLayout, scopedRecords, taskFocus} from "./agent-planning.mjs";
 import {captionRepairActions, diagnosticContext, preservesVisualFindings, recommendedVisualCrop} from "./agent-visual-diagnostics.mjs";
@@ -170,12 +172,18 @@ export async function runStudioAgent({document, request, model="", criticModel =
   infer, capture, reviewLayout, verifyVision, compilePrepared=compilePreparedTopology, signal,
   onProgress = ()=>{}, onDraft = ()=>{}, maxTurns = 4, timeout = 105000}) {
   const imported=parsePreparedTopology(request);
-  if ((!imported && !text(request,2000)) || (model!=="" && !modelName(model)) || (criticModel!==null && (!vision || !modelName(criticModel))) ||
+  if (!imported && typeof request==="string" && request.length>stagedTopologyLimits.request)
+    throw Error("Use up to 4,400 characters to describe a diagram.");
+  if ((!imported && !text(request,stagedTopologyLimits.request)) || (model!=="" && !modelName(model)) || (criticModel!==null && (!vision || !modelName(criticModel))) ||
       !["ollama","lm_studio"].includes(provider) || typeof whole !== "boolean" || typeof vision !== "boolean" ||
       typeof refineOnly !== "boolean" ||
       !shape(selection,["nodes","edges"]) || !Array.isArray(selection.nodes) || !Array.isArray(selection.edges))
     throw Error("Provide a local model, a request, and a native edit scope.");
   const before = validate(document);
+  const explicit=!imported && !before.nodes.length && !before.edges.length ? declaredTopology(request) : null;
+  const staged=!imported && !explicit && !before.nodes.length && !before.edges.length && stagedTopologyRequest(request);
+  if (!imported && !staged && !explicit && !text(request,2000))
+    throw Error("Use up to 2,000 characters to edit an existing diagram.");
   const measuredLayout=!imported && !preparedDocument && before.nodes.length && reviewLayout && layoutRequest(request);
   if (imported && (before.nodes.length || before.edges.length))
     throw Error("Open a blank editable diagram before compiling prepared topology.");
@@ -211,7 +219,7 @@ export async function runStudioAgent({document, request, model="", criticModel =
   const cached = new Map();
   const render = async (value, options = {}) => {
     checked();
-    const limits=imported ? preparedTopologyLimits : {nodes:50,edges:50};
+    const limits=imported ? preparedTopologyLimits : staged ? stagedTopologyLimits : {nodes:50,edges:50};
     if (value.nodes.length > limits.nodes || value.edges.length > limits.edges)
       throw Error(`Keep this draft within ${limits.nodes} nodes and ${limits.edges} connectors.`);
     const cacheKey=draftHash([value,options]);
@@ -329,6 +337,27 @@ export async function runStudioAgent({document, request, model="", criticModel =
     }
     return report;
   };
+  const planStep=async(purpose,prompt,verify,minRemaining=0)=>{
+    let problem;
+    for (let attempt=0;attempt<2 && charges.length+minRemaining<maxTurns;attempt++) {
+      try {
+        const response=await invoke(prompt({feedback:problem}),{
+          maxTokens:1200,contextTokens:4096,purpose,
+        });
+        checked();
+        const proposal=responseData(response,provider,model);
+        if (shape(proposal,["question"]) && text(proposal.question,400)) {
+          throw Object.assign(Error(proposal.question),{clarification:true});
+        }
+        return verify(proposal);
+      } catch(error) {
+        if (stop.aborted || error.clarification || error.providerReason && error.providerReason!=="INVALID_RESPONSE") throw error;
+        problem=String(error.message).slice(0,240);
+        trace.push({tool:purpose,status:"refused",message:problem});
+      }
+    }
+    throw Error(problem ?? "The local planning budget ended before the topology could be checked.");
+  };
   let autoPublication = false;
   try {
     if (measuredLayout) {
@@ -378,9 +407,63 @@ export async function runStudioAgent({document, request, model="", criticModel =
         reason="prepared_topology_review";
       }
       autoPublication=objectives.publicationRequested;
+    } else if (staged) {
+      const title=requestedTitle(request);
+      const source=stagedTopologySource(request,{title});
+      emit("planning","Identifying the named components and groups.");
+      const inventory=await planStep("topology_inventory",options=>stagedInventoryPrompt(source,options),
+        proposal=>stagedInventory(source,proposal),1);
+      complete("topology_inventory",{nodes:inventory.nodes.length,groups:inventory.groups.length,
+        expected:source.counts,requirements:source.units.length,ownershipCorrections:inventory.ownershipCorrections,
+        suppressedTitleGroup:inventory.dropTitle});
+
+      const batches=stagedLinkBatches(source,inventory), sections=[];
+      let plan=knownStagedLinks(source,inventory,batches);
+      if (plan) complete("topology_relationships",{source:"exact_declarations",
+        connections:plan.proposal.connections.length,citedRequirements:plan.citedRequirements});
+      for (const [index,batch] of (plan ? [] : batches).entries()) {
+        emit("planning",`Checking source relationships (${index+1} of ${batches.length}).`);
+        const section=await planStep("topology_relationships",options=>stagedLinksPrompt(inventory,batch,options),
+          proposal=>{
+            const checked=stagedLinks(inventory,batch,proposal);
+            if (index===batches.length-1) plan=mergeStagedTopology(source,inventory,[...sections,checked]);
+            return checked;
+          },batches.length-index-1);
+        sections.push(section);
+        complete("topology_relationships",{batch:index+1,connections:section.rows.length,citedRequirements:section.evidence.size});
+      }
+      plan??=mergeStagedTopology(source,inventory,sections);
+      const compilationStart=performance.now();
+      const {document:compiled,objectives}=await compilePrepared(before,
+        {...plan.proposal,...(title && {title}),format:preparedTopologyFormat},{signal:stop});
+      checked();
+      const draft=validate(compiled);
+      planned=objectives;
+      complete("topology_compiled",{...objectives,source:"staged_model_plan",citedRequirements:plan.citedRequirements,
+        elapsed_ms:Math.round(performance.now()-compilationStart)});
+      emit("render","Rendering the checked native draft.");
+      try {
+        const observation=await render(draft);
+        accept(draft,renderedMeasures(measure(draft),observation),observation,"create_staged");
+        reason="staged_topology_verified";
+      } catch(error) {
+        if (stop.aborted) throw error;
+        best=draft;
+        score=measure(draft);
+        trace.push({tool:"render",status:"refused",message:"Full-page preview was unavailable. Review the native draft before applying."});
+        reason="staged_topology_review";
+      }
+      if (seen && reviewLayout && best.nodes.length>=7 && score.small_labels>0 && best.nodes.length<=75 && best.edges.length<=150) {
+        try { await checkLayout(best); }
+        catch(error) {
+          if (stop.aborted) throw error;
+          trace.push({tool:"measured_layout",status:"refused",message:"The layout alternatives could not be measured."});
+        }
+      }
+      autoPublication=explicitPublication(request);
     } else {
       emit("planning","Creating an editable draft from the request.");
-      const declared=declaredTopology(request);
+      const declared=explicit;
       const title=requestedTitle(request);
       const compile=plan=>compileAgentTopology(before,title && record(plan) ? {...plan,title} : plan);
       let created=declared ? compile(declared) : null, problem;
@@ -614,7 +697,7 @@ export async function runStudioAgent({document, request, model="", criticModel =
     motionChanged:!equalNative(before.metadata[motionField],best.metadata[motionField]),
     before:original?.image??(measuredLayout ? layoutInspection?.before??null : null),after:seen?.image??null,
     receipt:{reason,provider,model,critic_model:criticModel,vision,turns:charges.length,usage:charges,trace,steps,calls,captures,
-      warnings:layoutInspection?.needsPages || score.small_labels || (imported && !seen?.receipt?.quality)
+      warnings:layoutInspection?.needsPages || score.small_labels || ((imported || staged) && !seen?.receipt?.quality)
         ? ["Review dense labels at a larger zoom or publish detail pages."] : [],
       initial,final:score,elapsed_ms:Math.round(performance.now()-started)},
   };

@@ -34,6 +34,12 @@ On a blank canvas, paste declared JSON in **Assistant → What should change?** 
 
 Connections and group memberships use one-based row numbers. Node rows accept a label, an optional supported shape and an optional parent group. Group rows accept a label and an optional parent group. Connections accept source, target, optional caption and optional direction. The limits are 200 objects including groups, 24 groups, 400 connections and 128 KiB of UTF-8 JSON. Studio keeps the declared order, labels and relationships and checks them against native rules before creating a reviewable draft.
 
+### Describe a larger diagram
+
+On a blank canvas, describe the named components, the groups that contain them, and the connections in plain language. Give each component a distinct name and repeat those names in the relationship statements. Include exact counts when you have them. For example, “Include exactly 12 components, exactly 3 groups, and exactly 13 directed connections.” A longer request can include up to 4,400 characters.
+
+Studio checks the component inventory first, then checks relationship proposals against the numbered requirements. When exact directions and the complete connector count can be determined directly, Studio uses that evidence in place of another model call. It keeps the validated component inventory if it needs to retry a relationship proposal. The execution receipt reports the accepted counts, source requirements, and calls used. The staged path supports up to 100 objects including groups, 20 groups, and 160 connections. Review the draft against the description before applying it, especially when the request leaves relationships implicit.
+
 ## Native capabilities
 
 | Workflow | What the agent can do |

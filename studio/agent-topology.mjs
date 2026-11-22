@@ -2,6 +2,7 @@ import {assertLayerEdit} from "../js/desktop-layers.js";
 import {arrange, fitLabels, key, newEdge, newNode, parseData, schema, stringifyData, validate} from "../js/model.js";
 
 const inferredLimits = {nodes:50,edges:50,groups:12};
+export const stagedTopologyLimits = Object.freeze({nodes:100,edges:160,groups:20,request:4400});
 export const preparedTopologyFormat = "diagramengine-prepared-topology-v1";
 export const preparedTopologyLimits = Object.freeze({nodes:200,edges:400,groups:24,bytes:128*1024});
 const nodeShapes = new Set(["rectangle","roundrect","ellipse","diamond","document","database","terminator",
@@ -50,6 +51,248 @@ export function topologyPlanningPrompt(request,{feedback}={}) {
     'If an essential detail is ambiguous, return only {"question":"one short clarification"}.',
     stringifyData({request,...(typeof feedback==="string" && feedback && {feedback:feedback.slice(0,280)})}),
   ].join("\n");
+}
+
+export function stagedTopologyRequest(request) {
+  return request.length>=420 ||
+    /\b(?:exactly\s+)?(?:1[2-9]|[2-9][0-9]|[1-9][0-9]{2,})\s+(?:(?:named|editable)\s+)?(?:components|nodes|steps|shapes)\b/i.test(request);
+}
+
+const sourcePattern = name => new RegExp(
+  "(?<![\\p{L}\\p{N}_])"+name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?![\\p{L}\\p{N}_])","gu");
+
+function explicitTopologyCounts(request, field) {
+  const choices={nodes:"components|nodes|steps|shapes",groups:"groups|containers|swimlanes",
+    edges:"links|edges|connections|connectors|relationships"};
+  const pattern=new RegExp("\\bexactly\\s+(\\d{1,4})\\s+(?:(?:named|editable|directed|typed)\\s+)*(?:"+
+    choices[field]+")\\b","gi");
+  const counts=new Set(Array.from(request.matchAll(pattern),match=>Number(match[1])));
+  if (counts.size>1) throw Error(`The request gives conflicting exact ${field} counts.`);
+  return counts.values().next().value ?? null;
+}
+
+export function stagedTopologySource(request,{title=null}={}) {
+  if (typeof request!=="string" || !request.trim() || request.length>stagedTopologyLimits.request)
+    throw Error(`Describe the diagram in up to ${stagedTopologyLimits.request.toLocaleString("en-US")} characters.`);
+  const counts=Object.fromEntries(["nodes","groups","edges"].map(field=>[field,explicitTopologyCounts(request,field)]));
+  if (Object.entries(counts).some(([field,count])=>count!==null && count>stagedTopologyLimits[field]) ||
+      (counts.nodes??0)+(counts.groups??0)>stagedTopologyLimits.nodes)
+    throw Error("Describe up to 100 shapes including groups and 160 connections, or use prepared topology for a larger diagram.");
+  const units=request.trim().split(/(?:\r?\n+|(?<=[.!?;])\s+)/u).map(sentence=>sentence.trim()).filter(Boolean)
+    .map((sentence,index)=>[index+1,sentence]);
+  return {request,counts,units,title};
+}
+
+function enforceCount(expected, count, label) {
+  if (expected!==null && expected!==count)
+    throw Error(`The request specifies exactly ${expected} ${label}. The proposal supplied ${count}.`);
+}
+
+export function stagedInventoryPrompt(source,{feedback}={}) {
+  return [
+    'List the editable components and containment from these requirements. Return one JSON object with "nodes" and "groups", and optionally "direction".',
+    'Use the exact names written in the requirements. Include each component once. Group names must also occur in the requirements.',
+    'A node is a name string, ["Name",group number], or ["Name","shape",optional group number]. A group is a name string or ["Name",parent group number]. Group numbers start at 1.',
+    'Example: {"groups":["Collection",["Checks",1]],"nodes":[["Receiver",1],["Pass gate","diamond",2],"Archive"],"direction":"LR"}',
+    "If a shape was specified, use its supported name. Shapes: "+[...nodeShapes].join(", ")+".",
+    "A diagram title is only a heading unless explicitly described as a group. Do not include relationships yet.",
+    'If a necessary component has no identifiable name, return only {"question":"one short clarification"}.',
+    ...(feedback ? ["Correct the rejected inventory: "+feedback] : []),
+    stringifyData({counts:source.counts,requirements:source.units}),
+  ].join("\n");
+}
+
+export function stagedInventory(source, proposal) {
+  const {nodes:nodeLimit,groups:groupLimit}=stagedTopologyLimits;
+  if (!record(proposal)) throw Error("Return the listed native inventory fields.");
+  const {groups:groupRows=[]}=proposal;
+  if (Object.keys(proposal).some(name=>!["nodes","groups","direction"].includes(name)) ||
+      !rows(groupRows,0,groupLimit) || !rows(proposal.nodes,1,nodeLimit-groupRows.length) ||
+      (Object.hasOwn(proposal,"direction") && !layoutDirections.includes(proposal.direction)))
+    throw Error("Return up to 100 components and groups in the inventory, with only the listed fields.");
+  const proposedGroups=groupRows.map((row,i)=>groupRow(row,i+1,groupRows.length));
+  const proposedNodes=proposal.nodes.map((row,i)=>nodeRow(row,i+1,groupRows.length));
+  enforceCount(source.counts.nodes,proposedNodes.length,"components");
+  for (const names of [proposedGroups,proposedNodes]) {
+    const seen=new Set();
+    for (const {name} of names) {
+      if (!sourcePattern(name).test(source.request))
+        throw Error(`Use exact names from the request. "${name}" was not found.`);
+      if (seen.has(name)) throw Error(`Use a distinct name for every item. "${name}" was repeated.`);
+      seen.add(name);
+    }
+  }
+  const {parents:owners,requirements:containment}=statedParents(source.units,proposedGroups,proposedNodes);
+  const titlePosition=proposedGroups.findIndex(group=>group.name===source.title)+1;
+  // A title inserted as a root by the model can be dropped only when the user
+  // supplied the complete membership and the exact number of genuine groups.
+  const describedGroups=new Set([...owners.keys()].filter(index=>index<=proposedGroups.length).concat([...owners.values()]));
+  const dropTitle=Boolean(titlePosition && source.counts.groups===proposedGroups.length-1 &&
+    describedGroups.size===source.counts.groups && !describedGroups.has(titlePosition) &&
+    proposedNodes.every((_,i)=>owners.has(proposedGroups.length+i+1)));
+  const retained=index=>index===null || dropTitle && index===titlePosition ? null :
+    dropTitle && index>titlePosition ? index-1 : index;
+  let ownershipCorrections=0;
+  const owner=(index,current)=>{
+    const explicit=owners.get(index)??current;
+    if (explicit!==current) ownershipCorrections++;
+    return retained(explicit);
+  };
+  const groups=proposedGroups.flatMap(({name,parent},i)=>dropTitle && i+1===titlePosition ? [] :
+    [{name,parent:owner(i+1,parent)}]);
+  const nodes=proposedNodes.map(({name,shape,group},i)=>({name,shape,
+    group:owner(proposedGroups.length+i+1,group)}));
+  enforceCount(source.counts.groups,groups.length,"groups");
+  verifyDeclarations(groups,nodes,[]);
+  return {nodes,groups,ownershipCorrections,dropTitle,containment,proposal:{
+    ...proposal,
+    groups:groups.map(({name,parent})=>parent===null ? name : [name,parent]),
+    nodes:nodes.map(({name,shape,group})=>group===null ? [name,shape] : [name,shape,group]),
+  }};
+}
+
+function namedMentions(sentence,nodes) {
+  const matches=nodes.flatMap(({name},position)=>Array.from(sentence.matchAll(sourcePattern(name)),match=>({
+    node:position+1,start:match.index,end:match.index+name.length,
+  })));
+  matches.sort((a,b)=>a.start-b.start || b.end-a.end || a.node-b.node);
+  const mentions=[];
+  for (const match of matches) if (!mentions.length || match.start>=mentions.at(-1).end) mentions.push(match);
+  return mentions;
+}
+
+function statedParents(units,groups,nodes) {
+  const objects=[...groups,...nodes], parents=new Map(),requirements=new Set();
+  const result={parents,requirements};
+  if (new Set(objects.map(({name})=>name)).size!==objects.length) return result;
+  const onlyList=/^(?:(?:and|the)\b|[\s,])*$/i;
+  for (const [id,sentence] of units) {
+    const entries=namedMentions(sentence,objects);
+    if (entries.length<2) continue;
+    const first=entries[0], last=entries.at(-1);
+    const before=sentence.slice(0,first.start).trim();
+    const after=sentence.slice(last.end).trim();
+    let parent, children;
+    if (first.node<=groups.length && /^(?:the)?$/i.test(before) &&
+        /^\s+contains\s+(?:the\s+)?$/i.test(sentence.slice(first.end,entries[1].start)) &&
+        /^(?:groups?|components?|nodes?)?[.!?;]*$/i.test(after)) {
+      parent=first.node;
+      children=entries.slice(1);
+    } else if (last.node<=groups.length && /^[.!?;]*$/.test(after)) {
+      const beforeParent=sentence.slice(entries.at(-2).end,last.start);
+      if ((/^put$/i.test(before) && /^\s+inside\s+(?:the\s+)?$/i.test(beforeParent)) ||
+          (/^(?:the)?$/i.test(before) && /^\s+(?:is|are)\s+(?:directly\s+)?in\s+(?:the\s+)?$/i.test(beforeParent))) {
+        parent=last.node;
+        children=entries.slice(0,-1);
+      }
+    }
+    if (!children || children.slice(1).some((child,i)=>!onlyList.test(sentence.slice(children[i].end,child.start)))) continue;
+    for (const {node} of children) {
+      if (parents.has(node) && parents.get(node)!==parent)
+        throw Error(`"${objects[node-1].name}" has conflicting explicit group memberships.`);
+      parents.set(node,parent);
+    }
+    requirements.add(id);
+  }
+  return result;
+}
+
+export function stagedLinkBatches(source, inventory) {
+  const units=[];
+  for (const [id,sentence] of source.units) {
+    if (inventory.containment.has(id) ||
+        /^(?:(?:do not|never) (?:add|draw|create|show|connect|link|route)|no (?:connections?|links?|edges?|routes?))\b/i.test(sentence)) continue;
+    const mentions=namedMentions(sentence,inventory.nodes);
+    const endpoints=new Set(mentions.map(({node})=>node));
+    if (endpoints.size<2 && !/\b(?:itself|self[- ]loop)\b/i.test(sentence)) continue;
+    const arrows=[];
+    for (let i=1;i<mentions.length;i++) {
+      const from=mentions[i-1], to=mentions[i];
+      const mark=sentence.slice(from.end,to.start).trim();
+      if (["->","→","<->","↔","<-","←"].includes(mark))
+        arrows.push(["<-","←"].includes(mark) ? [to.node,from.node,"directed"] :
+          [from.node,to.node,["<->","↔"].includes(mark) ? "bidirectional" : "directed"]);
+      else if (/^(?:the)?$/i.test(sentence.slice(0,from.start).trim()) && /^[.!?;]*$/.test(sentence.slice(to.end).trim()) &&
+          /^(?:feeds|calls|triggers|controls|(?:sends|routes|forwards|supplies|passes|delivers|directs)(?:\s+[^,;.!?]+)?\s+to)$/i.test(mark))
+        arrows.push([from.node,to.node,"directed"]);
+    }
+    units.push({id,sentence,endpoints,arrows});
+  }
+  if (!units.length) return [];
+  if (units.length>=4 && ((source.counts.edges??0)>48 || inventory.nodes.length>46)) {
+    const split=Math.ceil(units.length/2);
+    return [units.slice(0,split),units.slice(split)];
+  }
+  return [units];
+}
+
+export function stagedLinksPrompt(inventory,batch,{feedback}={}) {
+  const scope=new Set(batch.flatMap(({endpoints})=>[...endpoints]));
+  return [
+    'Extract the relationships expressly stated in these numbered requirements. Return one JSON object with "connections".',
+    'Each row is [source number,target number,requirement number,optional caption,optional direction]. Direction defaults to "directed". Other directions are "bidirectional" and "undirected".',
+    'Use the supplied component numbers. Both endpoint names must appear in that requirement. Use the exact supplied caption when present. Keep the arrows and the order described by the author.',
+    'Example: {"connections":[[1,2,4],[2,3,8,"Branch A","directed"]]}',
+    "Omit relationships inferred from adjacency or containment. Return an empty list when there are no stated links in these requirements.",
+    ...(feedback ? ["Correct the rejected relationships: "+feedback] : []),
+    stringifyData({components:inventory.nodes.flatMap(({name},i)=>scope.has(i+1)?[[i+1,name]]:[]),
+      requirements:batch.map(({id,sentence})=>[id,sentence])}),
+  ].join("\n");
+}
+
+export function stagedLinks(inventory,batch,proposal) {
+  if (!record(proposal) || Object.keys(proposal).length!==1 || !rows(proposal.connections,0,stagedTopologyLimits.edges))
+    throw Error("Return only the supported connections list.");
+  const byRequirement=new Map(batch.map(unit=>[unit.id,unit]));
+  const evidence=new Set();
+  const linkRows=proposal.connections.map((row,i)=>{
+    if (!Array.isArray(row) || row.length<3 || row.length>5)
+      throw Error(`Connection ${i+1} needs two endpoints and its numbered source requirement.`);
+    const [from,to,witness,...appearance]=row;
+    const unit=byRequirement.get(witness);
+    const edge=edgeRow([from,to,...appearance],i+1,inventory.nodes.length);
+    if (!unit?.endpoints.has(from) || !unit.endpoints.has(to))
+      throw Error(`Connection ${i+1} has an endpoint missing from its source requirement.`);
+    const matching=unit.arrows.filter(([a,b])=>(a===from && b===to)||(a===to && b===from));
+    if (matching.length && !matching.some(([a,b,direction])=>direction===edge.direction &&
+      (a===from && b===to || direction==="bidirectional")))
+      throw Error(`Connection ${i+1} reverses or changes an explicit relationship.`);
+    if (edge.caption && !unit.sentence.includes(edge.caption))
+      throw Error(`Connection ${i+1} adds a caption absent from its source requirement.`);
+    evidence.add(witness);
+    return [from,to,...appearance];
+  });
+  const compiled=linkRows.map((row,i)=>edgeRow(row,i+1,inventory.nodes.length));
+  verifyDeclarations(inventory.groups,inventory.nodes,compiled);
+  for (const unit of batch) for (const [from,to,direction] of unit.arrows) {
+    if (!compiled.some(edge=>edge.direction===direction && (edge.source===from && edge.target===to ||
+      direction==="bidirectional" && edge.source===to && edge.target===from)))
+      throw Error(`Include the explicit relationship in requirement ${unit.id}.`);
+  }
+  return {rows:linkRows,evidence};
+}
+
+export function mergeStagedTopology(source,inventory,sections) {
+  const connections=sections.flatMap(item=>item.rows);
+  enforceCount(source.counts.edges,connections.length,"connections");
+  if (connections.length>stagedTopologyLimits.edges) throw Error("The staged plan exceeds 160 connections.");
+  verifyDeclarations(inventory.groups,inventory.nodes,connections.map((row,i)=>edgeRow(row,i+1,inventory.nodes.length)));
+  return {proposal:{...inventory.proposal,connections},citedRequirements:new Set(sections.flatMap(item=>[...item.evidence])).size};
+}
+
+export function knownStagedLinks(source,inventory,batches) {
+  if (source.counts.edges===null || /\b(?:captions?|label(?:led|ed|s)?|annotations?|ports?)\b/i.test(source.request))
+    return null;
+  const units=batches.flat();
+  const byConnection=new Map();
+  for (const unit of units) for (const [from,to,direction] of unit.arrows) {
+    const endpoints=direction==="directed" ? [from,to] : [Math.min(from,to),Math.max(from,to)];
+    const signature=stringifyData([...endpoints,direction]);
+    if (!byConnection.has(signature)) byConnection.set(signature,[from,to,unit.id,"",direction]);
+  }
+  if (byConnection.size!==source.counts.edges) return null;
+  const section=stagedLinks(inventory,units,{connections:[...byConnection.values()]});
+  return mergeStagedTopology(source,inventory,[section]);
 }
 
 function nodeRow(raw,position,groupCount) {

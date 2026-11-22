@@ -5,6 +5,7 @@ import {mkdtemp,rmdir,unlink,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {fileURLToPath,pathToFileURL} from "node:url";
+import {semanticAuthoring} from "../tests/fixtures/studio-semantic-authoring.mjs";
 
 const module = await build({stdin:{contents:`
   export {evidencedRepairs,runStudioAgent} from "./studio/agent-job.mjs";
@@ -178,6 +179,104 @@ test("explicit directed declarations compile without model calls or invented rel
   assert.deepEqual(result.document.nodes.map(({label})=>label),["Cryostat","Detector","Quality gate","Archive"]);
   assert.deepEqual(result.document.edges.map(({source,target})=>[source,target]),[[1,2],[2,3],[2,4]].map(pair=>
     pair.map(index=>"generated-node-"+index)));
+});
+
+function frozenConnections(task,prompt) {
+  const {requirements}=JSON.parse(prompt.split("\n").at(-1));
+  const units=new Map(requirements.map(([number,sentence])=>[sentence,number]));
+  const names=new Map(task.inventory.nodes.map(([name],i)=>[name,i+1]));
+  return task.links.filter(([, ,sentence])=>units.has(sentence)).map(([from,to,sentence])=>
+    [names.get(from),names.get(to),units.get(sentence)]);
+}
+
+for (const [taskIndex,task] of semanticAuthoring.entries()) test(`staged authoring preserves all names, hierarchy and links on ${task.id}`,async t=>{
+  const blank={...makeTemplate("approval"),nodes:[],edges:[]};
+  const prompts=[];
+  let repaired=false;
+  const result=await runStudioAgent({document:blank,model,provider:"ollama",whole:true,vision:false,
+    selection:{nodes:[],edges:[]},request:task.request,
+    infer:async ({prompt,images})=>{
+      assert.equal(images,undefined);
+      prompts.push(prompt);
+      if (prompt.startsWith("List the editable")) return packet(task.inventory);
+      const connections=frozenConnections(task,prompt);
+      if (taskIndex===0 && !repaired) {
+        repaired=true;
+        return packet({connections:connections.slice(0,-1)});
+      }
+      return packet({connections});
+    },
+    capture:async ({document})=>{
+      assert.equal(document.nodes.length,task.inventory.nodes.length+task.inventory.groups.length);
+      assert.equal(document.edges.length,task.links.length);
+      return {image:png,receipt:{image_sha256:"captured",quality:{small_labels:0}}};
+    }});
+  const {document,receipt}=result;
+  assert.equal(blank.nodes.length,0);
+  assert.equal(receipt.reason,"staged_topology_verified");
+  assert.equal(receipt.calls.filter(call=>call.purpose==="topology_inventory").length,1);
+  assert.deepEqual(receipt.calls.map(call=>call.purpose),taskIndex===1 ? ["topology_inventory","topology_relationships"] :
+    ["topology_inventory","topology_relationships","topology_relationships"]);
+  if (taskIndex===0) {
+    assert.match(prompts.at(-1),/exactly 13 connections/);
+    assert.equal(receipt.trace[0].status,"refused");
+  }
+  const names=new Map(document.nodes.map(node=>[node.id,node.label]));
+  const groupNames=task.inventory.groups.map(group=>Array.isArray(group)?group[0]:group);
+  assert.deepEqual(document.nodes.map(node=>[node.label,names.get(node.NodeParams.parent)??null]),
+    [...task.inventory.groups.map(group=>Array.isArray(group)?[group[0],groupNames[group[1]-1]]:[group,null]),
+      ...task.inventory.nodes.map(([name,group])=>[name,groupNames[group-1]])]);
+  assert.deepEqual(document.edges.map(edge=>[names.get(edge.source),names.get(edge.target),edge.EdgeParams.direction]).sort(),
+    task.links.map(([a,b])=>[a,b,"directed"]).sort());
+  t.diagnostic(JSON.stringify({objects:document.nodes.length,connectors:document.edges.length,turns:receipt.turns,
+    purposes:receipt.calls.map(call=>call.purpose),wall_ms:receipt.elapsed_ms,captures:receipt.captures.length}));
+});
+
+test("staged plans refuse an ungrounded component or reversed explicit relationship",async()=>{
+  const task=semanticAuthoring[1], original={...makeTemplate("approval"),nodes:[],edges:[]};
+  const options={document:original,model,provider:"ollama",whole:true,vision:false,request:task.request,
+    selection:{nodes:[],edges:[]},maxTurns:2,capture:async()=>assert.fail("An unverified graph must never be rendered")};
+  const invalid=structuredClone(task.inventory);
+  invalid.nodes[4][0]="Unknown spectral scanner";
+  await assert.rejects(runStudioAgent({...options,infer:async()=>packet(invalid)}),/was not found/);
+  await assert.rejects(runStudioAgent({...options,infer:async ({prompt})=>{
+    if (prompt.startsWith("List the editable")) return packet(task.inventory);
+    const connections=frozenConnections(task,prompt);
+    const [source,target,witness]=connections.pop();
+    return packet({connections:[...connections,[target,source,witness]]});
+  }}),/reverses or changes an explicit relationship/);
+  await assert.rejects(runStudioAgent({...options,infer:async ({prompt})=>{
+    if (prompt.startsWith("List the editable")) return packet(task.inventory);
+    assert.ok(!prompt.includes("Put Polar receiver"));
+    return packet({connections:[[1,2,3]]});
+  }}),/missing from its source requirement/);
+  assert.equal(original.nodes.length,0);
+});
+
+test("complete literal containment makes an invented title container redundant and exact links skip inference",async()=>{
+  const task=semanticAuthoring[0], original={...makeTemplate("approval"),nodes:[],edges:[]};
+  const request=task.request.replace(task.links.at(-1)[2],"Alert panel forwards alerts to Operations archive.");
+  const supplied={groups:["Stormwater review",["Water operations",1],["Intake circuit",2],["Quality station",2]],
+    nodes:task.inventory.nodes.map(([name,group])=>[name,group===1?1:group+1]),direction:"TB"};
+  let calls=0;
+  const options={document:original,model,provider:"ollama",whole:true,vision:false,request,
+    selection:{nodes:[],edges:[]},maxTurns:2,capture:async()=>({image:png,receipt:{image_sha256:"exact"}})};
+  const result=await runStudioAgent({...options,infer:async()=>{
+    assert.equal(calls++,0);
+    return packet(supplied);
+  }});
+  assert.equal(result.receipt.steps[0].suppressedTitleGroup,true);
+  assert.equal(result.receipt.steps[0].ownershipCorrections,3);
+  assert.equal(result.receipt.steps[1].source,"exact_declarations");
+  assert.equal(result.receipt.turns,1);
+  assert.equal(result.document.nodes.length,15);
+  assert.deepEqual(result.document.nodes.filter(node=>node.NodeParams.parent==="generated-group-1").map(node=>node.label),
+    ["Intake circuit","Quality station","Water ledger","Alert panel","Operations archive"]);
+  assert.equal(result.document.edges.length,13);
+  // Group deletion cannot be guessed when even one component has no explicit owner.
+  await assert.rejects(runStudioAgent({...options,
+    request:request.replace("Water ledger, Alert panel, and Operations archive are directly in Water operations.\n",""),
+    infer:async()=>packet(supplied)}),/exactly 3 groups/);
 });
 
 test("scoped renames and typography use native values and preserve typed identity",async()=>{
