@@ -15,10 +15,13 @@ from .raster_reconstruction import (
     _decode_raster, _paper_illumination, _raster_dependencies, _rectify, observe_image,
 )
 from .reconstruction import reconstruct
+from .reconstruction_headings import match_heading, observe_headings
 from .reconstruction_reinspection import _region_pairs, reinspect_faint_connections
 from .reconstruction_scene import build_source_scene, enrich_source_scene
+from .reconstruction_segmentation import identify_splits, split_plan, split_render_evidence
 from .reconstruction_structure import (
-    enclosure_actions, enclosure_discrepancies, enclosure_improved, omit_added_enclosures,
+    enclosure_actions, enclosure_discrepancies, heading_action, omit_added_enclosures,
+    split_discrepancies, structure_region_improved, with_split_expectations,
 )
 from .reconstruction_structure_patch import apply_structure
 from .reconstruction_structure_source import observe_structure
@@ -29,6 +32,7 @@ from .reconstruction_structure_source import observe_structure
 _FEEDBACK_MAX_PIXELS = 2_000_000
 _FEEDBACK_MAX_OBJECTS = 300
 _GEOMETRY = ("x", "y", "width", "height")
+_STRUCTURAL_ACTIONS = {"recover_enclosure", "recover_heading", "split_rectangle"}
 
 
 @dataclass
@@ -417,7 +421,7 @@ def _group_contents(document, identity, target):
     return proposed
 
 
-def _candidates(document, assessment, factor, reinspections, hypotheses=()):
+def _candidates(document, assessment, factor, reinspections, hypotheses=(), headings=(), splits=()):
     model = {node["id"]: node for node in document["nodes"]}
     missing = {issue["target"]["id"] for issue in assessment.ledger if issue["code"] == "enclosure_missing"}
     actions = []
@@ -425,8 +429,21 @@ def _candidates(document, assessment, factor, reinspections, hypotheses=()):
         for priority, outline_only in ((2200, False), (850, True)):
             actions.extend((priority, action) for action in enclosure_actions(
                 document, hypotheses, missing, factor, outline_only=outline_only))
+    codes = {(issue["code"], issue["target"]["id"]) for issue in assessment.ledger if issue["target"] is not None}
+    for item in headings:
+        if item["id"] not in model and ("heading_missing", item["id"]) in codes:
+            actions.append((2100, heading_action(document, item, factor)))
+    for item in splits:
+        identity = item["target"]
+        if ("incorrect_segmentation", identity) in codes:
+            plan = split_plan(document, item, native_units_per_pixel=factor)
+            if plan is not None:
+                actions.append((2250, {"kind": "split_rectangle", "target": identity,
+                                      "parameters": plan, "evidence": item}))
     for identity, (expected, measured) in assessment.matches.items():
-        node = model[identity]
+        node = model.get(identity)
+        if node is None or ("incorrect_segmentation", identity) in codes:
+            continue
         position, style = node["NodeParams"], node["NodeStyleParams"]
         group = position["shape"] == "group"
         evidence = _pixel_evidence(expected)
@@ -565,7 +582,7 @@ def _target_kind(action):
 
 
 def _apply(document, action):
-    if action["kind"] == "recover_enclosure":
+    if action["kind"] in _STRUCTURAL_ACTIONS:
         return apply_structure(document, action["parameters"])
     if action["kind"] == "restore_connection":
         return _restore_connection(document, action["parameters"], action["evidence"]["origin"])
@@ -597,6 +614,9 @@ def _affected_objects(document, action):
         targets += [{"kind": "node", "id": identity} for identity in action["evidence"]["enclosures"]
                     if identity != action["target"]]
         targets += [{"kind": "node", "id": identity} for identity, _ in action["parameters"]["reparent"]]
+    elif action["kind"] == "split_rectangle":
+        targets += [{"kind": "node", "id": part["id"]} for part in action["evidence"]["parts"]
+                    if part["id"] != action["target"]]
     elif action["kind"] == "align_group_frame":
         group_id = _key(action["target"])
         targets += [{"kind": "node", "id": node["id"]} for node in document["nodes"]
@@ -613,12 +633,19 @@ def _decision(previous, candidate, action, region_before, region_after):
             previous.arrow_metrics.keys() - candidate.arrow_metrics.keys() or
             previous.caption_metrics.keys() - candidate.caption_metrics.keys()):
         return "lost_comparable_evidence"
-    if action["kind"] == "recover_enclosure":
-        expected = {("enclosure_missing", "node", _key(identity)) for identity in action["evidence"]["enclosures"]}
+    if action["kind"] in _STRUCTURAL_ACTIONS:
+        code, identities = {
+            "recover_enclosure": ("enclosure_missing", action["evidence"].get("enclosures")),
+            "recover_heading": ("heading_missing", [action["target"]]),
+            "split_rectangle": ("incorrect_segmentation", [action["target"]]),
+        }[action["kind"]]
+        expected = {(code, "node", _key(identity)) for identity in identities}
         if not expected <= previous.issues - candidate.issues:
-            return "enclosure_still_unverified"
-        if not enclosure_improved(region_before, region_after):
-            return "enclosure_region_not_improved"
+            return "structure_still_unverified"
+        heading = action["kind"] == "recover_heading"
+        if (heading and candidate.score["pixel_error"] > previous.score["pixel_error"] + .001
+                or not structure_region_improved(region_before, region_after, recognized_heading=heading)):
+            return "structure_region_not_improved"
         return "structural_improvement"
     if action["kind"] in ("restore_connection", "clarify_connection"):
         outstanding = ("connection_unmatched", "edge", _key(action["target"]))
@@ -698,7 +725,7 @@ def _capture_rgb(png, frame):
 
 def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
                 recheck_rendered=False, should_stop=lambda: False, previous=None, previous_rgb=None,
-                hypotheses=(), document=None, factor=1):
+                hypotheses=(), headings=(), splits=(), document=None, factor=1):
     np, _ = _raster_dependencies()
     rendered_evidence, rendered_proposal = observe_image(png)
     if recheck_rendered:
@@ -709,10 +736,21 @@ def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
         rendered_evidence, rendered_proposal = _with_confirmed_connections(rendered_evidence, rendered_proposal,
                                                                            confirmed)
     error = float(np.abs(np.subtract(reference_rgb, rendered_rgb, dtype=np.int16)).mean() / 255)
-    structure_issues = ()
+    structure_issues = []
     if hypotheses:
-        structure_issues = enclosure_discrepancies(document, hypotheses, rendered_rgb, np, factor)
+        structure_issues.extend(enclosure_discrepancies(document, hypotheses, rendered_rgb, np, factor))
         rendered_evidence = omit_added_enclosures(hypotheses, document, rendered_evidence)
+    if splits:
+        structure_issues.extend(split_discrepancies(document, splits, rendered_evidence, split_render_evidence, factor))
+        observations, proposal = with_split_expectations(observations, proposal, splits, factor)
+    if headings:
+        nodes = {item["id"]: item for item in document["nodes"]}
+        for item in headings:
+            heading = nodes.get(item["id"])
+            if heading is None:
+                structure_issues.append(("heading_missing", item, None))
+            elif heading["label"] != item["label"] or match_heading(item, rendered_evidence["text"]) is None:
+                structure_issues.append(("heading_render_unverified", item, None))
     return _assess(observations, proposal, rendered_evidence, rendered_proposal, error, reference_rgb, rendered_rgb,
                    previous=previous, previous_rgb=previous_rgb, structure_issues=structure_issues)
 
@@ -765,6 +803,8 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     compared_observations, compared_proposal = observations, proposal
     reinspection = []
     structure_hypotheses = []
+    headings = []
+    splits = []
     trajectory = []
     limitation = None
     stop = "trial_budget"
@@ -796,6 +836,12 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                 structure_hypotheses = observe_structure(reference_rgb, observations, proposal, should_stop)
                 if structure_hypotheses:
                     source_scene = {**source_scene, "structure_hypotheses": structure_hypotheses}
+                headings = observe_headings(reference_rgb, observations, structure_hypotheses, should_stop)
+                if headings:
+                    source_scene = {**source_scene, "heading_hypotheses": headings}
+                splits = identify_splits(reference_rgb, observations, proposal, should_stop)
+                if splits:
+                    source_scene = {**source_scene, "segmentation_hypotheses": splits}
             timings["structural_perception"] = monotonic() - phase_started
             phase_started = monotonic()
             reinspection = reinspect_faint_connections(reference_rgb, observations, proposal, should_stop)
@@ -804,7 +850,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
             initial_assessment = assessment = _assess_png(
                 initial_png, best_rgb, reference_rgb, compared_observations, compared_proposal,
                 recheck_rendered=bool(reinspection), should_stop=should_stop, hypotheses=structure_hypotheses,
-                document=initial, factor=factor,
+                headings=headings, splits=splits, document=initial, factor=factor,
             )
             history.observe(assessment.ledger, 0)
             timings["initial_comparison"] = monotonic() - phase_started
@@ -820,7 +866,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                 stop = "canceled" if canceled() else "time_budget"
                 break
             action = None
-            for candidate in _candidates(best, assessment, factor, reinspection, structure_hypotheses):
+            for candidate in _candidates(best, assessment, factor, reinspection, structure_hypotheses, headings, splits):
                 fingerprint = stable_digest([candidate["kind"], candidate["target"], candidate["parameters"]])
                 if fingerprint not in attempted:
                     attempted.add(fingerprint)
@@ -858,7 +904,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                     trial = _assess_png(png, rendered_rgb, reference_rgb, compared_observations, compared_proposal,
                                         recheck_rendered=bool(reinspection), should_stop=should_stop,
                                         previous=assessment, previous_rgb=best_rgb, hypotheses=structure_hypotheses,
-                                        document=proposed, factor=factor)
+                                        headings=headings, splits=splits, document=proposed, factor=factor)
                     retained_pixel_labels = trial.retained_text
                     evaluated_images.add(output_digest)
                     trial_score = trial.score

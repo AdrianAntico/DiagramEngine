@@ -1,6 +1,8 @@
 """A localized crop can separate an unsupported long enclosing hypothesis."""
 
 from io import BytesIO
+from importlib.util import find_spec
+import os
 
 import pytest
 
@@ -75,3 +77,24 @@ def test_supported_text_or_endpoint_hypotheses_block_a_split():
     before = reconstruct(proposal)
     user_edit = Update(before, target=owner, label="My label")
     assert split_plan(user_edit, finding) is None
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the production renderer")
+def test_optimizer_splits_initial_fusion_using_a_production_render():
+    from diagramengine.reconstruction_optimizer import optimize_reconstruction
+    from diagramengine.reconstruction_render import reconstruction_renderer
+
+    _, png = _stacked_cards()
+    with reconstruction_renderer(channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]) as render:
+        run = optimize_reconstruction(png, render, max_trials=1)
+    initial = {node["id"]: node for node in run["initial"]["nodes"]}
+    final = {node["id"]: node for node in run["diagram"]["nodes"]}
+    assert set(initial) == {"node-30-35", "node-285-145"}
+    assert set(final) == {*initial, "node-30-101"}
+    assert final["node-285-145"] == initial["node-285-145"]
+    assert run["diagram"]["edges"] == run["initial"]["edges"]
+    trial, = run["trajectory"]
+    assert trial["accepted"] and trial["action"]["kind"] == "split_rectangle"
+    assert trial["reward"]["structural_issues"] >= 1
+    assert trial["region_after"]["pixel_error"] < trial["region_before"]["pixel_error"]

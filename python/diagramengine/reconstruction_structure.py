@@ -31,9 +31,9 @@ def _recover_group(item, origin, factor, outline_only):
         NodeParams=NodeParams(x=left - origin[0], y=top - origin[1], width=width, height=height,
                               shape="group", parent=item["parent"]),
         NodeStyleParams=NodeStyleParams(fill=style["fill"], border_color=style["border_color"],
-                                        border_width=style["border_width"], shadow=False, radius=0,
+                                        border_width=style["border_width"] * factor, shadow=False, radius=0,
                                         fill_opacity=0 if outline_only else 1,
-                                        color=style.get("text_color"), font_size=style.get("font_size", 14)),
+                                        color=style.get("text_color"), font_size=style.get("font_size", 14) * factor),
         metadata={"reconstructionUncertainty": "Review the recovered frame and the shapes it encloses."},
     )
 
@@ -161,7 +161,7 @@ def enclosure_discrepancies(document, hypotheses, rendered_rgb, np, factor):
             yield "enclosure_render_unverified", item, {"rail_coverage": coverage}
 
 
-def enclosure_improved(before, after):
+def structure_region_improved(before, after, *, recognized_heading=False):
     """Accept a structural gain only when the same source crop also improves."""
     if before is None or after is None:
         return False
@@ -169,5 +169,72 @@ def enclosure_improved(before, after):
     if initial is None or final is None:
         return False
     pixel_gain = before["pixel_error"] - after["pixel_error"]
+    if recognized_heading:
+        # Outlines of independently read text are meaningful even when a
+        # substitute font changes individual pixels throughout the glyphs.
+        return final <= initial - .15 and pixel_gain >= -.04
     return ((final < initial - .004 and pixel_gain >= -.003) or
             (final <= initial + .004 and pixel_gain > .0002))
+
+
+def with_split_expectations(observations, proposal, findings, factor):
+    """Compare to independently measured parts while retaining the original scene."""
+    by_id = {item["target"]: item for item in findings}
+    regions, nodes = [], []
+    for region in observations["regions"]:
+        finding = by_id.get(region["id"])
+        if finding is None:
+            regions.append(region)
+        else:
+            regions.extend({"id": item["id"], "bounds": item["bounds"],
+                            "containing_region": region.get("containing_region"), "shape": "rectangle",
+                            "fill_color": item["fill_color"], "stroke_color": item["stroke_color"]}
+                           for item in finding["parts"])
+    for node in proposal["nodes"]:
+        finding = by_id.get(node["id"])
+        if finding is None:
+            nodes.append(node)
+        else:
+            nodes.extend({"id": item["id"], "shape": "rectangle", "label": "",
+                          "parent": node.get("parent"), "fill": item["fill_color"], "border_color": item["stroke_color"],
+                          **dict(zip(("x", "y", "width", "height"), _scaled_bounds(item, factor)))}
+                         for item in finding["parts"])
+    return {**observations, "regions": regions}, {**proposal, "nodes": nodes}
+
+
+def split_discrepancies(document, findings, rendered_observations, match_split, factor):
+    nodes, points = _positions(document)
+    for item in findings:
+        measured = match_split(item, rendered_observations)
+        missing = False
+        for part in item["parts"]:
+            identity = _key(part["id"])
+            node = nodes.get(identity)
+            if node is None:
+                missing = True
+                break
+            params = node["NodeParams"]
+            bounds = [*points[identity], params["width"], params["height"]]
+            if (params["shape"] != "rectangle" or
+                    max(abs(a - b) for a, b in zip(bounds, _scaled_bounds(part, factor))) > 3 * factor):
+                missing = True
+                break
+        if missing or measured is None:
+            yield "incorrect_segmentation", {**item, "id": item["target"]}, None
+
+
+def heading_action(document, item, factor):
+    left, top, width, height = _scaled_bounds(item, factor)
+    style = item["style"]
+    heading = Node(
+        item["id"], item["label"],
+        NodeParams=NodeParams(x=left, y=top, width=width, height=height, shape="rectangle"),
+        NodeStyleParams=NodeStyleParams(fill_opacity=0, border_width=0, shadow=False, color=style["text_color"],
+                                       font_family=style.get("font_family"), font_size=style["font_size"] * factor,
+                                       font_weight=style["font_weight"]),
+        metadata={"reconstructionUncertainty": "Review the independently recognized page heading."},
+    )
+    return {
+        "kind": "recover_heading", "target": item["id"], "evidence": item,
+        "parameters": {"add_nodes": [heading], "protected_edges": [edge["id"] for edge in document["edges"]]},
+    }
