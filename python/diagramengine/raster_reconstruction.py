@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .raster_block_arrows import block_arrow_routes, chromatic_backdrop
+from .raster_boundary_routes import boundary_routes
 from .raster_chromatic_frames import chromatic_frames, read_frame_titles
 from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
 from .raster_hollow_dashes import hollow_dashed_routes
@@ -1480,7 +1481,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
                head_lengths=None, contact=None, hollow=None, head_preparation=None, block=None, dashes=None,
-               measured_head=None):
+               measured_head=None, wall_contact=None):
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
@@ -1497,6 +1498,15 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                     for region, side, offset in key)
                 for claimed in recorded):
             return
+        if wall_contact is not None:
+            allowance = {node: 3 / (boxes[index][3] - boxes[index][1] if axis == "horizontal"
+                                     else boxes[index][2] - boxes[index][0])
+                         for node, index in zip((first, second), layers)}
+            if any(all(any(region == prior_region and side == prior_side
+                           and abs(offset - prior_offset) <= allowance[region]
+                           for prior_region, prior_side, prior_offset in claimed)
+                       for region, side, offset in key) for claimed in recorded):
+                return
         connection_id = f"connection-{len(connections) + 1}" if any(heads) or markerless else None
         stroke = None
         if stroke_observations is not None:
@@ -1526,6 +1536,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 stroke["filled_block_arrow"] = block
             if dashes is not None:
                 stroke["dash_pattern"] = dashes
+            if wall_contact is not None:
+                stroke["contact_evidence"] = wall_contact
             if measured_head is not None:
                 lengths, shape = measured_head
                 if markerless:
@@ -1585,6 +1597,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                     edge["uncertainty"] = f"Review the {name}, approximated by an editable open arrowhead."
             else:
                 edge["uncertainty"] = "Review the measured arrowhead and both attachments."
+        if wall_contact is not None:
+            edge["uncertainty"] = "Review both panel attachments and the measured arrowhead across the visible gap."
         connections.append(edge)
         recorded.add(key)
         if path is not None and measured_head is None:
@@ -1613,6 +1627,12 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
                    route.path, dashes=dashes, measured_head=(heads, shape))
 
+    def record_boundary_routes():
+        for route, heads, shape, evidence in boundary_routes(boxes, outlines or {}, containers, rgb, np, runs, color):
+            axis = "horizontal" if route.anchors[0]["side"] == "right" else "vertical"
+            record(axis, route.layers, route.anchors, route.heads, route.color, route.width, route.path,
+                   measured_head=(heads, shape), wall_contact=evidence)
+
     if len(containers | sketches) == len(boxes):
         polygons = {i: np.array(model.polygon.points) for i, model in (outlines or {}).items()
                     if model.polygon is not None and i not in containers}
@@ -1626,6 +1646,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                        route.path, head_lengths=head_lengths, head_preparation=method)
         if len(measured_contacts) >= 2:
             record_measured_routes(outside_shapes(ink, boxes, containers, np, cardinal=radial))
+        record_boundary_routes()
         return connections
 
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers and i not in sketches]
@@ -1689,6 +1710,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 boxes, containers | nonrectangular, ink, bright, rgb, backdrop, np, runs):
             record(axis, layers, anchors, (False, True), color(borders), 2, block=evidence)
     _annotate_branches(branches, unassigned)
+    record_boundary_routes()
     return connections
 
 
