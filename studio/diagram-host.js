@@ -9,20 +9,58 @@ const refusal = (code, message) => ({ok: false, code, message});
 const success = value => ({ok: true, ...value});
 const read = value => validate(typeof value === "string" ? parseData(value) : value);
 const hasIdentity = value => typeof value === "string" && value.length > 0;
+const referenceLimit = 8 * 1024 * 1024;
+const localAIReferenceLimit = 2_500_000;
+const reconstructionStages = {
+  observing: "Reading the reference image.",
+  initial: "Found editable objects.",
+  rendering: "Checking the editable draft.",
+  advising: "Consulting the selected local model.",
+  accepted: "An evidence-supported correction improved the draft.",
+  evaluated: "Kept the existing draft.",
+  finished: "Finished checking the reconstruction.",
+};
+
+function hasOnlyFields(value, fields) {
+  return value && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).every(field => fields.includes(field));
+}
+
+function reconstructionRequest(command) {
+  const {image, normalizeLighting = false, ai} = command;
+  if (!hasOnlyFields(command, ["type", "artifactId", "expectedRevision", "image", "normalizeLighting", "ai"]) ||
+      !hasOnlyFields(image, ["mime", "base64"]) || typeof normalizeLighting !== "boolean") return;
+  if (ai !== undefined && (!hasOnlyFields(ai, ["model", "critique"]) || typeof ai.model !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,119}$/.test(ai.model) || /\s/.test(ai.model) ||
+      (ai.critique !== undefined && typeof ai.critique !== "boolean"))) return;
+  const {mime, base64} = image;
+  const limit = ai ? localAIReferenceLimit : referenceLimit;
+  if (typeof base64 !== "string" || !base64.length || base64.length % 4 ||
+      base64.length > Math.ceil(limit / 3) * 4 || /[^A-Za-z0-9+/=]/.test(base64)) return;
+  const unpadded = base64.endsWith("==") ? base64.length - 2 : base64.endsWith("=") ? base64.length - 1 : base64.length;
+  if (base64.indexOf("=") !== (unpadded === base64.length ? -1 : unpadded) ||
+      unpadded - base64.length / 4 > limit) return;
+  const prefix = atob(base64.slice(0, 16));
+  const validSignature = (mime === "image/png" && prefix.startsWith("\x89PNG\r\n\x1a\n")) ||
+    (mime === "image/jpeg" && prefix.startsWith("\xff\xd8\xff")) ||
+    (mime === "image/webp" && prefix.startsWith("RIFF") && prefix.slice(8, 12) === "WEBP");
+  if (!validSignature) return;
+  return {image:{mime, base64}, normalizeLighting, ...(ai ? {ai:{model:ai.model, critique:ai.critique ?? false}} : {})};
+}
 
 // The host owns durable storage. The native editor owns the current document,
 // its editing revision, selection, and undo/redo.
 export function attachDiagramHost(root, {
-  runtime = globalThis.DiagramEngineRuntime, onChange, onSaveRequest, onAIRequest,
+  runtime = globalThis.DiagramEngineRuntime, onChange, onSaveRequest, onAIRequest, onReconstructionRequest,
 } = {}) {
-  let editor, identity, pendingAI, stagedAI, disposed = false, saving = false;
-  const invalidateAI = () => {
+  let editor, identity, pendingRequest, stagedAI, disposed = false, saving = false;
+  const invalidatePreviews = () => {
     stagedAI = undefined;
-    if (pendingAI?.kind === "preview") pendingAI.controller.abort("stale_revision");
+    if (pendingRequest && pendingRequest.kind !== "models") pendingRequest.controller.abort("stale_revision");
   };
   const changed = event => {
     if (event.target === root && identity) {
-      invalidateAI();
+      invalidatePreviews();
       onChange?.({...identity, diagramId: event.detail.id, revision: event.detail.revision, reason: event.detail.reason});
     }
   };
@@ -48,42 +86,54 @@ export function attachDiagramHost(root, {
   };
   root.addEventListener("click", fileAction, true);
 
-  async function requestAI(kind, operation) {
-    if (typeof onAIRequest !== "function") return refusal("ai_unavailable", "The host has no AI service.");
-    if (pendingAI) return refusal("ai_pending", "Wait for the current AI request or cancel it.");
+  async function requestService(kind, operation) {
+    const reconstruction = kind === "reconstruction";
+    const callback = reconstruction ? onReconstructionRequest : onAIRequest;
+    const code = reconstruction ? "reconstruction" : "ai";
+    const name = reconstruction ? "reconstruction" : "AI";
+    if (typeof callback !== "function") return refusal(`${code}_unavailable`, `The host has no ${name} service.`);
+    if (pendingRequest) return refusal(`${code}_pending`, "Wait for the current request or cancel it.");
     const controller = new AbortController();
     const {signal} = controller;
     const deadline = setTimeout(() => controller.abort("timeout"), kind === "models" ? 10000 : 120000);
-    pendingAI = {controller, kind};
+    pendingRequest = {controller, kind};
     const context = identity && {...identity, revision:editor.Inspect().revision};
     let stop;
     const canceled = new Promise((_, reject) => {
       stop = () => reject(signal.reason);
       signal.addEventListener("abort", stop, {once:true});
     });
-    const infer = request => {
-      signal.throwIfAborted();
-      return onAIRequest(request, {...context, signal});
+    const onProgress = progress => {
+      if (signal.aborted || pendingRequest?.controller !== controller ||
+          typeof progress?.phase !== "string" || !Object.hasOwn(reconstructionStages, progress.phase)) return;
+      const {phase, iteration} = progress;
+      const detail = {...context, phase, message:reconstructionStages[phase]};
+      if (Number.isSafeInteger(iteration) && iteration >= 0) detail.iteration = iteration;
+      root.dispatchEvent(new CustomEvent("diagramstudio:reconstruction-progress", {detail, bubbles:true}));
     };
-    try { return await Promise.race([operation(infer, signal), canceled]); }
+    const invoke = request => {
+      signal.throwIfAborted();
+      return callback(request, {...context, signal, ...(reconstruction ? {onProgress} : {})});
+    };
+    try { return await Promise.race([operation(invoke, signal, context), canceled]); }
     catch {
       if (disposed) return refusal("disposed", "This editor has been closed.");
       if (signal.reason === "stale_revision")
-        return refusal("stale_revision", "The diagram changed during the AI request. Start a fresh request.");
-      if (signal.reason === "timeout") return refusal("ai_timeout", "The local AI request timed out.");
-      if (signal.aborted) return refusal("ai_canceled", "Canceled the AI request.");
-      return refusal("ai_failed", "The AI service could not prepare this request.");
+        return refusal("stale_revision", `The diagram changed during the ${name} request. Start a fresh request.`);
+      if (signal.reason === "timeout") return refusal(`${code}_timeout`, `The local ${name} request timed out.`);
+      if (signal.aborted) return refusal(`${code}_canceled`, `Canceled the ${name} request.`);
+      return refusal(`${code}_failed`, `The ${name} service could not prepare this request.`);
     } finally {
       clearTimeout(deadline);
       signal.removeEventListener("abort", stop);
-      if (pendingAI?.controller === controller) pendingAI = undefined;
+      if (pendingRequest?.controller === controller) pendingRequest = undefined;
     }
   }
 
   async function listModels(infer, signal) {
     const result = await infer({operation:"models"});
     signal.throwIfAborted();
-    if (!result?.ok || result.local !== true || !hasIdentity(result.provider) ||
+    if (!result?.ok || result.local !== true || result.provider !== "ollama" ||
         !Array.isArray(result.models) || result.models.length > 250 ||
         result.models.some(item => !hasIdentity(item?.id) || typeof item.vision !== "boolean" && item.vision !== null))
       return refusal("ai_unavailable", "The host could not list local models.");
@@ -96,9 +146,11 @@ export function attachDiagramHost(root, {
     if (typeof request !== "string" || !request.trim() || request.length > 2000 ||
         typeof model !== "string" || !model.trim() || model.length > 120)
       return refusal("invalid_ai_request", "Choose a model and enter a diagram request of at most 2,000 characters.");
-    return requestAI("preview", async (infer, signal) => {
+    return requestService("preview", async (infer, signal) => {
       stagedAI = undefined;
       const intake = editingContext(editor, {allowEmpty:true});
+      if (!intake.context.records.length && editor.Inspect().document.nodes.length)
+        return refusal("selection_required", "Select the native objects for the edit, or start with a blank diagram.");
       const prepared = await proposeEdits(editor, intake, {request, model, guided:false, useReferences:true,
         propose:payload => requestDiagramProposal(infer, payload, {signal})});
       signal.throwIfAborted();
@@ -112,6 +164,19 @@ export function attachDiagramHost(root, {
     });
   }
 
+  async function previewReconstruction(command) {
+    const request = reconstructionRequest(command);
+    if (!request) return refusal("invalid_reconstruction_request",
+      "Use PNG, JPEG, or WebP bytes up to 8 MiB, or 2.5 MB when selecting a local model.");
+    return requestService("reconstruction", async (reconstruct, signal, context) => {
+      const response = await reconstruct(request);
+      signal.throwIfAborted();
+      const packet = typeof response === "string" ? parseData(response) : response;
+      const document = read(structuredClone(packet?.faithful?.diagram));
+      return success({...context, status:"previewed", document});
+    });
+  }
+
   async function execute(command) {
     if (disposed) return refusal("disposed", "This editor has been closed.");
     if (!command || typeof command !== "object") return refusal("invalid_command", "Provide a diagram command.");
@@ -121,10 +186,11 @@ export function attachDiagramHost(root, {
         const document = read(command.document);
         return success({diagramId: document.id});
       }
-      if (type === "ai_models") return requestAI("models", listModels);
-      if (type === "ai_cancel") {
-        if (pendingAI) pendingAI.controller.abort("canceled");
-        return success({status:pendingAI ? "canceled" : "idle"});
+      if (type === "ai_models") return requestService("models", listModels);
+      if (type === "ai_cancel" || type === "reconstruction_cancel") {
+        const active = pendingRequest && (pendingRequest.kind === "reconstruction") === (type === "reconstruction_cancel");
+        if (active) pendingRequest.controller.abort("canceled");
+        return success({status:active ? "canceled" : "idle"});
       }
       if (type === "open" || type === "create") {
         const {artifactId, hostRevision, mode = "author"} = command;
@@ -147,7 +213,7 @@ export function attachDiagramHost(root, {
           catch (error) { identity = previous; throw error; }
         }
         identity = next;
-        invalidateAI();
+        invalidatePreviews();
         return success(snapshot());
       }
       if (!editor) return refusal("no_diagram", "Open or create a diagram first.");
@@ -159,10 +225,10 @@ export function attachDiagramHost(root, {
       if (type === "export") return success({format: command.format, output: await editor.Export(command.format)});
       if (type === "render") {
         const result = editor.Mode(command.mode);
-        if (result.mode === "reader") invalidateAI();
+        if (result.mode === "reader") invalidatePreviews();
         return success({...identity, ...result});
       }
-      if (!["edit", "undo", "redo", "save", "ai_preview", "ai_apply"].includes(type))
+      if (!["edit", "undo", "redo", "save", "ai_preview", "ai_apply", "reconstruction_preview"].includes(type))
         return refusal("unknown_command", "Unknown diagram command.");
       const inspected = editor.Inspect();
       if (command.artifactId !== identity.artifactId || command.expectedRevision !== inspected.revision)
@@ -171,6 +237,7 @@ export function attachDiagramHost(root, {
         if (inspected.mode !== "author" || !inspected.document.EditorParams.editable)
           return refusal("read_only", "The diagram is read-only.");
         if (type === "ai_preview") return previewAI(command);
+        if (type === "reconstruction_preview") return previewReconstruction(command);
         if (type === "ai_apply") {
           if (!stagedAI || command.previewId !== stagedAI.previewId)
             return refusal("stale_preview", "Prepare and review a current edit preview.");
@@ -194,7 +261,7 @@ export function attachDiagramHost(root, {
           if (!result?.ok || !hasIdentity(result.hostRevision))
             return refusal("save_refused", result?.message ?? "The host did not confirm the save.");
           identity = {...identity, hostRevision: result.hostRevision};
-          invalidateAI();
+          invalidatePreviews();
           return success({...identity, savedRevision: request.revision,
             revision: disposed ? request.revision : editor.Inspect().revision});
         } finally {
@@ -209,7 +276,7 @@ export function attachDiagramHost(root, {
     if (disposed) return;
     disposed = true;
     stagedAI = undefined;
-    pendingAI?.controller.abort("disposed");
+    pendingRequest?.controller.abort("disposed");
     root.removeEventListener("diagramengine:change", changed);
     root.removeEventListener("click", fileAction, true);
     editor?.Destroy();

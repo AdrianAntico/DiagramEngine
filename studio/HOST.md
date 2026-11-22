@@ -52,8 +52,25 @@ The callback receives the AWGenAI data contract. Model discovery sends `{operati
 | `ai_apply` | Artifact ID, expected editor revision, and the reviewed `previewId`. Applies the exact native Operator proposal as one edit. |
 | `ai_cancel` | Cancels the active local model request. A late result cannot stage or apply a change. |
 
-Ordinary editing and publication work when the callback is absent. With an empty selection, a plan can create new native objects and their connections. Existing objects and endpoints must be in the selected scope. The same native Operator validates and stages proposals and owns Apply, Undo, and Redo. Opening another artifact, changing the editor, changing to reader mode, or acknowledging a new durable revision invalidates a pending edit or preview. A destroyed host cancels outstanding requests.
+Ordinary editing and publication work when the callback is absent. On a blank diagram, the assistant can propose new labels and directed relationships. DiagramEngine assigns native identities and arranges the nodes. For a diagram with existing content, select the records the assistant is allowed to edit. Existing objects and endpoints must be in the selected scope. The same native Operator validates and stages proposals and owns Apply, Undo, and Redo. Opening another artifact, changing the editor, changing to reader mode, or acknowledging a new durable revision invalidates a pending edit or preview. A destroyed host cancels outstanding requests.
 
 The browser signals timeout after 10 seconds for model discovery and 120 seconds for inference. The provider can impose a tighter limit. A service that ignores the signal still cannot stage a late result.
 
 The [headless browser witness](verify-ai-host.cjs) runs one real editor with fixture-local versioned storage. It checks supported and refused model proposals, cancellation, stale edits, undo/redo, native save/reopen, and SVG. Supply the installed runner through `AWGENAI_WITNESS_RSCRIPT` and `AWGENAI_WITNESS_CLI` to exercise AWGenAI against a deterministic loopback Ollama fixture. Without those paths the witness exercises only the response contract. The witness does not launch the full Analytics Workstation app or use live inference.
+
+## Preview an image reconstruction
+
+Pass an optional `onReconstructionRequest(request, context)` callback to the same host adapter. Offline reconstruction only needs that callback. A local vision model is optional and must be selected explicitly under the host's provider policy. The mounted editor remains open and editable during reconstruction.
+
+| Command | Inputs and behavior |
+| --- | --- |
+| `reconstruction_preview` | Artifact ID, expected editor revision, and `image: {mime, base64}`. Optional `normalizeLighting` and `ai: {model, critique}` control native lighting normalization and local model advice. Returns `{status:"previewed", artifactId, hostRevision, revision, document}` with a validated native candidate. |
+| `reconstruction_cancel` | Signals the current reconstruction to stop. A late response cannot return a preview. |
+
+Send standard base64 with a matching PNG, JPEG, or WebP MIME type. The input limit is 8 MiB for offline reconstruction and 2.5 MB with local model advice. Select images explicitly and supply their bytes. The callback receives only the validated image and supported options. It also receives `artifactId`, `hostRevision`, `revision`, `signal`, and `onProgress` in its context.
+
+Use a trusted same-origin endpoint to decode the byte array and run installed `diagramengine.vision optimize` or Python `deliver_reconstruction`. The host allocates temporary input and output paths. Pass `normalizeLighting` as `normalize_lighting` or `--normalize-lighting`. When permitted, map the selected model and `critique` to `ai_model` and `ai_critique` or the corresponding CLI flags. Configure the host provider on the backend. On abort, signal the worker's local cancellation file or terminate only its isolated process. Forward the optimizer's `{phase, iteration?}` progress records through `context.onProgress`. The adapter emits `diagramstudio:reconstruction-progress` with the active revision, phase, reader-safe message, and optional iteration. It ignores progress after the request finishes or is invalidated.
+
+Return the worker's `{faithful:{diagram}}` result as native JSON text or an object. The adapter validates and detaches the candidate. It leaves the mounted diagram, history, and durable revision untouched. The host can show the candidate in a separate preview or open it as a new artifact after review. The same revision guards apply when opening an approved result. A mounted-diagram change, artifact replacement, reader-mode switch, or save acknowledgment invalidates a pending request. The same 120-second timeout and destroy behavior apply as for model inference.
+
+The [installed reconstruction witness](verify-host-reconstruction.cjs) runs one bounded offline optimizer job through a loopback host. It also checks input refusal, native preview validation, revision invalidation, and cancellation in a real headless browser.
