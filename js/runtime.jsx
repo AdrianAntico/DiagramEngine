@@ -1924,13 +1924,13 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    boxes=d.nodes.filter(node=>canvasLayers?.nodes.get(key(node.id))?.visible!==false&&node.metadata?.projectedOpacity!==0)
     .map(node=>{
      const geometry=node.NodeParams,{x,y}=world.get(key(node.id));
-     const height=geometry.shape==='group'?Math.min(geometry.height,Math.max(12,header)):geometry.height;
-     return {x,y,width:geometry.width,height};
+     const group=geometry.shape==='group',height=group?Math.min(geometry.height,Math.max(12,header)):geometry.height;
+     return {id:node.id,x,y,width:geometry.width,height,anchorX:group?Math.min(geometry.width/2,56):undefined};
     });
    resizeGeometry.current={nodes:nodeProjection,layers:canvasLayers,header,boxes};
   }
   // The controlled view can adapt without committing a new authored viewport.
-  const value=viewportAfterResize(authoredViewport,viewport,previous,next,boxes);
+  const value=viewportAfterResize(authoredViewport,viewport,previous,next,boxes,store.snapshot().selection.nodes);
   if(value!==viewport)setResponsiveView(value===authoredViewport?null:{source:authoredViewport,openVersion,viewport:value});
  },[desktopWorkspace,reader,canvasSize,openVersion,currentView,responsiveView,authoredViewport,viewport,nodeProjection,canvasLayers,d.LayoutParams.header]);
  // Startup projects the first viewport and its containing groups. The full

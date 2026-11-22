@@ -15,7 +15,8 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
   for (const key of ["ELECTRON_RUN_AS_NODE", "DIAGRAMENGINE_PYTHON", "DIAGRAMENGINE_RSCRIPT"]) delete env[key];
   const app = await _electron.launch({
     executablePath: resolve(release, "DiagramEngine Studio.exe"),
-    args: ["--studio-background", "--force-device-scale-factor="+scale], cwd: folder, env, timeout: 15000,
+    args: ["--studio-background", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
+      "--force-device-scale-factor="+scale], cwd: folder, env, timeout: 15000,
   });
   const watchdog = setTimeout(() => { app.process().kill(); }, 105000);
   watchdog.unref();
@@ -59,19 +60,17 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
     const visibleShapeIds = () => page.evaluate(() => {
       const canvas=document.querySelector("#diagram .de-canvas"),surface=canvas.getBoundingClientRect();
       return [...canvas.querySelectorAll(".react-flow__node")].filter(shape=>{
-        const box=shape.getBoundingClientRect();
-        const left=Math.max(box.left,surface.left,0),right=Math.min(box.right,surface.right,innerWidth);
-        const top=Math.max(box.top,surface.top,0),bottom=Math.min(box.bottom,surface.bottom,innerHeight);
-        if(left>=right||top>=bottom)return false;
-        return [.25,.5,.75].some(ratio=>{
-          const hit=document.elementFromPoint(left+(right-left)*ratio,top+(bottom-top)*ratio);
-          return hit?.closest(".react-flow__node")===shape;
-        });
+        const label=shape.querySelector(".de-node-label");
+        if(!label?.textContent?.trim())return false;
+        const box=label.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2;
+        if(x<=surface.left||x>=surface.right||y<=surface.top||y>=surface.bottom)return false;
+        return document.elementFromPoint(x,y)?.closest(".react-flow__node")===shape;
       }).map(shape=>shape.dataset.id);
     });
 
     await page.waitForFunction(() => document.querySelector("#diagram .de-desktop-workspace"));
     assert.ok(await isHidden());
+    await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(false));
     await size(1360,860);
     await button("File").click();
     await button("New from sample").click();

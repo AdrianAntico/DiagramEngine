@@ -24,6 +24,21 @@ test("resize keeps the world center if that leaves a shape in view", () => {
   assert.deepEqual(viewportAfterResize(authored,authored,wide,narrow,shapes),{x:-340,y:-228,zoom:1.25});
 });
 
+test("a cropped shape without a usable center is framed at the same zoom", () => {
+  const camera = {x:0,y:144,zoom:1};
+  const shapes = [{x:50,y:0,width:160,height:64}];
+  const framed = viewportAfterResize(camera,camera,wide,narrow,shapes);
+  assert.deepEqual(framed,{x:30,y:48,zoom:1});
+});
+
+test("resize prefers a previously visible selected shape", () => {
+  const shapes = [
+    {id:"closer",x:390,y:305,width:50,height:30},
+    {id:1,x:600,y:452,width:70,height:34}
+  ];
+  assert.deepEqual(viewportAfterResize(authored,authored,wide,narrow,shapes,[1]),{x:-633.75,y:-506.25,zoom:1.25});
+});
+
 test("an intentionally empty displayed view stays where it is when resized", () => {
   const away = {x:9000,y:9000,zoom:1};
   const shapes = [{x:100,y:200,width:132,height:58}];
