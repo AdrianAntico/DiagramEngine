@@ -4,6 +4,8 @@ from collections import defaultdict
 from itertools import combinations
 from typing import NamedTuple
 
+from .raster_small_heads import small_filled_head
+
 
 class _Segment(NamedTuple):
     axis: int
@@ -21,6 +23,7 @@ class _Route(NamedTuple):
     width: int
     path: list
     crossing: tuple | None = None
+    compact_heads: tuple | None = None
 
 
 def _components(rows, *, diagonal=False):
@@ -197,6 +200,27 @@ def _follow_head(mask, endpoint, adjacent, np, head):
     return head(area, 7)
 
 
+def _compact_terminal(mask, colors, point, adjacent, box, np):
+    x, y = point
+    nx, ny = adjacent
+    vertical = x == nx
+    cross, start, inside = (x, y, ny) if vertical else (y, x, nx)
+    direction = 1 if inside > start else -1
+    wall = box[int(vertical) + (2 if direction > 0 else 0)]
+    view = mask.T if vertical else mask
+    pixels = colors.transpose(1, 0, 2) if vertical else colors
+    if not 7 <= cross < view.shape[0] - 7:
+        return False, 0
+    bridge = direction * (start - wall)
+    if not 1 <= bridge <= 4 or not view[cross, min(wall, start):max(wall, start) + 1].all():
+        return False, 0
+    columns = start + direction * np.arange(19)
+    if columns.min() < 0 or columns.max() >= view.shape[1]:
+        return False, 0
+    rows = slice(cross - 7, cross + 8)
+    return True, small_filled_head(view[rows, columns], pixels[rows, columns], 7, np)
+
+
 def _clear_tube(mask, first, second, radius):
     x, y = first
     nx, ny = second
@@ -204,7 +228,7 @@ def _clear_tube(mask, first, second, radius):
          max(0, min(x, nx) - radius):max(x, nx) + radius + 1] = False
 
 
-def _route(segments, mask, pixels, origin, leaves, np, head, color):
+def _route(segments, mask, pixels, origin, leaves, np, head, color, source=None):
     local = _trace(segments)
     if local is None:
         return None
@@ -215,6 +239,16 @@ def _route(segments, mask, pixels, origin, leaves, np, head, color):
         return None
     tips = ((local[0], local[1]), (local[-1], local[-2]))
     heads = tuple(_follow_head(mask, end, adjacent, np, head) for end, adjacent in tips)
+    compact = None
+    if source is not None and not any(heads) and all(segment.width <= 3 for segment in segments):
+        boxes = dict(leaves)
+        ends = (
+            _compact_terminal(*source, path[0], path[1], boxes[first[0]], np),
+            _compact_terminal(*source, path[-1], path[-2], boxes[last[0]], np),
+        )
+        if all(wall for wall, _ in ends) and any(length for _, length in ends):
+            compact = tuple(length for _, length in ends)
+            heads = tuple(map(bool, compact))
     residual = mask.copy()
     for a, b in zip(local, local[1:]):
         _clear_tube(residual, a, b, 3)
@@ -227,7 +261,8 @@ def _route(segments, mask, pixels, origin, leaves, np, head, color):
     if residual.any():
         return None
     width = int(np.median([segment.width for segment in segments]))
-    return _Route((first[0], last[0]), (first[1], last[1]), heads, color(pixels[mask]), width, path)
+    return _Route((first[0], last[0]), (first[1], last[1]), heads, color(pixels[mask]), width, path,
+                  compact_heads=compact)
 
 
 def _join_occluded(segments, other):
@@ -347,7 +382,7 @@ def _separate_crossing(mask, pixels, origin, leaves, np, runs, head, color):
     return tuple(route._replace(crossing=crossing) for route in routes)
 
 
-def orthogonal_routes(boxes, containers, free, rgb, np, runs, head, color):
+def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color):
     """Yield bent routes and separable crossings without creating junctions."""
     leaves = [(i, b) for i, b in enumerate(boxes) if i not in containers]
     if len(leaves) < 2:
@@ -372,7 +407,8 @@ def orthogonal_routes(boxes, containers, free, rgb, np, runs, head, color):
         pixels = rgb[top:bottom, left:right]
         origin = left, top
         segments = _segments(mask, runs)
-        route = _route(segments, mask, pixels, origin, leaves, np, head, color) if len(segments) > 1 else None
+        route = (_route(segments, mask, pixels, origin, leaves, np, head, color, (ink, rgb))
+                 if len(segments) > 1 else None)
         if route is not None:
             yield route
         else:

@@ -20,6 +20,7 @@ from .raster_dash_paths import dashed_path_routes
 from .raster_polygon_routes import polygon_arrow_routes
 from .raster_record_text import faint_record_frames, merge_record_lines, refine_record_labels
 from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
+from .raster_small_heads import small_filled_head
 
 
 _FRAME_SCHEMA = "diagramengine_rectification_candidate_v1"
@@ -1165,6 +1166,7 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
                   if 7 <= row < mask.shape[0] - 7 else None)
         contact = None
         head_lengths = None
+        compact = False
         if tip is not None:
             weak_start, taper = tip
             receiver = right if weak_start else other_left
@@ -1175,6 +1177,16 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
             contact = {"end": "start" if weak_start else "end", "position": position, "pixels": 1}
         else:
             head_start, head_end = _head(mask, row, np), _head(mask[:, ::-1], row, np)
+            if (not (head_start or head_end) and shaft_width <= 3 and mask.shape[1] >= 38 and
+                    7 <= row < mask.shape[0] - 7 and ink[position, right] and ink[position, other_left]):
+                middle = free[position - 6:position + 7, right + 12:other_left - 11]
+                if not (middle[:4].any() or middle[-4:].any()):
+                    lengths = (small_filled_head(mask, pixels, row, np),
+                               small_filled_head(mask[:, ::-1], pixels[:, ::-1], row, np))
+                    if any(lengths):
+                        head_start, head_end = map(bool, lengths)
+                        head_lengths = lengths
+                        compact = True
         if not (head_start or head_end or include_headless):
             continue
         if across is not None and (crossings := np.flatnonzero(across.all(axis=0))).size:
@@ -1208,7 +1220,7 @@ def _strokes(orientation, ink, free, rgb, first, last, np, include_headless, inv
             {"side": sides[1], "offset": 0.5 if centered[1] else (position - other_top) / (other_bottom - other_top)},
         )
         color = _hex(rgb[position, right + 2:other_left - 1], np, inverted)
-        yield anchors, (head_start, head_end), color, shaft_width, head_lengths, contact
+        yield anchors, (head_start, head_end), color, shaft_width, head_lengths, contact, compact
 
 
 def _unique_receiver(contact, first, last, leaves, cardinal):
@@ -1478,6 +1490,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     branches = []
     recorded = set()
     recorded_paths = {}
+    compact_paths = []
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
                head_lengths=None, contact=None, hollow=None, head_preparation=None, block=None, dashes=None,
@@ -1486,11 +1499,13 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
         markerless = measured_head is not None and measured_head[1] == "markerless"
+        compact = head_preparation == "compact_terminal_taper"
         if (markerless or caption is not None or hollow is not None or block is not None or dashes is not None) and key in recorded:
             return
         regions = frozenset(layers)
         if measured_head is not None and path is not None and any(
-                same_stroke(path, prior, np) for prior in recorded_paths.get(regions, ())):
+                (compact or not prior_measured) and same_stroke(path, prior, np)
+                for prior, prior_measured in recorded_paths.get(regions, ())):
             return
         if axis == "curved" and measured_head is None and any(
                 all(any(region == prior_region and side == prior_side and abs(offset - prior_offset) <= .035
@@ -1498,7 +1513,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                     for region, side, offset in key)
                 for claimed in recorded):
             return
-        if wall_contact is not None:
+        if wall_contact is not None or (compact and path is None):
             allowance = {node: 3 / (boxes[index][3] - boxes[index][1] if axis == "horizontal"
                                      else boxes[index][2] - boxes[index][0])
                          for node, index in zip((first, second), layers)}
@@ -1597,16 +1612,17 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                     edge["uncertainty"] = f"Review the {name}, approximated by an editable open arrowhead."
             else:
                 edge["uncertainty"] = "Review the measured arrowhead and both attachments."
-        if wall_contact is not None:
-            edge["uncertainty"] = "Review both panel attachments and the measured arrowhead across the visible gap."
+        if wall_contact is not None or compact:
+            if wall_contact is not None:
+                edge["uncertainty"] = "Review both panel attachments and the measured arrowhead across the visible gap."
             # The native SVG marker scales with shaft width. Keep the
             # observed head length in proportion to the measured core.
             lengths = [length for length in measured_head[0] if length]
             edge["arrow_size"] = round(max(3, min(30, float(np.median(lengths)) / width)), 3)
         connections.append(edge)
         recorded.add(key)
-        if path is not None and measured_head is None:
-            recorded_paths.setdefault(regions, []).append(path)
+        if path is not None:
+            recorded_paths.setdefault(regions, []).append((path, measured_head is not None))
         if len(connections) > 500:
             raise ValueError("Screenshot has too many connector candidates for offline interpretation")
 
@@ -1669,9 +1685,17 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                             for i, box in leaves)
         for a, b in combinations(normalized, 2):
             centered = (a[4] in cardinal, b[4] in cardinal)
-            for anchors, heads, stroke_color, width, head_lengths, contact in _strokes(
+            for anchors, heads, stroke_color, width, head_lengths, contact, compact in _strokes(
                     orientation, mask, corridor, pixels, a[:4], b[:4], np,
                     stroke_observations is not None, inverted, centered):
+                if compact:
+                    position = a[1] + anchors[0]["offset"] * (a[3] - a[1])
+                    if not all(_unique_receiver({"end": end, "position": position},
+                                                a, b, normalized, cardinal) for end in ("start", "end")):
+                        continue
+                    compact_paths.append((orientation, (a[4], b[4]), anchors, heads, stroke_color, width,
+                                          None, head_lengths))
+                    continue
                 if contact is None or _unique_receiver(contact, a, b, normalized, cardinal):
                     record(orientation, (a[4], b[4]), anchors, heads, stroke_color, width,
                            head_lengths=head_lengths, contact=contact)
@@ -1698,10 +1722,13 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
 
     # The bent and captioned route readers use flat side contacts.
     excluded = containers | cardinal | sketches
-    for indices, anchors, heads, stroke_color, width, path, crossing in orthogonal_routes(
-            boxes, excluded, free, rgb, np, runs, head, color):
+    for indices, anchors, heads, stroke_color, width, path, crossing, compact_heads in orthogonal_routes(
+            boxes, excluded, free, rgb, ink, np, runs, head, color):
         axis = "orthogonal" if len(path) > 2 else "horizontal" if path[0][1] == path[1][1] else "vertical"
-        record(axis, indices, anchors, heads, stroke_color, width, path, crossing)
+        if compact_heads:
+            compact_paths.append((axis, indices, anchors, heads, stroke_color, width, path, compact_heads))
+        else:
+            record(axis, indices, anchors, heads, stroke_color, width, path, crossing)
     for route, caption in caption_routes(words, boxes, excluded, free, rgb, np, runs, head, color):
         record("horizontal", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, caption=caption)
@@ -1721,6 +1748,11 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             record(axis, layers, anchors, (False, True), color(borders), 2, block=evidence)
     _annotate_branches(branches, unassigned)
     record_boundary_routes()
+    # Compact evidence supplements established routes without replacing their
+    # measured geometry or changing their native proposal identities.
+    for axis, indices, anchors, heads, stroke_color, width, path, lengths in compact_paths:
+        record(axis, indices, anchors, heads, stroke_color, width, path,
+               measured_head=(lengths, "filled_triangle"), head_preparation="compact_terminal_taper")
     return connections
 
 
