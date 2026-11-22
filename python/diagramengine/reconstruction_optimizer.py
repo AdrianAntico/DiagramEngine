@@ -17,6 +17,11 @@ from .raster_reconstruction import (
 from .reconstruction import reconstruct
 from .reconstruction_reinspection import _region_pairs, reinspect_faint_connections
 from .reconstruction_scene import build_source_scene, enrich_source_scene
+from .reconstruction_structure import (
+    enclosure_actions, enclosure_discrepancies, enclosure_improved, omit_added_enclosures,
+)
+from .reconstruction_structure_patch import apply_structure
+from .reconstruction_structure_source import observe_structure
 
 
 # Perception includes OCR and several contour searches. Keep repeated full-frame
@@ -184,7 +189,7 @@ def _caption_alignment(expected, actual, label):
 
 
 def _assess(observations, proposal, rendered_observations, rendered_proposal, pixel_error, reference_rgb, rendered_rgb,
-            *, previous=None, previous_rgb=None):
+            *, previous=None, previous_rgb=None, structure_issues=()):
     source = {item["id"]: item for item in observations["regions"]}
     rendered = {item["id"]: item for item in rendered_observations["regions"]}
     expected_nodes = {item["id"]: item for item in proposal["nodes"]}
@@ -346,7 +351,8 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
         for edge in edges:
             endpoints = tuple(
                 ("matched", _key(reversed_pairs[identity])) if identity in reversed_pairs else
-                ("unmatched", tuple(rendered[identity]["bounds"]))
+                ("unmatched", tuple(rendered[identity]["bounds"])) if identity in rendered else
+                ("unmatched-rendered-id", identity)
                 for identity in (edge["source"], edge["target"])
             )
             if edge["direction"] != "directed":
@@ -359,6 +365,10 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
     for stroke in observations["strokes"]:
         if stroke.get("proposal_connection") is None:
             record("source_stroke_unresolved", "review", source_evidence={"stroke": stroke})
+    for crossing in observations.get("topology_ambiguities", []):
+        record("source_crossing_unresolved", "review", source_evidence=crossing, structural_key=crossing["id"])
+    for code, outline, rendered_evidence in structure_issues:
+        record(code, "structure", "node", outline["id"], outline, rendered_evidence)
 
     counts = Counter(item["severity"] for item in ledger)
     return _Assessment(
@@ -407,9 +417,14 @@ def _group_contents(document, identity, target):
     return proposed
 
 
-def _candidates(document, assessment, factor, reinspections):
+def _candidates(document, assessment, factor, reinspections, hypotheses=()):
     model = {node["id"]: node for node in document["nodes"]}
+    missing = {issue["target"]["id"] for issue in assessment.ledger if issue["code"] == "enclosure_missing"}
     actions = []
+    if missing:
+        for priority, outline_only in ((2200, False), (850, True)):
+            actions.extend((priority, action) for action in enclosure_actions(
+                document, hypotheses, missing, factor, outline_only=outline_only))
     for identity, (expected, measured) in assessment.matches.items():
         node = model[identity]
         position, style = node["NodeParams"], node["NodeStyleParams"]
@@ -550,6 +565,8 @@ def _target_kind(action):
 
 
 def _apply(document, action):
+    if action["kind"] == "recover_enclosure":
+        return apply_structure(document, action["parameters"])
     if action["kind"] == "restore_connection":
         return _restore_connection(document, action["parameters"], action["evidence"]["origin"])
     identity = action["target"]
@@ -576,7 +593,11 @@ def _apply(document, action):
 
 def _affected_objects(document, action):
     targets = [{"kind": _target_kind(action), "id": action["target"]}]
-    if action["kind"] == "align_group_frame":
+    if action["kind"] == "recover_enclosure":
+        targets += [{"kind": "node", "id": identity} for identity in action["evidence"]["enclosures"]
+                    if identity != action["target"]]
+        targets += [{"kind": "node", "id": identity} for identity, _ in action["parameters"]["reparent"]]
+    elif action["kind"] == "align_group_frame":
         group_id = _key(action["target"])
         targets += [{"kind": "node", "id": node["id"]} for node in document["nodes"]
                     if _key(node["NodeParams"]["parent"]) == group_id]
@@ -592,6 +613,13 @@ def _decision(previous, candidate, action, region_before, region_after):
             previous.arrow_metrics.keys() - candidate.arrow_metrics.keys() or
             previous.caption_metrics.keys() - candidate.caption_metrics.keys()):
         return "lost_comparable_evidence"
+    if action["kind"] == "recover_enclosure":
+        expected = {("enclosure_missing", "node", _key(identity)) for identity in action["evidence"]["enclosures"]}
+        if not expected <= previous.issues - candidate.issues:
+            return "enclosure_still_unverified"
+        if not enclosure_improved(region_before, region_after):
+            return "enclosure_region_not_improved"
+        return "structural_improvement"
     if action["kind"] in ("restore_connection", "clarify_connection"):
         outstanding = ("connection_unmatched", "edge", _key(action["target"]))
         if outstanding in candidate.issues or outstanding not in previous.issues:
@@ -669,7 +697,8 @@ def _capture_rgb(png, frame):
 
 
 def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
-                recheck_rendered=False, should_stop=lambda: False, previous=None, previous_rgb=None):
+                recheck_rendered=False, should_stop=lambda: False, previous=None, previous_rgb=None,
+                hypotheses=(), document=None, factor=1):
     np, _ = _raster_dependencies()
     rendered_evidence, rendered_proposal = observe_image(png)
     if recheck_rendered:
@@ -680,8 +709,12 @@ def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
         rendered_evidence, rendered_proposal = _with_confirmed_connections(rendered_evidence, rendered_proposal,
                                                                            confirmed)
     error = float(np.abs(np.subtract(reference_rgb, rendered_rgb, dtype=np.int16)).mean() / 255)
+    structure_issues = ()
+    if hypotheses:
+        structure_issues = enclosure_discrepancies(document, hypotheses, rendered_rgb, np, factor)
+        rendered_evidence = omit_added_enclosures(hypotheses, document, rendered_evidence)
     return _assess(observations, proposal, rendered_evidence, rendered_proposal, error, reference_rgb, rendered_rgb,
-                   previous=previous, previous_rgb=previous_rgb)
+                   previous=previous, previous_rgb=previous_rgb, structure_issues=structure_issues)
 
 
 def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_seconds=20, node="node",
@@ -731,6 +764,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     initial_assessment = assessment = None
     compared_observations, compared_proposal = observations, proposal
     reinspection = []
+    structure_hypotheses = []
     trajectory = []
     limitation = None
     stop = "trial_budget"
@@ -758,12 +792,19 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
             evaluated_images.add(sha256(initial_png).hexdigest())
             timings["initial_render"] = monotonic() - phase_started
             phase_started = monotonic()
+            if max_trials and not should_stop():
+                structure_hypotheses = observe_structure(reference_rgb, observations, proposal, should_stop)
+                if structure_hypotheses:
+                    source_scene = {**source_scene, "structure_hypotheses": structure_hypotheses}
+            timings["structural_perception"] = monotonic() - phase_started
+            phase_started = monotonic()
             reinspection = reinspect_faint_connections(reference_rgb, observations, proposal, should_stop)
             source_scene = enrich_source_scene(source_scene, reinspection)
             compared_observations, compared_proposal = _with_confirmed_connections(observations, proposal, reinspection)
             initial_assessment = assessment = _assess_png(
                 initial_png, best_rgb, reference_rgb, compared_observations, compared_proposal,
-                recheck_rendered=bool(reinspection), should_stop=should_stop,
+                recheck_rendered=bool(reinspection), should_stop=should_stop, hypotheses=structure_hypotheses,
+                document=initial, factor=factor,
             )
             history.observe(assessment.ledger, 0)
             timings["initial_comparison"] = monotonic() - phase_started
@@ -779,7 +820,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                 stop = "canceled" if canceled() else "time_budget"
                 break
             action = None
-            for candidate in _candidates(best, assessment, factor, reinspection):
+            for candidate in _candidates(best, assessment, factor, reinspection, structure_hypotheses):
                 fingerprint = stable_digest([candidate["kind"], candidate["target"], candidate["parameters"]])
                 if fingerprint not in attempted:
                     attempted.add(fingerprint)
@@ -816,7 +857,8 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                 else:
                     trial = _assess_png(png, rendered_rgb, reference_rgb, compared_observations, compared_proposal,
                                         recheck_rendered=bool(reinspection), should_stop=should_stop,
-                                        previous=assessment, previous_rgb=best_rgb)
+                                        previous=assessment, previous_rgb=best_rgb, hypotheses=structure_hypotheses,
+                                        document=proposed, factor=factor)
                     retained_pixel_labels = trial.retained_text
                     evaluated_images.add(output_digest)
                     trial_score = trial.score

@@ -1,4 +1,6 @@
 from io import BytesIO
+from importlib.util import find_spec
+import os
 
 import pytest
 
@@ -74,3 +76,36 @@ def test_does_not_duplicate_measured_native_groups():
     assert recovered[0]["parent"] == outer
     assert recovered[1]["parent"] == recovered[0]["id"]
     assert observe_structure(np.asarray(source), observed, proposal, lambda: True) == []
+
+
+@pytest.mark.skipif(not find_spec("playwright") or not os.getenv("DIAGRAMENGINE_PREVIEW_CHANNEL"),
+                    reason="set DIAGRAMENGINE_PREVIEW_CHANNEL for the production renderer")
+def test_optimizer_recovers_nested_hierarchy_in_one_rendered_transaction():
+    from diagramengine.reconstruction_optimizer import optimize_reconstruction
+    from diagramengine.reconstruction_render import reconstruction_renderer
+
+    with BytesIO() as stream:
+        _architecture().save(stream, format="PNG")
+        source = stream.getvalue()
+    with reconstruction_renderer(channel=os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]) as render:
+        result = optimize_reconstruction(source, render, max_trials=1)
+    initial = result["initial"]
+    final = result["diagram"]
+    assert len(initial["nodes"]) == 4
+    enclosures = [item for item in final["nodes"] if item["NodeParams"]["shape"] == "group"]
+    assert len(enclosures) == 3
+    original = {item["id"]: item for item in initial["nodes"]}
+    final_by_id = {item["id"]: item for item in final["nodes"]}
+    assert original.keys() <= final_by_id.keys()
+    expected = result["source_scene"]["structure_hypotheses"]
+    assert {group["id"] for group in enclosures} == {item["id"] for item in expected}
+    for group in expected:
+        assert {item["id"] for item in final["nodes"] if item["NodeParams"]["parent"] == group["id"]} == set(group["children"])
+    for identity, old in original.items():
+        revised = final_by_id[identity]
+        assert {key: value for key, value in revised.items() if key != "NodeParams"} == {
+            key: value for key, value in old.items() if key != "NodeParams"
+        }
+    witness, = result["trajectory"]
+    assert witness["accepted"] and witness["action"]["kind"] == "recover_enclosure"
+    assert witness["reward"]["structural_issues"] == 3

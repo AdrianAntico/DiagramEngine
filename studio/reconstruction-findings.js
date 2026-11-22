@@ -7,6 +7,9 @@ export const findingGroups = {
 
 const observations = {
   grouping_differs: ["objects", "Check the object's group"],
+  enclosure_missing: ["objects", "Check the missing enclosure"],
+  enclosure_membership_unverified: ["objects", "Check which shapes belong in this enclosure"],
+  enclosure_render_unverified: ["objects", "Check the enclosure outline"],
   region_unmatched: ["objects", "Check for a missing shape"],
   outline_bounds_differ: ["objects", "Check the shape's position or size"],
   shape_differs: ["objects", "Check the shape's outline"],
@@ -21,6 +24,7 @@ const observations = {
   arrow_span_differs: ["relationships", "Check the arrowhead size"],
   extra_rendered_connection: ["relationships", "Check for an extra connection"],
   source_stroke_unresolved: ["relationships", "Check the unrecognized line"],
+  source_crossing_unresolved: ["relationships", "Check whether these lines cross or join"],
   fill_color_differs: ["appearance", "Check the fill color"],
   stroke_color_differs: ["appearance", "Check the outline color"],
 };
