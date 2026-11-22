@@ -119,6 +119,19 @@ export function effective(value) {
   return applyOperations(value.base, value.operations);
 }
 
+export function sameReconstructionSource(draft, base, direct) {
+  if (draft.id !== base.id) return false;
+  const evidence = draft.metadata.reconstruction, final = base.metadata.reconstruction;
+  if (equal(evidence, final)) return true;
+  // A progress draft carries the immutable source evidence before the worker
+  // appends the final optimization report. A kept edit must not claim a report
+  // from an automatic result the user never adopted.
+  if (!direct || !object(evidence) || !object(final) ||
+      own(evidence, "optimization") || !own(final, "optimization")) return false;
+  const {optimization, ...source} = final;
+  return equal(evidence, source);
+}
+
 const reservedWindowsName = /^(?:con|prn|aux|nul|(?:com|lpt)[1-9\u00b9\u00b2\u00b3]) *(?:\.|$)/iu;
 export function projectSaveName(value, path) {
   if (path) return basename(path);

@@ -10,7 +10,20 @@ import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promise
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {project, projectSaveName, save, load, projectHistory, projectSnapshot, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check, stringifyData} from "./dist/project.mjs";
+import {project, projectSaveName, save, load, projectHistory, projectSnapshot, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check, stringifyData, sameReconstructionSource} from "./dist/project.mjs";
+
+test("An edited direct draft can keep its source and omit a skipped optimization report", () => {
+  const source = {mode:"faithful", proposal_sha256:"proposal", reference:{sha256:"source", width:700, height:410}};
+  const record = (reconstruction, id = "draft") => ({id, metadata:{reconstruction}});
+  const base = record({...source, optimization:{accepted:3}});
+  assert.ok(sameReconstructionSource(base, base, true));
+  assert.ok(sameReconstructionSource(record(source), base, true));
+  assert.equal(sameReconstructionSource(record(source), base, false), false);
+  assert.equal(sameReconstructionSource(record(source, "other"), base, true), false);
+  assert.equal(sameReconstructionSource(record({...source, optimization:{accepted:0}}), base, true), false);
+  assert.equal(sameReconstructionSource(record({...source, reference:{...source.reference, width:701}}), base, true), false);
+  assert.equal(sameReconstructionSource(record({...source, rectification:{width:700}}), base, true), false);
+});
 
 test("Checkout startup isolates managed tools and finds Chrome or Edge without launching a browser", async () => {
   const original = {ELECTRON_RUN_AS_NODE: "1", diagramengine_studio_profile: "old",

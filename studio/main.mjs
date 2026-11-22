@@ -5,7 +5,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {watch} from "node:fs";
 import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
-import {applyRevision, projectHistory, projectSnapshot, project, projectSaveName, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict} from "./project.mjs";
+import {applyRevision, projectHistory, projectSnapshot, project, projectSaveName, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict, sameReconstructionSource} from "./project.mjs";
 import {writeHandoff, previewAdoption, readText, replaceDiagram, verifyHandoff} from "./handoff.mjs";
 import {readClipboardReference, readReferenceFiles} from "./references.mjs";
 import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
@@ -924,7 +924,7 @@ app.whenReady().then(async () => {
       if (typeof edited !== "string" || Buffer.byteLength(edited) > 32 * 1024 * 1024)
         throw Error("The edited preview exceeds the native diagram limit.");
       const draft = validate(parseData(edited));
-      if (draft.id !== base.id || !isDeepStrictEqual(draft.metadata.reconstruction, base.metadata.reconstruction))
+      if (!sameReconstructionSource(draft, base, stage.direct))
         throw Error("The edited preview must keep the selected reconstruction identity and evidence.");
       // Reviewing the draft can move its camera without authoring a new viewport.
       const revised = validate({...draft, ViewportParams:base.ViewportParams});
