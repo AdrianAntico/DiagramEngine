@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from . import Code, Save
+from .reconstruction_crossing_review import crossing_review_ledger
 
 
 def _json(value):
@@ -114,10 +115,13 @@ def deliver_reconstruction(image_bytes, *, output, progress=None, evidence=None,
     final = {**final, "metadata": {**final["metadata"], "reconstruction": {
         **final["metadata"]["reconstruction"], "optimization": optimization,
     }}}
-    report = {**summary, "ledger": ledger, "trajectory": trajectory, "phase_seconds": result["phase_seconds"],
+    review_ledger = crossing_review_ledger(
+        ledger, final, result.get("frame"), result["source_scene"].get("coordinate_frame"),
+    )
+    report = {**summary, "ledger": review_ledger, "trajectory": trajectory, "phase_seconds": result["phase_seconds"],
               "reference": result["observations"]["reference"], "elapsed_seconds": result["elapsed_seconds"]}
     if evidence_path is not None:
         _save_evidence(evidence_path, result, report, final)
     with output_path.open("x", encoding="utf-8") as stream:
         stream.write(_json({"faithful": _variant(final),
-                            "optimization": {**report, "ledger": ledger[:96]}}))
+                            "optimization": {**report, "ledger": review_ledger[:96]}}))

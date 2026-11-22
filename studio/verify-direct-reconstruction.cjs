@@ -5,14 +5,16 @@ const {dirname, join, resolve} = require("node:path");
 const {_electron} = require(process.env.DIAGRAMENGINE_PLAYWRIGHT || "playwright");
 
 const [executable, evidence, flowchart, dense, lowResolution] = process.argv.slice(2);
-if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTRON EVIDENCE FLOWCHART_PNG DENSE_PNG [LOW_RESOLUTION_PNG]");
+const measuredRoute = dense === "--measured-route";
+if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTRON EVIDENCE FLOWCHART_PNG DENSE_PNG [LOW_RESOLUTION_PNG], or ELECTRON EVIDENCE BATCH_PNG --measured-route");
 
 (async () => {
   await mkdir(evidence, {recursive:true});
   const folder = await mkdtemp(join(resolve(evidence), "direct-"));
   const project = join(folder, "reconstruction.destudio");
   const svg = join(folder, "reconstruction.svg");
-  const [simple, complex] = await Promise.all([flowchart, dense].map(async path => (await readFile(path)).toString("base64")));
+  const [simple, complex] = await Promise.all([flowchart, measuredRoute ? flowchart : dense]
+    .map(async path => (await readFile(path)).toString("base64")));
   const binary = resolve(executable);
   const checkout = existsSync(join(dirname(binary), "resources", "app")) ? [] : [resolve(__dirname)];
   async function launch(profile) {
@@ -22,7 +24,10 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
   }
   async function close(app) {
     if (!app) return;
-    await app.evaluate(({BrowserWindow}) => { for (const window of BrowserWindow.getAllWindows()) window.destroy(); }).catch(() => {});
+    await app.evaluate(({app, BrowserWindow}) => {
+      for (const window of BrowserWindow.getAllWindows()) window.destroy();
+      app.exit(0);
+    }).catch(() => {});
     await app.close().catch(() => {});
   }
   let app = await launch("profile");
@@ -104,6 +109,99 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     assert.equal(await page.locator("#stop-conversion").isVisible(), false);
     const draftTimeMs = Date.now() - started;
     const reconstructed = await doc(draft);
+    if (measuredRoute) {
+      const routeName = "Add route from Run checks to Hold lot";
+      assert.equal(reconstructed.nodes.length,8);
+      assert.equal(reconstructed.edges.length,6);
+      await page.locator("#open-reconstruction-review").click();
+      await page.locator("#reconstruction-review-filter").selectOption("relationships");
+      const route = button(routeName);
+      const next = page.locator("#reconstruction-notes-next");
+      async function findRoute(choice = route) {
+        const previous = page.locator("#reconstruction-notes-previous");
+        while (!await choice.isVisible() && await previous.isEnabled()) await previous.click();
+        while (!await choice.isVisible() && await next.isEnabled()) await next.click();
+        await choice.waitFor();
+      }
+      await findRoute();
+      await page.getByText("Trace from Run checks to Hold lot in the original", {exact:true}).click();
+      const trace = page.getByRole("img", {name:"Possible route from Run checks to Hold lot traced over the original image"});
+      assert.ok(await trace.evaluate(canvas => canvas.width >= 400 && canvas.height > 100));
+      await capture(page, "01-measured-route-choice");
+      await route.focus();
+      await page.keyboard.press("Enter");
+      await page.getByText("Added the measured route to the draft. Undo removes it.", {exact:true}).waitFor();
+      const confirmed = await doc(draft);
+      const edge = confirmed.edges.at(-1);
+      assert.equal(confirmed.edges.length,7);
+      assert.deepEqual(confirmed.edges.slice(0,-1),reconstructed.edges);
+      assert.equal(edge.source,"node-205-172");
+      assert.equal(edge.target,"node-798-327");
+      assert.equal(edge.EdgeParams.direction,"directed");
+      assert.deepEqual(edge.EdgeParams.waypoints,[[320,281],[859,281]]);
+      const attachment = (endpoint, port) => {
+        const node = confirmed.nodes.find(node => node.id === endpoint);
+        return node.ports.find(({id}) => id === port);
+      };
+      const sourcePort = attachment(edge.source,edge.EdgeParams.source_port);
+      const targetPort = attachment(edge.target,edge.EdgeParams.target_port);
+      assert.equal(sourcePort.side,"bottom");
+      assert.equal(sourcePort.offset,.7931034482758621);
+      assert.equal(targetPort.side,"top");
+      assert.equal(targetPort.offset,.4485294117647059);
+      assert.equal(await route.isVisible(),false);
+      assert.deepEqual(await doc(target),original);
+      assert.deepEqual(await page.$eval(draft, root => root.diagramEngine.Inspect().history),{undo:1,redo:0});
+      await capture(page, "02-measured-route-confirmed");
+      await page.locator("#project-undo").click();
+      const undone = await doc(draft);
+      assert.deepEqual(undone.nodes,reconstructed.nodes);
+      assert.deepEqual(undone.edges,reconstructed.edges);
+      await page.locator("#reconstruction-review-filter").selectOption("all");
+      await page.locator("#reconstruction-review-filter").selectOption("relationships");
+      await findRoute();
+      await page.locator("#project-redo").click();
+      assert.deepEqual((await doc(draft)).edges,confirmed.edges);
+      const added = [["Run checks","Hold lot"]];
+      for (const [source,destination] of [["Quality gate","Correct variance"],["Approve lot","Log decision"],
+        ["Log decision","Approve lot"],["Hold lot","Log decision"]]) {
+        const choice = button(`Add route from ${source} to ${destination}`);
+        await findRoute(choice);
+        await choice.click();
+        const latest = await doc(draft);
+        const edge = latest.edges.at(-1);
+        const label = id => latest.nodes.find(node => node.id === id).label;
+        assert.deepEqual([label(edge.source),label(edge.target),edge.EdgeParams.direction],
+          [source,destination,"directed"]);
+        assert.equal(latest.edges.length,7+added.length);
+        added.push([source,destination]);
+      }
+      const reviewed = await doc(draft);
+      assert.equal(reviewed.edges.length,11);
+      assert.deepEqual(reviewed.edges.slice(0,6),reconstructed.edges);
+      assert.deepEqual(await doc(target),original);
+      await page.locator(draft).getByRole("button",{name:"Fit",exact:true}).click();
+      await capture(page, "03-all-five-routes-reviewed");
+      await button("Use this diagram").click();
+      await page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("Reconstruction applied."));
+      const applied = await doc(target);
+      assert.deepEqual(applied.nodes,reviewed.nodes);
+      assert.deepEqual(applied.edges,reviewed.edges);
+      assert.equal(await app.evaluate(() => globalThis.modalCalls),0);
+      assert.deepEqual(errors,[]);
+      await writeFile(join(folder,"confirmed.diagram.json"),JSON.stringify(applied,null,2)+"\n");
+      await page.locator("#project-undo").click();
+      assert.deepEqual((await doc(target)).nodes,original.nodes);
+      assert.deepEqual((await doc(target)).edges,original.edges);
+      await page.locator("#project-redo").click();
+      assert.deepEqual((await doc(target)).edges,applied.edges);
+      const result = {folder,convertedShapes:8,initialConnections:6,confirmedConnections:11,added,
+        measured:{edge,sourcePort,targetPort},draftTimeMs,initialProjectUntouched:true,
+        exactDraftUndoRedo:true,exactNativeApply:true,projectUndoRedo:true};
+      await writeFile(join(folder,"results.json"),JSON.stringify(result,null,2)+"\n");
+      console.log(JSON.stringify(result));
+      return;
+    }
     const labels = ["Collect requests", "Validate records", "Publish queue", "Review rejects"];
     assert.deepEqual(reconstructed.nodes.map(node => node.label), labels);
     const byId = id => reconstructed.nodes.find(node => node.id === id).label;

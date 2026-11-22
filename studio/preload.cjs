@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld("studio", {
   reconstructionModels: invoke("reconstructionModels"), reconstructionPreview: invoke("reconstructionPreview"),
   optimizeReconstruction: invoke("optimizeReconstruction"), stopReconstruction: invoke("stopReconstruction"),
   onReconstructionProgress: on("reconstruction-progress"),
-  applyReconstruction: invoke("applyReconstruction"),
+  reconstructionRouteEvidence: invoke("reconstructionRouteEvidence"), applyReconstruction: invoke("applyReconstruction"),
   draftEdited: invoke("draftEdited"), confirmDraftDiscard: invoke("confirmDraftDiscard"), releaseDraft: invoke("releaseDraft"),
   reconstructionFrame: invoke("reconstructionFrame"),
   parseOperatorActions: invoke("parseOperatorActions"),

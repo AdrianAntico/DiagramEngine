@@ -14,6 +14,11 @@
       "commit": "a701e70c5ad5a93ddc1586c28615090601b7b184",
       "tree": "27cc81f1a2c8489aef5a6b4cccaa6e0bdc841c24",
       "scope": "Live prose grounding, retained history, reconstructed label fit, linked PowerPoint fallback, and verified Windows runtime"
+    },
+    {
+      "commit": "170c94bf8ca61c1151e16867a948c887f3e6428a",
+      "tree": "f3964a74e06a0b80e20e8ed3069f8131e772b303",
+      "scope": "Native Assistant draft inspection, compact self-loop reconstruction, and smaller host responses"
     }
   ],
   "qualificationPolicy": {
@@ -38,11 +43,11 @@
   "priorityQueue": [
     {
       "capability": "ai-authoring",
-      "next": "Use the qualified 100-object draft inspector in a first-time manual workflow. Continue explicit held-out inference scoring and preserve valid partial evidence independently of model claims."
+      "next": "Expose verifiably grounded partial requirements during authoring, with explicit review of outstanding links. Test the full 100-object inspection and apply experience with first-time users when available."
     },
     {
       "capability": "image-reconstruction",
-      "next": "Help reviewers explicitly confirm a measured route in a detached native draft. Preserve touching-caption and junction ambiguity, stable IDs, and one-step Undo."
+      "next": "Repeat review with the frozen inventory scan, rotated phone captures, and dense open-head connectors. Separate observed user correction time from structure scores."
     },
     {
       "capability": "performance",
@@ -266,7 +271,7 @@
         "local-provider",
         "frozen-intent-oracles"
       ],
-      "nextExperiment": "Score an actual local-provider run on a held-out prose brief without a relationship count and separately verify multi-scale publication of the 100-object work.",
+      "nextExperiment": "The held-out maintenance brief grew from 3 to 12 provably correct literal links out of 24, with zero false and eight unresolved clauses. A new live run still refused the inventory. Surface verified partial source facts and let the user resolve remaining declarations.",
       "status": "in-progress"
     },
     {
@@ -298,7 +303,7 @@
       "id": "image-reconstruction",
       "readiness": 6,
       "requiredBehavior": "Recover editable topology, content and visual structure from unfamiliar references with honest ambiguity review.",
-      "measuredShortcomings": "Batch improved from 3/11 to 6/11 links and from 4/8 to 8/8 exact labels. Inventory improved from 1/6 to 4/6 links and from 3/6 to 6/6 tables. Harbor remains at 9/10 links and 10/12 labels.",
+      "measuredShortcomings": "Batch improved from 3/11 to 6/11 automatic links and from 4/8 to 8/8 exact labels. Five explicitly reviewed strands produced all 11 annotated directed links in the same native draft. Inventory improved from 1/6 to 4/6 links and from 3/6 to 6/6 tables. Harbor remains at 9/10 links and 10/12 labels.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/INCREMENTAL-RECONSTRUCTION.md",
@@ -306,7 +311,7 @@
         "tests/fixtures/reconstruction-benchmark/structural-cases.json"
       ],
       "knownFailures": [
-        "batch-release-states still withholds five crossing-dependent directed links",
+        "batch-release-states still withholds five crossing-dependent directed links until manual confirmation",
         "specimen-inventory-scan withholds two crossing-dependent directed links and has unverified field transcription",
         "Some closed same-color wire loops are indistinguishable from an empty framed shape"
       ],
@@ -324,7 +329,7 @@
         "installed-python",
         "headless-chrome"
       ],
-      "nextExperiment": "Review ambiguous route witnesses in Studio. Repeat the improved glyph fit on frozen Graphviz, Mermaid, and photographic references and measure caption and compartment fidelity.",
+      "nextExperiment": "Measure reviewed route coverage on the inventory scan and improve grouped labels, caption-attached self-loops, and photographic sources.",
       "status": "in-progress"
     },
     {
@@ -508,6 +513,7 @@
   "continuation": {
     "reproduce": [
       "node --test tests/publication_caption_attachment.mjs",
+      "node studio/verify-direct-reconstruction.cjs <installed-studio> <evidence-dir> tests/fixtures/reconstruction-benchmark/batch-release-states.png --measured-route",
       "python -m pytest tests/test_raster_record_text.py",
       "python tools/verify_incremental_reconstruction.py <evidence-dir> tests/fixtures/reconstruction-benchmark/structural-cases.json --case batch-release-states --case specimen-inventory-scan --case harbor-resilience --trials 4 --seconds 60"
     ],
@@ -516,6 +522,6 @@
       "fresh-machine Windows installation",
       "independent blind artifact review"
     ],
-    "nextAction": "Finish manual confirmation of a measured ambiguous route in the detached draft. Its normalized evidence must retain exact typed anchors and native frame. Verify one route addition and one Undo without changing the open project."
+    "nextAction": "Exercise source-grounded partial requirements without admitting unresolved links. Extend reconstruction to the inventory scan and photographed holdouts, preserving exact editable objects and recording correction effort."
   }
 }

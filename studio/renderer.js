@@ -12,6 +12,7 @@ import {editingContext, proposeEdits, previewExactRequest, verifyPreviewIntent} 
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {reviewedReconstructionMetadata} from "../js/reconstruction-review.js";
 import {collectReconstructionFindings, findingGroups} from "./reconstruction-findings.js";
+import {prepareReviewedRoute} from "./reconstruction-route.js";
 
 const byId = id => document.getElementById(id);
 const syntax = new Compartment();
@@ -1816,11 +1817,13 @@ function finishDirectDraft(job, result) {
   const adopted = refreshDirectDraft(job, result);
   Object.assign(draft, result, {
     inProgress:false, referenceGuide:adopted ? result.referenceGuide : null,
+    routeChoices:adopted ? result.routeChoices : [],
     rasterConnections:preview.Save().edges.length,
   });
   draft.baselines.set("faithful", authoredDraftContent(JSON.parse(result.faithful)));
   retainReconstructionPreview(false);
   showRasterGuide(draft.referenceGuide);
+  showReconstructionNotes(preview.Save(), preview);
   byId("reconstruction-preview-title").textContent = "Editable reconstruction";
   const message = !adopted ? "Kept the draft you were editing. Later automatic changes were skipped." :
     result.stopped ? "Conversion stopped. The best available draft is ready to edit." :
@@ -2070,6 +2073,31 @@ function openReconstructionConnectionReview(entry, button) {
   } catch (error) { diagnostic(error); }
 }
 
+function canReviewMeasuredRoutes(draft, preview) {
+  return Boolean(draft?.editing && draft.mode === "faithful" && !draft.inProgress &&
+    preview && previewDiagram.diagramEngine === preview);
+}
+
+async function addReviewedRoute(choice, preview, button) {
+  const draft = reconstructionDraft;
+  if (reconstructionBusy || !canReviewMeasuredRoutes(draft, preview)) return;
+  const {revision, mode, document} = preview.Inspect();
+  if (mode !== "author" || !document.EditorParams.editable) return;
+  button.disabled = true;
+  try {
+    const witness = await window.studio.reconstructionRouteEvidence(draft.id, choice.id);
+    if (draft !== reconstructionDraft || reconstructionBusy || !canReviewMeasuredRoutes(draft, preview) ||
+        preview.Inspect().revision !== revision)
+      throw Error("The draft changed. Review the measured route again.");
+    preview.Update(prepareReviewedRoute(document, witness), revision);
+    preview.Select([], [choice.id]);
+    refreshReconstructionNotes();
+    focusReconstructionNote("confirm-route");
+    referenceFeedback("Added the measured route to the draft. Undo removes it.");
+  } catch (error) { diagnostic(error); }
+  finally { if (button.isConnected) button.disabled = false; }
+}
+
 function saveReconstructionCorrection() {
   const pending = pendingLabelCorrection;
   if (!pending) return;
@@ -2115,30 +2143,66 @@ function reviewButton(text, action, click, name = text) {
   return button;
 }
 
+function sourceReviewCanvas(source, [x, y, width, height], maxWidth, maxHeight, padding, label) {
+  if (x < 0 || y < 0 || x + width > source.naturalWidth || y + height > source.naturalHeight) return;
+  const left = Math.max(0, Math.floor(x - padding)), right = Math.min(source.naturalWidth, Math.ceil(x + width + padding));
+  const top = Math.max(0, Math.floor(y - padding)), bottom = Math.min(source.naturalHeight, Math.ceil(y + height + padding));
+  const scale = Math.min(1, maxWidth / (right - left), maxHeight / (bottom - top));
+  const canvas = reviewElement("canvas");
+  canvas.width = Math.max(1, Math.round((right - left) * scale));
+  canvas.height = Math.max(1, Math.round((bottom - top) * scale));
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", label);
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.drawImage(source, left, top, right - left, bottom - top, 0, 0, canvas.width, canvas.height);
+  return {canvas, context, toCanvas:([px,py]) =>
+    [(px-left)*canvas.width/(right-left), (py-top)*canvas.height/(bottom-top)]};
+}
+
 function appendSourceContext(card, finding, preview) {
   const guide = preview && reconstructionDraft?.referenceGuide;
   if (guide?.referenceId !== referenceList.value) return;
   const region = finding.kind === "nodes" && guide.regions.find(item => item.id === finding.object?.id);
   const bounds = finding.sourceBounds ?? (region ? [region.x, region.y, region.width, region.height] : null);
-  if (!bounds) return;
   const source = referencePreview.querySelector("img");
-  if (!source?.complete || !source.naturalWidth) return;
-  const [x, y, width, height] = bounds;
-  if (x < 0 || y < 0 || x + width > source.naturalWidth || y + height > source.naturalHeight) return;
-  const left = Math.max(0, Math.floor(x - 12)), right = Math.min(source.naturalWidth, Math.ceil(x + width + 12));
-  const top = Math.max(0, Math.floor(y - 12)), bottom = Math.min(source.naturalHeight, Math.ceil(y + height + 12));
-  const scale = Math.min(1, 320 / (right - left), 140 / (bottom - top));
-  const canvas = reviewElement("canvas");
-  canvas.width = Math.max(1, Math.round((right - left) * scale));
-  canvas.height = Math.max(1, Math.round((bottom - top) * scale));
-  canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", "Area of the original image for this finding");
-  const context = canvas.getContext("2d");
-  if (!context) return;
-  context.drawImage(source, left, top, right - left, bottom - top, 0, 0, canvas.width, canvas.height);
+  if (!bounds || !source?.complete || !source.naturalWidth) return;
+  const rendered = sourceReviewCanvas(source, bounds, 320, 140, 12, "Area of the original image for this finding");
+  if (!rendered) return;
   const figure = reviewElement("figure", null, "reconstruction-source-area");
-  figure.append(reviewElement("figcaption", "In the original"), canvas);
+  figure.append(reviewElement("figcaption", "In the original"), rendered.canvas);
   card.append(figure);
+}
+
+function measuredTrace(route, relation) {
+  const guide = reconstructionDraft?.referenceGuide, trace = route.trace;
+  const source = referencePreview.querySelector("img");
+  if (!trace || guide?.referenceId !== referenceList.value || !source?.complete ||
+      trace.width !== source.naturalWidth || trace.height !== source.naturalHeight) return;
+  const corners = [...trace.points];
+  for (const [x,y,width,height] of trace.endpointBounds) corners.push([x,y],[x+width,y+height]);
+  const xs = corners.map(([x]) => x), ys = corners.map(([,y]) => y);
+  const left = Math.max(0,Math.min(...xs)), top = Math.max(0,Math.min(...ys));
+  const width = Math.min(trace.width,Math.max(...xs))-left, height = Math.min(trace.height,Math.max(...ys))-top;
+  const rendered = sourceReviewCanvas(source, [left,top,width,height], 450, 230, 28,
+    "Possible route " + relation + " traced over the original image");
+  if (!rendered) return;
+  const {canvas, context, toCanvas} = rendered;
+  context.beginPath();
+  context.moveTo(...toCanvas(trace.points[0]));
+  for (const point of trace.points.slice(1)) context.lineTo(...toCanvas(point));
+  context.setLineDash([4, 3]);
+  context.strokeStyle = "#fff";
+  context.lineWidth = 4;
+  context.stroke();
+  context.strokeStyle = "#1660b4";
+  context.lineWidth = 2;
+  context.stroke();
+  const disclosure = reviewElement("details");
+  const figure = reviewElement("figure", null, "reconstruction-source-area");
+  figure.append(canvas);
+  disclosure.append(reviewElement("summary", "Trace " + relation + " in the original"), figure);
+  return disclosure;
 }
 
 async function locateReconstructionFinding(finding, diagramId, preview) {
@@ -2175,6 +2239,19 @@ function reviewFindingCard(finding, diagram, preview) {
   }
   appendSourceContext(card, finding, preview);
   const actions = reviewElement("div", null, "reconstruction-finding-actions");
+  const traces = [];
+  if (canReviewMeasuredRoutes(reconstructionDraft, preview)) {
+    for (const route of finding.routeChoices ?? []) {
+      const relation = route.direction === "bidirectional"
+        ? "both ways between " + route.sourceLabel + " and " + route.targetLabel
+        : "from " + route.sourceLabel + " to " + route.targetLabel;
+      const trace = measuredTrace(route, relation);
+      if (trace) traces.push(trace);
+      const button = reviewButton("Add route " + relation, "confirm-route",
+        () => addReviewedRoute(route, preview, button));
+      actions.append(button);
+    }
+  }
   const locate = () => locateReconstructionFinding(finding, diagram.id, preview);
   if (object) {
     const focus = reviewButton("Focus in diagram", "focus", () => locate().catch(diagnostic), "Focus in diagram for " + label);
@@ -2223,7 +2300,7 @@ function reviewFindingCard(finding, diagram, preview) {
     else reviewDeferred.focus();
   });
   actions.append(defer);
-  card.append(actions);
+  card.append(actions, ...traces);
   return card;
 }
 
@@ -2236,7 +2313,8 @@ function showReconstructionNotes(diagram, preview = null, projectSession = token
     deferredFindings.clear();
     reviewFilter.value = "all";
   }
-  const {findings, report, observationCount} = collectReconstructionFindings(diagram);
+  const choices = preview && reconstructionDraft?.mode === "faithful" ? reconstructionDraft.routeChoices : undefined;
+  const {findings, report, observationCount} = collectReconstructionFindings(diagram, choices);
   const waiting = findings.filter(finding => deferredFindings.has(finding.key)).length;
   const remaining = findings.filter(finding => !deferredFindings.has(finding.key));
   const filter = reviewFilter.value;

@@ -4,6 +4,7 @@ import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {studioLiveAuthoring} from './fixtures/studio-live-authoring.mjs';
 
 const contents="export * from './js/model';export {routeOverlaps} from './js/route-review';export {composePublication} from './js/publication';";
 const bundle=await build({stdin:{contents,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
@@ -95,3 +96,95 @@ for(const edge of summary.edges.filter(edge=>edge.label==='2 links')){
  assert.ok(gap>engine.labelMeasure(edge.label,edge.EdgeStyleParams.font_size).width+2*arrow);
 }
 console.log('Typed routing, deterministic publication, preserved geometry and clear summary arrowheads passed');
+
+// Reconstruct the frozen Orbit contract independently of model execution.
+const slug=label=>label.toLowerCase().replace(/\W+/g,"-");
+function workflowSource(id,title,groups,links,shapeId=slug) {
+ const nodes=groups.flatMap(({name,contents},groupIndex)=>{
+  const parent='group-'+groupIndex;
+  const group=newNode(parent,name,groupIndex*840,0,'group');
+  Object.assign(group.NodeParams,{width:800,height:480});
+  return [group,...contents.map((label,i)=>{
+   const node=newNode(shapeId(label),label,i%3*224,Math.floor(i/3)*158);
+   node.NodeParams.parent=parent;
+   return node;
+  })];
+ });
+ const edges=links.map(([from,to],i)=>{
+  const edge=newEdge(i+1,shapeId(from),shapeId(to));
+  edge.EdgeParams.routing='orthogonal';
+  return edge;
+ });
+ return validate({...native,id,title,nodes,edges});
+}
+function routeGeometry(page) {
+ const world=engine.positions(page),context=engine.routeContext(page);
+ return page.edges.map(edge=>{
+  const from=engine.key(edge.source),to=engine.key(edge.target);
+  const [,,,route]=engine.edgePath(edge,...engine.edgePorts(edge,context.index.get(from),world.get(from),
+   context.index.get(to),world.get(to),page.LayoutParams),false,context);
+  const length=route.points.reduce((sum,p,i)=>{
+   const last=route.points[i-1];
+   return last?sum+Math.abs(p.x-last.x)+Math.abs(p.y-last.y):sum;
+  },0);
+  return {id:edge.id,length,bends:route.points.length-2};
+ });
+}
+const detail=(book,title)=>book.pages.find(page=>page.title===title&&page.metadata.publication?.kind==='detail');
+const records=page=>page.edges.map(({id,source,target,label,metadata,EdgeParams})=>
+ [id,source,target,label,metadata,EdgeParams.direction]);
+const orbit=studioLiveAuthoring.find(item=>item.id==='orbit-science-100');
+const orbitSource=workflowSource('orbit','Orbit survey',orbit.groups,orbit.links);
+const orbitPrior=clone(orbitSource),orbitBook=composePublication(orbitSource,frame);
+const support=detail(orbitBook,'Support'),routesSupport=routeGeometry(support);
+assert.equal(support.nodes.length,9);
+assert.equal(support.edges.length,9);
+assert.deepEqual(routesSupport.slice(0,8).map(route=>route.bends),Array(8).fill(0));
+assert.ok(routesSupport.reduce((n,route)=>n+route.length,0)<800);
+assert.equal(support.metadata.publicationMetrics.crossings,0);
+assert.equal(support.metadata.publicationMetrics.sharedPairs,0);
+assert.equal(support.metadata.publicationMetrics.collisions,0);
+assert.ok(support.metadata.publicationMetrics.fit>=29.8);
+assert.deepEqual(records(support),records({edges:orbitSource.edges.filter(edge=>
+ support.nodes.some(node=>node.id===edge.source)&&support.nodes.some(node=>node.id===edge.target))}));
+assert.deepEqual(orbitBook.pages.at(-1),orbitPrior);
+assert.deepEqual(orbitSource,orbitPrior);
+assert.ok(Object.is(orbitBook.pages.at(-1).metadata.signedZero,-0));
+const reviewedOrbit=clone(orbitBook);
+detail(reviewedOrbit,'Support').nodes[0].NodeStyleParams.color='#112233';
+const refreshedOrbit=composePublication(orbitSource,frame,reviewedOrbit);
+assert.deepEqual(detail(refreshedOrbit,'Support').nodes,detail(reviewedOrbit,'Support').nodes);
+assert.ok(refreshedOrbit.pages[0].metadata.publicationIndex.reusedPages.includes(support.id));
+
+// Held-out workflow in a narrower frame, with unequal labels and distinct
+// numeric and string identities. Keep a simple program fixture for replay.
+const lab=['Sample ingress','Acceptance','Fraction prep','Instrument queue',
+ 'Run controls','Validate conclusion','Archive record','Release'];
+const identity=label=>label===lab[0]?1:label===lab[1]?'1':slug(label);
+const labLinks=lab.slice(1).map((label,i)=>[lab[i],label]);
+const labSource=workflowSource('lab','External sample process',[
+ {name:'Quality procedure',contents:lab},
+ {name:'Intake records',contents:['Connect analyzer','Open case']},
+],[...labLinks,['Open case',lab[0]]],identity);
+const labFrame={width:1200,height:720,minimum_label:16,max_pages:40};
+const labBook=composePublication(labSource,labFrame),labDetail=detail(labBook,'Quality procedure');
+const labRoutes=routeGeometry(labDetail);
+assert.equal(labDetail.nodes.length,8);
+assert.deepEqual(labDetail.nodes.slice(0,2).map(node=>node.id),[1,'1']);
+assert.deepEqual(labRoutes.map(route=>route.bends),Array(7).fill(0));
+assert.equal(labDetail.metadata.publicationMetrics.sharedPairs,0);
+assert.equal(labDetail.metadata.publicationMetrics.crossings,0);
+assert.ok(labDetail.metadata.publicationMetrics.fit>=16);
+assert.deepEqual(labBook.pages.at(-1),labSource);
+
+// Explicit native ports remain on their authored side and no workflow
+// projection is layered over manually pinned connections.
+const pinned=clone(labSource);
+pinned.nodes.find(node=>node.id===1).ports=[{...defaults('Port'),id:'checked',side:'top'}];
+pinned.edges[0].EdgeParams.source_port='checked';
+pinned.edges[0].EdgeParams.waypoints=[[18,-120],[390,-120]];
+const pinnedBook=composePublication(validate(pinned),labFrame),pinnedDetail=detail(pinnedBook,'Quality procedure');
+assert.equal(pinnedDetail.metadata.publicationWorkflow,undefined);
+assert.equal(pinnedDetail.edges[0].EdgeParams.source_port,'checked');
+assert.deepEqual(pinnedBook.pages.at(-1),pinned);
+console.log(JSON.stringify({orbitDetail:routesSupport,heldOutDetail:labRoutes,sourcePreserved:true}));

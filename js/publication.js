@@ -312,6 +312,134 @@ function serpentine(nodes,columns) {
  return order;
 }
 
+// A detail containing a serial workflow can turn at the end of each row.
+// Keep branch-heavy graphs, authored attachments and captioned routes on the
+// existing publication path until their additional constraints can be tested.
+function workflowSpine({nodes,edges}) {
+ if(nodes.length<5||nodes.length>20||![nodes.length-1,nodes.length].includes(edges.length)||
+    nodes.some(node=>node.NodeParams.parent!==null||node.ports.length)) return null;
+ if(edges.some(({source,target,label,EdgeParams:p})=>key(source)===key(target)||label||
+    p.direction!=='directed'||p.routing!=='orthogonal'||p.source_port!==null||p.target_port!==null||
+    p.waypoints.length)) return null;
+ const ids=new Map(nodes.map(node=>[key(node.id),node]));
+ const targets=new Set(edges.map(edge=>key(edge.target)));
+ const starts=nodes.filter(node=>!targets.has(key(node.id)));
+ if(starts.length!==1) return null;
+ const start=key(starts[0].id);
+ for(const feedback of edges.length===nodes.length?edges:[null]) {
+  const onward=new Map(),incoming=new Set();
+  for(const edge of edges) {
+   if(edge===feedback) continue;
+   const from=key(edge.source),to=key(edge.target);
+   if(onward.has(from)||incoming.has(to)) break;
+   onward.set(from,edge);incoming.add(to);
+  }
+  if(onward.size!==nodes.length-1) continue;
+  const order=[],links=[],visited=new Set();
+  for(let current=start;current!==undefined&&!visited.has(current);) {
+   visited.add(current);order.push(ids.get(current));
+   const edge=onward.get(current);
+   if(edge) links.push(edge);
+   current=edge&&key(edge.target);
+  }
+  if(order.length!==nodes.length||links.length!==nodes.length-1) continue;
+  if(feedback&&order.findIndex(node=>key(node.id)===key(feedback.source))<=
+    order.findIndex(node=>key(node.id)===key(feedback.target))) continue;
+  return {order,links,feedback};
+ }
+ return null;
+}
+
+function routeEffort(page) {
+ const byId=new Map(page.nodes.map(node=>[key(node.id),node]));
+ const world=positions(page), context=routeContext(page);
+ let length=0,turns=0;
+ for(const edge of page.edges) {
+  const from=key(edge.source),to=key(edge.target);
+  const [,,,route]=edgePath(edge,...edgePorts(edge,byId.get(from),world.get(from),byId.get(to),world.get(to),
+   page.LayoutParams),false,context);
+  if(!route?.points||route.points.length<2) return null;
+  let axis;
+  for(let i=1;i<route.points.length;i++) {
+   const a=route.points[i-1],b=route.points[i],x=b.x-a.x,y=b.y-a.y;
+   if(x&&y) return null;
+   if(!x&&!y) continue;
+   const next=x?'x':'y';
+   if(axis&&next!==axis) turns++;
+   axis=next;
+   length+=Math.abs(x)+Math.abs(y);
+  }
+ }
+ return {length,turns};
+}
+
+const workflowPort=side=>({...defaults('Port'),id:'publication-'+side,side});
+
+function attachWorkflowPorts(page,attachments) {
+ const ports=new Map();
+ const port=(id,side)=>{
+  const node=key(id),name='publication-'+side;
+  if(!ports.has(node)) ports.set(node,new Map());
+  const additions=ports.get(node);
+  additions.set(name,workflowPort(side));
+  return name;
+ };
+ const edges=page.edges.map(edge=>{
+  const sides=attachments.get(key(edge.id));
+  if(!sides) return edge;
+  return {...edge,EdgeParams:{...edge.EdgeParams,
+   source_port:port(edge.source,sides[0]),target_port:port(edge.target,sides[1])}};
+ });
+ return validate({...page,edges,nodes:page.nodes.map(node=>ports.has(key(node.id))?
+  {...node,ports:[...node.ports,...ports.get(key(node.id)).values()]}:node),
+  metadata:{...page.metadata,publicationWorkflow:1}});
+}
+
+function compactWorkflow(spine,columns,current,frame,relationships,propose) {
+ const incumbent=current.metrics,effort=routeEffort(current.page);
+ if(incumbent.incomplete||!effort||!effort.turns) return current;
+ let best=current,bestEffort=effort;
+ for(const width of new Set([columns,columns-1])) {
+  if(width<2||width>=spine.order.length) continue;
+  const order=serpentine(spine.order,width);
+  const draft=propose({algorithm:'grid',columns:width,direction:'TB'},order,current.page);
+  const facing=new Map(spine.links.map((edge,i)=>{
+   const row=Math.floor(i/width);
+   const sides=(i+1)%width===0?['bottom','top']:row%2===0?['right','left']:['left','right'];
+   return [key(edge.id),sides];
+  }));
+  const alternatives=[];
+  if(!spine.feedback) alternatives.push(facing);
+  else {
+   const boxes=new Map(draft.page.nodes.map(node=>[key(node.id),node.NodeParams]));
+   const {source,target,id}=spine.feedback,from=boxes.get(key(source)),to=boxes.get(key(target));
+   const vertical=from.y>to.y?['top','bottom']:['bottom','top'];
+   const horizontal=from.x>to.x?['left','right']:['right','left'];
+   for(const sides of [vertical,horizontal,['bottom','top']]) {
+    // Separate the feedback from the outgoing and incoming spine arrows.
+    // Crossing metrics may legitimately ignore near-endpoint fan touches.
+    if(spine.links.some(edge=>{
+     const [a,b]=facing.get(key(edge.id));
+     return [source,target].some((node,i)=>key(edge.source)===key(node)&&a===sides[i]||
+      key(edge.target)===key(node)&&b===sides[i]);
+    })) continue;
+    alternatives.push(new Map([...facing,[key(id),sides]]));
+   }
+  }
+  for(const attachments of alternatives) {
+   const page=attachWorkflowPorts(draft.page,attachments),metrics=measure(page,frame,relationships);
+   if(metrics.incomplete||metrics.collisions>incumbent.collisions||metrics.crossings>incumbent.crossings||
+      metrics.sharedPairs>incumbent.sharedPairs||metrics.sharedInk>incumbent.sharedInk||
+      (metrics.fit??Infinity)<(incumbent.fit??Infinity)) continue;
+   const next=routeEffort(page);
+   if(!next||next.length>=effort.length*.85||next.turns>=effort.turns||next.length>=bestEffort.length)
+    continue;
+   best={...draft,page,metrics};bestEffort=next;
+  }
+ }
+ return best;
+}
+
 function liftTypography(draft,frame,current,propose) {
  const baseline=current.metrics;
  if(!(baseline.fit>0&&baseline.fit<frame.minimum_label)||draft.nodes.length>32||draft.edges.length>64)
@@ -368,7 +496,7 @@ function liftTypography(draft,frame,current,propose) {
  return best;
 }
 
-function arrangePage(draft,frame,relationships=false,preserveTypography=false) {
+function arrangePage(draft,frame,relationships=false,preserveTypography=false,tryWorkflow=false) {
  const initial=fitPublicationLabels(draft);
  const n=draft.nodes.length;
  const mean=field=>initial.nodes.reduce((sum,node)=>sum+node.NodeParams[field],0)/n;
@@ -413,6 +541,8 @@ function arrangePage(draft,frame,relationships=false,preserveTypography=false) {
   }
  }
  if(!preserveTypography) best=liftTypography(draft,frame,best,propose);
+ const spine=tryWorkflow?workflowSpine(draft):null;
+ if(spine) best=compactWorkflow(spine,columns,best,frame,relationships,propose);
  if(best.metrics.coveredSummaryArrows&&n<=32&&draft.edges.length<=64) {
   const {page,metrics}=best,font=theme(page).font;
   const corridors=page.edges.filter(summaryCaption).map(edge=>{
@@ -506,8 +636,8 @@ function editorialPanels(page, editorial, rail, width, sideBySide, left, top) {
  return nodes;
 }
 
-function arrangeReviewedPage(draft,frame,relationships,reviewed) {
- if(!reviewed) return arrangePage(draft,frame,relationships);
+function arrangeReviewedPage(draft,frame,relationships,reviewed,tryWorkflow=false) {
+ if(!reviewed) return arrangePage(draft,frame,relationships,false,tryWorkflow);
  const nodes=new Map(reviewed.nodes.map(node=>[key(node.id),node]));
  const edges=new Map(reviewed.edges.map(edge=>[key(edge.id),edge]));
  if(draft.nodes.length!==nodes.size||draft.edges.length!==edges.size||
@@ -538,14 +668,14 @@ function arrangeReviewedPage(draft,frame,relationships,reviewed) {
  return {...arrangePage(styled,frame,relationships,true),workspacePlacement:'reflowed'};
 }
 
-function arrangeEditorialPage(draft,frame,relationships,editorial,reviewed=null,lanes=null,stages=null) {
+function arrangeEditorialPage(draft,frame,relationships,editorial,reviewed=null,lanes=null,stages=null,tryWorkflow=false) {
  const arrange=(content,space)=>{
   if(stages)return arrangeDependencyFlow(content,space,stages);
   if(content.metadata.publicationRole==='dependency-directory')
    return {page:validate(content),metrics:measure(content,space,relationships)};
   const candidate=lanes&&!reviewed?arrangeDependencyLanes(content,space,{variant:lanes}):null;
   return candidate?{page:candidate,metrics:measure(candidate,space,relationships),laneVariant:lanes}:
-   arrangeReviewedPage(content,space,relationships,reviewed);
+   arrangeReviewedPage(content,space,relationships,reviewed,tryWorkflow);
  };
  if(!editorial.length) return arrange(draft,frame);
  const {page,workspacePlacement,laneVariant}=arrange({...draft,nodes:draft.nodes.slice(0,-editorial.length)},
@@ -1237,11 +1367,24 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
 }
 
 function pageContent(page) {
- return {
-  nodes:page.nodes.map(({id,label,NodeContentParams,ports,metadata})=>({id,label,NodeContentParams,ports,metadata})),
-  edges:page.edges.map(({id,source,target,label,EdgeParams,metadata})=>({id,source,target,label,
-   source_port:EdgeParams.source_port,target_port:EdgeParams.target_port,direction:EdgeParams.direction,metadata})),
- };
+ // Native ports introduced by a detail layout are presentation geometry.
+ // Leave edited ports and original source port definitions in the source comparison.
+ const derived=new Map();
+ const nodes=page.nodes.map(({id,label,NodeContentParams,ports,metadata})=>{
+  if(page.metadata.publicationWorkflow===1&&ports.length) {
+   const generated=ports.filter(port=>equalNative(port,workflowPort(port.side)));
+   if(generated.length) {
+    derived.set(key(id),new Set(generated.map(port=>port.id)));
+    ports=ports.filter(port=>!derived.get(key(id)).has(port.id));
+   }
+  }
+  return {id,label,NodeContentParams,ports,metadata};
+ });
+ const authoredPort=(id,port)=>derived.get(key(id))?.has(port)?null:port;
+ const edges=page.edges.map(({id,source,target,label,EdgeParams,metadata})=>({id,source,target,label,
+  source_port:authoredPort(source,EdgeParams.source_port),target_port:authoredPort(target,EdgeParams.target_port),
+  direction:EdgeParams.direction,metadata}));
+ return {nodes,edges};
 }
 
 function layoutInputs(page) {
@@ -1422,7 +1565,9 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
     metrics=carried.metrics??measure(result,frame,relationships);
    } else {
     if(old) rebuiltLayouts.push(draft.id);
-    ({page:result,metrics,laneVariant}=arrangeEditorialPage(draft,frame,relationships,editorial,null,lanes??savedLanes(old),stages));
+    const tryWorkflow=metadata.publication.kind==='detail';
+    ({page:result,metrics,laneVariant}=arrangeEditorialPage(draft,frame,relationships,editorial,null,
+     lanes??savedLanes(old),stages,tryWorkflow));
     const paint=old&&carryReviewedPaint(old,oldDraft,draft,result,frame);
     if(paint) paintReview.push(paint);
    }

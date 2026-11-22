@@ -93,3 +93,23 @@ test("review makes no endpoint claims for missing labels or unsupported directio
       "Follow the lines in the original image to distinguish endpoints with the same name."],
   ]);
 });
+
+test("confirming a measured strand resolves only the affected crossing findings", () => {
+  const nodes = [{...node(1),label:"Start"}, {...node("1"),label:"Finish"}];
+  const crossing = issue("source_crossing_unresolved", null, null, {straight_through:[stroke(1,"1",false,true)]});
+  const ledger = [{...crossing,id:"first"}, {...crossing,id:"second"},
+    {...issue("region_unmatched",null,null,{}),id:"unrelated"}];
+  const diagram = document(nodes, [], ledger);
+  const choices = ["first","second","unrelated"].map(findingId =>
+    ({findingId,id:"strand",source:1,target:"1",direction:"directed"}));
+  const before = collectReconstructionFindings(diagram, choices);
+  assert.equal(before.counts.relationships,2);
+  assert.deepEqual(before.findings[0].routeChoices.map(({sourceLabel,targetLabel}) => [sourceLabel,targetLabel]),
+    [["Start","Finish"]]);
+  const updated = {...diagram,edges:[edge("strand",{reconstructionConfirmedRoute:"strand"})]};
+  const after = collectReconstructionFindings(updated, choices);
+  assert.equal(after.counts.relationships,0);
+  assert.equal(after.counts.objects,1);
+  assert.equal(after.observationCount,3);
+  assert.deepEqual(collectReconstructionFindings(diagram,choices),before);
+});

@@ -65,6 +65,57 @@ test("qualified clauses cannot warrant extra arrows in the exact source relation
     /adds a relationship absent/);
 });
 
+test("literal inverse handoffs recover named dependencies from exact held-out prose",()=>{
+  const request=[
+    "Risk review needs the synopsis from Case screening, the numbers from Usage estimates, and the comments from Maintainer input.",
+    "Maintenance crew draws its work instructions from Restore plan, its staffing from Crew roster, and permission to proceed from Change record.",
+    "Crew roster, Change record, and Restore plan all get their initial assignment from Work coordinator.",
+    "Impact register takes a copy of Risk review and separate data from Service corridor.",
+  ].join("\n");
+  const names=[
+    "Risk review","Case screening","Usage estimates","Maintainer input","Maintenance crew","Restore plan",
+    "Crew roster","Change record","Work coordinator","Impact register","Service corridor",
+  ];
+  const source=stagedTopologySource(request);
+  const inventory=stagedInventory(source,{nodes:names});
+  const batches=stagedLinkBatches(source,inventory), units=batches.flat();
+  const expected=[
+    [[2,1],[3,1],[4,1]],
+    [[6,5],[7,5],[8,5]],
+    [[9,7],[9,8],[9,6]],
+    [],
+  ];
+  assert.deepEqual(units.map(({closed})=>closed),[true,true,true,false]);
+  assert.deepEqual(units.map(({arrows})=>arrows),expected.map(pairs=>pairs.map(pair=>[...pair,"directed"])));
+  const rows=units.flatMap(({id,arrows})=>arrows.map(([from,to])=>[from,to,id]));
+  assert.equal(stagedLinks(inventory,units,{connections:rows}).rows.length,9);
+  assert.equal(knownStagedLinks(source,inventory,batches),null);
+  for (const [row, error] of [
+    [[2,3,1],/adds a relationship absent/],
+    [[1,2,1],/reverses or changes/],
+    [[2,1,1,"synopsis"],/adds a caption absent/],
+  ]) assert.throws(()=>stagedLinks(inventory,units,{connections:[row,...rows]}),error);
+});
+
+test("inverse lists keep explicit sources and decline competing subjects and qualifiers",()=>{
+  const request=[
+    "Console receives a signal from Gate and from Owner.",
+    "Console receives data from both Gate and Owner.",
+    "Console receives a signal from Gate or Owner.",
+    "Console reads a signal from Gate and may request a signal from Owner.",
+    "Console reads a signal from Gate and the scheduler writes a report from Owner.",
+    "Console reads a signal from Gate and the dispatcher approves a request from Owner.",
+    "Console reads a signal from Gate, except permission from Owner.",
+    "Console reads a signal from Gate through Owner.",
+    "Console receives a file from Gate while the clerk reads status from Owner.",
+  ].join("\n");
+  const source=stagedTopologySource(request);
+  const inventory=stagedInventory(source,{nodes:["Console","Gate","Owner"]});
+  const units=stagedLinkBatches(source,inventory).flat();
+  const arrows=[[2,1,"directed"],[3,1,"directed"]];
+  assert.deepEqual(units.map(unit=>unit.arrows),[arrows,arrows,[],[],[],[],[],[],[]]);
+});
+
 test("group workflow lists have consecutive links only when the author explicitly requests them",()=>{
   const task=studioLiveAuthoring[2];
   const groups=task.groups.map(({name})=>name);

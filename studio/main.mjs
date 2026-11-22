@@ -84,7 +84,25 @@ function reconstructionStage({id, expected, snapshot, result, reference, direct,
     variants[mode] = {base, source};
   }
   if (!variants.faithful) throw Error("No valid faithful reconstruction was generated.");
-  stagedReconstruction = {id, expected, snapshot, variants, direct, referenceId: reference.id, edited: false};
+  const routeWitnesses = new Map(), routeChoices = [];
+  const ledger = Array.isArray(result.optimization?.ledger) ? result.optimization.ledger : [];
+  for (const item of ledger) {
+    if (item?.code !== "source_crossing_unresolved" || typeof item.id !== "string") continue;
+    const candidates = item.crossing_review?.candidates;
+    if (!Array.isArray(candidates)) continue;
+    for (const witness of candidates) {
+      const {id, connection} = witness;
+      routeWitnesses.set(id, witness);
+      const {space, width, height, native_units_per_pixel:scale} = witness.frame;
+      const trace = space === "source_pixels" ?
+        {width, height, points:witness.path.map(([x,y]) => [x/scale,y/scale]),
+          endpointBounds:Object.values(witness.endpoints).map(({NodeParams,world_position:[x,y]}) =>
+            [x/scale,y/scale,NodeParams.width/scale,NodeParams.height/scale])} : null;
+      routeChoices.push({findingId:item.id, id, source:connection.source, target:connection.target,
+        direction:connection.direction, trace});
+    }
+  }
+  stagedReconstruction = {id, expected, snapshot, variants, direct, referenceId: reference.id, edited: false, routeWitnesses};
   let referenceGuide = null;
   const {base} = variants.faithful;
   if (guide) {
@@ -97,7 +115,7 @@ function reconstructionStage({id, expected, snapshot, result, reference, direct,
     referenceGuide = {referenceId:reference.id, sha256:createHash("sha256")
       .update(Buffer.from(reference.content, "base64")).digest("hex"), regions};
   }
-  return {id, faithful:stringifyData(base), redesign:variants.redesign ? stringifyData(variants.redesign.base) : null,
+  return {id, routeChoices, faithful:stringifyData(base), redesign:variants.redesign ? stringifyData(variants.redesign.base) : null,
     redesignError:result.redesign_error || "", referenceCheck:checkReference ? result.reference_check : null,
     rasterConnections:guide ? base.edges.length : null, referenceGuide, aiStatus:result.optimization?.ai ?? null};
 }
@@ -1072,6 +1090,14 @@ app.whenReady().then(async () => {
       pendingReconstruction = false;
     }
   }, false);
+  request("reconstructionRouteEvidence", (id, routeId) => {
+    const stage = stagedReconstruction;
+    if (!stage || stage.id !== id || pendingReconstruction || !reconstructionIsCurrent(stage))
+      throw Error("The reconstruction preview is stale. Generate a fresh preview.");
+    const witness = stage.routeWitnesses.get(routeId);
+    if (!witness) throw Error("This measured route is unavailable.");
+    return witness;
+  });
   request("applyReconstruction", async (id, mode, edited = null) => {
     if (pendingReconstruction) throw Error("Wait for the conversion or stop it before applying the draft.");
     const stage = stagedReconstruction;

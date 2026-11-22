@@ -24,6 +24,8 @@ The separate first-draft Graphviz UML and state-machine holdouts kept all nine n
 
 Compact isolated U-shaped self-loops can now retain two measured ports on the same oval and their explicit editable path. An independent antialiased witness added one directed native loop and left its previous connector byte-exact. Save/Open and generated R and Python reconstructed the same document. Thirteen other frozen editable documents and three existing refusals were unchanged. The caption strokes touching both crowns in the original Graphviz state machine still prevent automatic promotion.
 
+Studio presents measured crossing strands for explicit review in the detached image draft. The reviewer can trace the proposed route over an unrectified original, then add the editable line and exact attachment ports in one undoable operation. Changed endpoint geometry or an incompatible port makes the measured addition unavailable. After one draft Undo and Redo, the hidden Electron run confirmed all five withheld Batch routes. The graph went from 6 to 11 of 11 directed links, with no extra links and all six original connectors unchanged. Applying the draft preserved the same native graph, and project Undo and Redo restored both document states. Installed R and Python generated-source round trips and Python Save/Open preserved the exact final diagram. This run measures a known review workflow. Automatic extraction remains at six links, and no unaided human correction time was measured. [Reproduction](../../studio/verify-direct-reconstruction.cjs)
+
 ## Readability and reliability
 
 The [visual quality ledger](../../studio/QUALITY-LEDGER.md) preserves the paired joint-caption and fixed-frame pprof results, including the added layout time and small fitted labels that remain. A matched long-session harness can run keyboard selection, editing, Undo/Redo and save/reopen over 25–500 objects in a window held hidden. Rendering wait, model acknowledgment and process memory are reported separately.
@@ -57,6 +59,8 @@ A separate held-out 27-object maintenance brief omitted the connection count and
 
 The external follow-up repaired all 23 component names and four groups in one actual model call. The best of two relationship proposals contained 19 of 24 directions, five missing and one wrong. The controller refused the proposal. That experimental follow-up stays outside the shipped controller.
 
+The native source parser now recognizes explicit handoffs from multiple named senders to a receiver, and from a named supplier to a list of recipients. Conditional, alternative, negative and multi-subject statements stay open. The same held-out briefing now has 12 of 24 provable directions, up from three, with zero false directions and eight unresolved clauses. Closed clauses refuse any additional model-proposed links or unrequested captions. A new live run of the production controller still refused the inventory after two actual calls and 37.106 s. No draft was applied.
+
 **Inspect draft** opens the accepted native draft in an isolated reader before Apply. On a prepared 100-shape, 103-connection graph, keyboard Find selected a specific shape and zoomed from 0.15× to 1×. The active project stayed exact and Apply and project Undo preserved native data. A layered witness excluded hidden shapes and incident links from both its canvas and Find. Ordinary project Undo cleared stale controls. A stale host refusal moved focus to Run agent. [Packaged inspection witness](../../studio/verify-agent-inspection.cjs)
 
 ## Packaged Studio and Office
@@ -70,6 +74,8 @@ Actual PowerPoint 16 opened both the explicit 13-slide export and the deck produ
 The isolated runtime checks caught a missing R `zip` dependency when a tested R authoring workflow tried to write an editable deck. The qualified package includes the existing Windows R 4.5.2-compatible `zip` 2.3.3 library. The packager now fails its runtime probe unless the isolated R library can write and read a native PowerPoint package.
 
 The actual fallback HTML reader opened the Support detail and downloaded its vector SVG. Chrome printed all 13 pages with extractable titles, vector drawing operators and 51 valid internal PDF destinations. In the actual edited PowerPoint render, the Office reroute crosses a neighboring box. The attachment and edited shape remained native.
+
+Derived publication details can now arrange an unpinned, uncaptioned serial workflow across alternating rows and attach each connection to the facing side. On the exact Orbit Support detail, the nine native routes shortened from 5,600 to 692 diagram units and from 36 to four bends. The eight forward routes became straight and the feedback retained a separate four-turn path. Minimum fitted label size rose from 29.89 to 33.33 px. Measured crossings, shared routes and collisions stayed at zero. All 13 page identities and the source appendix were exact. A held-out narrower workflow also passed. Existing authored routes and ports, captioned details and branch-heavy graphs keep their existing layout path.
 
 ## Linked Motion
 

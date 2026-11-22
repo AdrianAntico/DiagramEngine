@@ -244,16 +244,28 @@ const bareListSeparator=/^(?:,\s*(?:and)?|and)$/i;
 const positiveDirection=value=>!/\b(?:no|not|never|without|rather than|instead of|except|unless|only after|via|through|if|whether|could|might|asks?|expects?)\b/i.test(value);
 const directPredicate=value=>positiveDirection(value) &&
   /^(?:also\s+)?(?:feeds?|calls?|triggers?|controls?|suppl(?:y|ies)|(?:is (?:an?|the) input|are (?:separate )?inputs) to|(?:sends?|routes?|forwards?|suppl(?:y|ies)|pass(?:es)?|delivers?|directs?|writes?|publish(?:es)?|submits?)(?:\s+[^,;.!?]+)?\s+to)$/i.test(value);
-const reversePredicate=value=>positiveDirection(value) &&
-  /^(?:also\s+)?(?:receives?|reads?|pulls?|gets?)(?:\s+[^,;.!?]+)?\s+from$/i.test(value);
+const unqualifiedSource=value=>positiveDirection(value) &&
+  !/\b(?:or|before|after|although|while|when|until|because|between|on behalf of)\b/i.test(value);
+const reversePredicate=value=>unqualifiedSource(value) &&
+  /^(?:also\s+)?(?:receives?|reads?|pulls?|gets?|needs?|draws?)(?:\s+[^,;.!?]+)?\s+from$/i.test(value);
+const coordinatedClause=value=>/^(?:,\s*(?:and\s+)?|and\s+)(.+)$/i.exec(value)?.[1];
 const continuedRecipient=value=>{
   if (bareListSeparator.test(value)) return true;
-  const clause=/^(?:,\s*(?:and\s+)?|and\s+)(.+)$/i.exec(value)?.[1];
+  const clause=coordinatedClause(value);
   return Boolean(clause && positiveDirection(clause) &&
     /^(?:(?:the|its)\s+)?[\p{L}\p{N}_'’\p{Pd} ]+\s+to$/iu.test(clause));
 };
+const continuedSource=value=>{
+  if (bareListSeparator.test(value)) return true;
+  const clause=coordinatedClause(value);
+  if (!clause || !unqualifiedSource(clause)) return false;
+  if (/^from$/i.test(clause) || reversePredicate(clause)) return true;
+  // A shared receiver can have a repeated payload, but a new subject or
+  // action does not inherit the previous direction.
+  return /^(?:another|one|(?:the|its|their|a|an|another)\s+[\p{L}\p{N}_'’\p{Pd}]+|(?:access|approval|authority|permission)\s+to\s+[\p{L}\p{N}_'’\p{Pd}]+)\s+from$/iu.test(clause);
+};
 
-// A standalone sentence can witness a fan-in, a fan-out, or a single passive link
+// A standalone sentence can witness a fan-in, fan-out, or passive handoff
 // when its subject, recipients and connector predicate are all present.
 function explicitSentenceLinks(sentence,mentions,following) {
   const [first,...rest]=mentions, last=mentions.at(-1);
@@ -269,14 +281,16 @@ function explicitSentenceLinks(sentence,mentions,following) {
       return chain();
   }
   if (!/^(?:the)?$/i.test(starts)) return [];
-  if (rest.length===1 && reversePredicate(gaps[0])) return [directed(last,first)];
+  if (reversePredicate(gaps[0].replace(/\s+from both$/i," from")) && gaps.slice(1).every(continuedSource))
+    return rest.map(from=>directed(from,first));
   if (directPredicate(gaps[0]) && gaps.slice(1).every(gap=>/^,\s+which\s+/i.test(gap) &&
       directPredicate(gap.replace(/^,\s+which\s+/i,"")))) return chain();
   if (directPredicate(gaps[0].replace(/\s+to both$/i," to")) && gaps.slice(1).every(continuedRecipient))
     return rest.map(to=>directed(first,to));
-  if (gaps.slice(0,-1).every(gap=>bareListSeparator.test(gap)) &&
-      directPredicate(gaps.at(-1).replace(/^(?:all|both|each)\s+/i,""))) {
-    return mentions.slice(0,-1).map(from=>directed(from,last));
+  if (gaps.slice(0,-1).every(gap=>bareListSeparator.test(gap))) {
+    const predicate=gaps.at(-1).replace(/^(?:all|both|each)\s+/i,"");
+    if (directPredicate(predicate)) return mentions.slice(0,-1).map(from=>directed(from,last));
+    if (reversePredicate(predicate)) return mentions.slice(0,-1).map(to=>directed(last,to));
   }
   return [];
 }
@@ -350,7 +364,7 @@ export function stagedLinks(inventory,batch,proposal) {
     if (matching.length && !matching.some(([a,b,direction])=>direction===edge.direction &&
       (a===from && b===to || direction==="bidirectional")))
       throw Error(`Connection ${i+1} reverses or changes an explicit relationship.`);
-    if (edge.caption && !unit.sentence.includes(edge.caption))
+    if (edge.caption && (unit.closed || !unit.sentence.includes(edge.caption)))
       throw Error(`Connection ${i+1} adds a caption absent from its source requirement.`);
     evidence.add(witness);
     return [from,to,...appearance];

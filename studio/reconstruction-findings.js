@@ -78,9 +78,15 @@ function crossingRouteDescriptions(evidence, nodes) {
   return descriptions;
 }
 
-export function collectReconstructionFindings(diagram) {
+export function collectReconstructionFindings(diagram, choices = []) {
   const findings = new Map(), reviewed = new Set();
   const objects = {nodes: new Map(), edges: new Map()};
+  const confirmedRoutes = new Set((diagram?.edges ?? []).map(edge => edge.metadata?.reconstructionConfirmedRoute));
+  const routesByFinding = new Map();
+  for (const choice of choices) {
+    if (!routesByFinding.has(choice.findingId)) routesByFinding.set(choice.findingId, []);
+    routesByFinding.get(choice.findingId).push(choice);
+  }
   const optimization = diagram?.metadata?.reconstruction?.optimization;
   const report = optimization && typeof optimization === "object" && !Array.isArray(optimization) ? optimization : null;
   const ledger = Array.isArray(report?.ledger) ? report.ledger : [];
@@ -110,9 +116,17 @@ export function collectReconstructionFindings(diagram) {
     const object = objects[kind]?.get(item.target.id);
     const key = kind ? JSON.stringify([group, kind, item.target.id]) : JSON.stringify([group, index]);
     if (reviewed.has(key)) continue;
+    const measuredRoutes = item.code === "source_crossing_unresolved" ? routesByFinding.get(item.id) : undefined;
+    const availableRoutes = measuredRoutes?.filter(route => !confirmedRoutes.has(route.id));
+    if (availableRoutes && !availableRoutes.length &&
+        measuredRoutes.length === item.source_evidence?.straight_through?.length) continue;
     const finding = add(key, group, kind, object);
     if (!finding.observations.includes(text)) finding.observations.push(text);
     if (item.code === "source_crossing_unresolved") {
+      if (availableRoutes) finding.routeChoices = availableRoutes.map(route => ({
+        ...route, sourceLabel:objects.nodes.get(route.source)?.label || JSON.stringify(route.source),
+        targetLabel:objects.nodes.get(route.target)?.label || JSON.stringify(route.target),
+      }));
       for (const route of crossingRouteDescriptions(item.source_evidence, objects.nodes))
         if (!finding.observations.includes(route)) finding.observations.push(route);
     }
