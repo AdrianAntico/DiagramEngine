@@ -142,6 +142,7 @@ async function verify() {
       await page.locator("#reconstruction-ai-critique").check();
       await button("Generate preview").click();
       await page.getByRole("heading",{name:"Editable reconstruction"}).waitFor({timeout:55000});
+      await page.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled, null, {timeout:60000});
       const draft = await page.$eval("#reconstruction-preview-diagram", root => root.diagramEngine.Save());
       assert.ok(draft.nodes.length);
       assert.ok(calls.some(call => call.images === 1), "AW must receive the bounded vision payload");

@@ -116,10 +116,12 @@ def _rank_phase(phase, image, ordered, actions, model, infer, deadline, interrup
         return ordered, {**receipt, "status": "fallback", "reason": "provider_failed"}
     if interrupted():
         return ordered, {**receipt, "status": "canceled", "reason": "canceled"}
-    receipt.update(provider="ollama", model=model, local=True, usage=_usage(response))
+    completion = response.get("finish_reason")
+    receipt.update(provider="ollama", model=model, local=True, usage=_usage(response),
+                   completion=completion if completion in ("stop", "validated_json") else None)
     if monotonic() >= deadline:
         return ordered, {**receipt, "status": "fallback", "reason": "inference_budget"}
-    if response.get("finish_reason") not in (None, "stop"):
+    if completion not in (None, "stop", "validated_json"):
         return ordered, {**receipt, "status": "fallback", "reason": "incomplete_ranking"}
     try:
         choices = _choices(response.get("text"), actions)
