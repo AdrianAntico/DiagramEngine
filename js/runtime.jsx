@@ -30,12 +30,13 @@ import {createRoot} from 'react-dom/client';
 
 import {flushSync} from 'react-dom';
 
-import {ReactFlow,ReactFlowProvider,Handle,Position,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStore,useStoreApi,useUpdateNodeInternals,getViewportForBounds} from '@xyflow/react';
+import {ReactFlow,ReactFlowProvider,Handle,Position,MarkerType,NodeResizer,Background,Controls,MiniMap,BaseEdge,EdgeLabelRenderer,ConnectionMode,useStore,useStoreApi,useUpdateNodeInternals,getViewportForBounds} from '@xyflow/react';
 import {getEdgePosition,getElevatedEdgeZIndex,getNodesInside,isEdgeVisible} from '@xyflow/system';
 
 import {makeTemplate,templateLabel,templateGroups} from './templates';
 import {baseLayer,layersOf,placeOnLayer,layerView} from './desktop-layers';
 import {viewportAfterResize} from './desktop-viewport';
+import {NavigationPanel,navigationBounds,navigationIndex,navigationProjection} from './desktop-navigation';
 import {LayerPanel} from './LayerPanel';
 import {connectedShape,connectionSide} from './connected-shape';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
@@ -1430,7 +1431,7 @@ function ComponentLibrary({editable,insert}){
  </section>;
 }
 
-const dockTabs=[['layers','Layers'],['shapes','Shape library'],['find','Find'],['properties','Properties']];
+const dockTabs=[['layers','Layers'],['shapes','Shape library'],['find','Find'],['navigate','Navigate'],['properties','Properties']];
 function propertyTarget(nodes,edges){
  const count=nodes.length+edges.length;
  return count>1?{kind:'selection',key:''}:count===1?
@@ -1441,6 +1442,18 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const [activeLayer,setActiveLayer]=useState(baseLayer),[recentShapes,setRecentShapes]=useState([]);
  useEffect(()=>{setActiveLayer(baseLayer);},[state.openVersion]);
  const canvasLayers=state.layers;
+ const [navigation,setNavigation]=useState(null);
+ const navigationCameras=useRef(new Map()),navigationSelection=useRef(null),leaveNavigation=useRef(null);
+ const nav=desktopWorkspace&&!reader&&navigation?.openVersion===state.openVersion?navigation:null;
+ const navScope=nav?.scope,navLink=nav?.connection;
+ const navIndex=useMemo(()=>navScope!==undefined?navigationIndex(d,canvasLayers):null,[navScope!==undefined,d.nodes,d.edges,canvasLayers]);
+ const navProjection=useMemo(()=>navIndex?navigationProjection(navIndex,navScope,navLink):null,[navIndex,navScope,navLink]);
+ useEffect(()=>{
+  setNavigation(null);
+  navigationCameras.current.clear();
+  navigationSelection.current=null;
+ },[state.openVersion]);
+ useEffect(()=>{if(nav&&!navProjection)setNavigation(null);},[nav,navProjection]);
  const layerSequence=desktopWorkspace?layersOf(d):null;
  const currentLayer=layerSequence?.find(layer=>layer.id===activeLayer)??layerSequence?.[0];
  const insertionLayer=currentLayer?.visible&&!currentLayer?.locked?currentLayer:null;
@@ -1672,6 +1685,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   const nodes=kind==='node'?[id]:[],edges=kind==='edge'?[id]:[],objectKey=key(id);
   try{
    if(store.snapshot().layers?.[kind+'s'].get(objectKey)?.editable===false)fail('Show and unlock the object layer first');
+   leaveNavigation.current?.(kind,objectKey);
    api.Select(nodes,edges);
    setActive({kind,key:objectKey});
    if(!await fitContent(nodes,edges,desktopWorkspace))return;
@@ -1706,6 +1720,66 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   setDock(value);
   desktopRoot?.dispatchEvent(new CustomEvent('diagramengine:workspace-panel',{detail:value}));
  };
+ const navigationKey=(id,edge)=>JSON.stringify([id,edge]);
+ function viewBounds(index,projection,ids=projection.targets) {
+  const bounds=navigationBounds(index,ids),surface=api._canvas?.querySelector('.react-flow');
+  if(!bounds||!surface?.clientWidth||!surface.clientHeight)return null;
+  const {min_zoom,max_zoom}=store.get().InteractionParams;
+  return getViewportForBounds(bounds,surface.clientWidth,surface.clientHeight,min_zoom,Math.min(1.35,max_zoom),.17);
+ }
+ function changeNavigation(id,connection=null) {
+  const snapshot=store.snapshot(),index=navIndex??navigationIndex(snapshot.doc,snapshot.layers);
+  const projection=navigationProjection(index,id,connection);
+  if(!projection)return;
+  if(nav&&navProjection)navigationCameras.current.set(navigationKey(navScope,navLink),api.flow?.getViewport()??nav.viewport);
+  else{
+   navigationCameras.current.clear();
+   navigationSelection.current=snapshot.selection;
+  }
+  const viewport=navigationCameras.current.get(navigationKey(id,connection))??viewBounds(index,projection)??snapshot.doc.ViewportParams;
+  const edge=connection===null?null:index.edges.get(connection);
+  fitRequest.current++;
+  fitStage.current?.dispose();
+  viewportGesture.current=null;
+  flushSync(()=>{
+   setNavigation({openVersion:snapshot.openVersion,scope:id,connection,viewport});
+   store.select([],edge?[edge.id]:[]);
+   chooseDock('navigate');
+  });
+ }
+ function stopNavigation(restoreSelection=true) {
+  if(!nav)return;
+  const selection=navigationSelection.current;
+  fitRequest.current++;
+  viewportGesture.current=null;
+  flushSync(()=>{
+   setNavigation(null);
+   if(restoreSelection&&selection)store.select(selection.nodes,selection.edges);
+  });
+  navigationSelection.current=null;
+  navigationCameras.current.clear();
+ }
+ leaveNavigation.current=navProjection?(kind,id)=>{
+  const present=kind==='edge'?navProjection.visibleEdges.has(id):
+   navProjection.visibleNodes.has(id)&&!navProjection.ancestorNodes.has(id);
+  if(!present)stopNavigation(false);
+ }:null;
+ const fitNavigation=()=>{
+  if(!navProjection)return fitContent();
+  if(navLink!==null){
+   const edge=navIndex.edges.get(navLink);
+   return fitContent([edge.source,edge.target],[edge.id],true);
+  }
+  const viewport=viewBounds(navIndex,navProjection);
+  if(viewport)setNavigation(current=>current&&{...current,viewport});
+ };
+ const selectFromNavigation=(kind,id)=>run(()=>{
+  const typed=key(id),flags=store.snapshot().layers?.[kind+'s'].get(typed);
+  if(flags?.editable===false)store.select();
+  else store.select(kind==='node'?[id]:[],kind==='edge'?[id]:[]);
+  const viewport=viewBounds(navIndex,navProjection,[typed]);
+  if(viewport)setNavigation(current=>current&&{...current,viewport});
+ });
  const editFoundObject=(kind,id)=>run(()=>{
   const snapshot=store.snapshot(),objectKey=key(id);
   if(snapshot.mode!=='author'||!snapshot.doc.EditorParams.editable)fail('Editing requires an editable diagram');
@@ -1907,9 +1981,9 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const [responsiveView,setResponsiveView]=useState(null);
  const {openVersion}=state;
  const currentView=responsiveView?.source===authoredViewport&&responsiveView?.openVersion===openVersion;
- const viewport=desktopWorkspace&&!reader&&currentView?responsiveView.viewport:authoredViewport;
+ const viewport=navProjection?nav.viewport:desktopWorkspace&&!reader&&currentView?responsiveView.viewport:authoredViewport;
  useLayoutEffect(()=>{
-  if(!desktopWorkspace||reader){previousCanvasSize.current=null;return;}
+  if(!desktopWorkspace||reader||navProjection){previousCanvasSize.current=null;return;}
   const {width,height}=canvasSize??{};
   if(!width||!height)return;
   const previous=previousCanvasSize.current,next={width,height,openVersion};
@@ -1932,7 +2006,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   // The controlled view can adapt without committing a new authored viewport.
   const value=viewportAfterResize(authoredViewport,viewport,previous,next,boxes,store.snapshot().selection.nodes);
   if(value!==viewport)setResponsiveView(value===authoredViewport?null:{source:authoredViewport,openVersion,viewport:value});
- },[desktopWorkspace,reader,canvasSize,openVersion,currentView,responsiveView,authoredViewport,viewport,nodeProjection,canvasLayers,d.LayoutParams.header]);
+ },[desktopWorkspace,reader,navProjection,canvasSize,openVersion,currentView,responsiveView,authoredViewport,viewport,nodeProjection,canvasLayers,d.LayoutParams.header]);
  // Startup projects the first viewport and its containing groups. The full
  // native graph is already available to search, persistence and host calls.
  const initialVisible=useMemo(()=>{
@@ -2071,7 +2145,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   const next=clone(store.get()),world=positions(next);
   const groups=next.nodes.filter(n=>{
    const p=world.get(key(n.id)),g=n.NodeParams;
-   return canvasLayers?.nodes.get(key(n.id))?.editable!==false&&g.shape==='group'&&point.x>=p.x&&point.x<=p.x+g.width&&point.y>=p.y&&point.y<=p.y+g.height;
+   return (!navProjection||navScope===key(n.id))&&canvasLayers?.nodes.get(key(n.id))?.editable!==false&&g.shape==='group'&&point.x>=p.x&&point.x<=p.x+g.width&&point.y>=p.y&&point.y<=p.y+g.height;
   }).sort((a,b)=>a.NodeParams.width*a.NodeParams.height-b.NodeParams.width*b.NodeParams.height);
   const parent=groups[0],origin=parent?world.get(key(parent.id)):{x:0,y:0};
   const n=paletteNode(type,point.x-origin.x-90,point.y-origin.y-45);
@@ -2296,7 +2370,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    if(document.activeElement===document.body)connectionTrigger.current?.focus({preventScroll:true});
   });
  };
- const connectionNodes=canvasLayers?d.nodes.filter(n=>canvasLayers.nodes.get(key(n.id))?.editable):d.nodes;
+ const connectionNodes=canvasLayers||navProjection?d.nodes.filter(n=>{const id=key(n.id);return canvasLayers?.nodes.get(id)?.editable!==false&&(!navProjection||navProjection.visibleNodes.has(id)&&!navProjection.ancestorNodes.has(id));}):d.nodes;
  const canReattach=id=>editable&&d.InteractionParams.connectable&&state.layers?.edges.get(key(id))?.editable!==false;
  const selectedConnection=selectedNodes.length===0&&selectedEdges.length===1?selectedEdges[0]:null;
  const beginReattachment=(id,invoker,review=null)=>{
@@ -2458,7 +2532,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  {label:'Insert component here',action:()=>contextRun(()=>chooseComponent(api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y})))},
  {label:'Fit diagram',action:()=>run(()=>fitContent())}
  ]:[{label:'Edit label',action:()=>contextRun(()=>labelEdit(contextMenu.kind,contextMenu.id))},
- ...(contextGroup?[{label:'Edit group contents',action:()=>contextRun(()=>editGroupContents(contextMenu.id))}]:[]),
+ ...(contextGroup?[{label:'Open group view',action:()=>contextRun(()=>changeNavigation(key(contextMenu.id)))},
+  {label:'Edit group contents',action:()=>contextRun(()=>editGroupContents(contextMenu.id))}]:[]),
  ...(contextMenu.kind==='node'?[...(canConnectShape?[{label:'Add named connected shape',action:()=>contextRun(addNamedConnectedShape)}]:[]),
  {label:'Copy selection',action:()=>contextRun(copySelection)},{label:'Duplicate selection',action:()=>contextRun(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'))}]:[]),
  ...(desktopWorkspace&&contextMenu.kind==='edge'&&canReattach(contextMenu.id)?[
@@ -2574,8 +2649,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   return {ids,ordered};
  },[nodeOrderKey(d.nodes)]);
  const nodes=useMemo(()=>{
- const selectedKeys=new Set(selectedNodes.map(key));const result=[];for(const index of nodeOrder.ordered){const n=d.nodes[index];const k=nodeOrder.ids[index],flags=canvasLayers?.nodes.get(k);if(flags?.visible===false||initialVisible&&!initialVisible.has(n.id))continue;const g=n.NodeParams,canEdit=editable&&flags?.editable!==false,depth=g.z_index+(g.shape==='group'?-100:0)+(flags?.rank??0)*4096;let cached=dataCache.current.get(k);if(!cached||cached.record!==n||cached.index!==index||cached.theme!==stableTheme||cached.editable!==canEdit||cached.reader!==reader||cached.connectable!==d.InteractionParams.connectable||cached.direction!==d.LayoutParams.direction||cached.radial!==radial){const read=recordReader(store,'nodes',index,n);cached=Object.defineProperty({read,subscribe:store.subscribe,record:n,index,theme:stableTheme,scope,editable:canEdit,reader,connectable:d.InteractionParams.connectable,direction:d.LayoutParams.direction,radial,gesture:begin,resize,contentEdit},'node',{get:read,enumerable:true});dataCache.current.set(k,cached);}const selected=selectedKeys.has(k),prior=nodeCache.current.get(k),focusable=flags?.editable!==false,selectable=focusable&&d.InteractionParams.selection;if(prior&&prior.data===cached&&prior.selected===selected&&prior.zIndex===depth&&prior.selectable===selectable&&prior.focusable===focusable){result.push(prior);continue;}const wrapper={id:k,type:'diagram',data:cached,domAttributes:{'aria-labelledby':scope+'-node-name-'+k,'data-de-layer-locked':focusable?undefined:''},position:{x:g.x,y:g.y},width:g.width,height:g.height,measured:{width:g.width,height:g.height},handles:projectedHandles(n,d.LayoutParams.direction,radial),style:{width:g.width,height:g.height,pointerEvents:(['group','sector','path'].includes(g.shape)||n.metadata?.projectedOpacity===0)?'none':undefined},parentId:g.parent===null?undefined:key(g.parent),selected,zIndex:depth,draggable:canEdit,connectable:canEdit&&d.InteractionParams.connectable,selectable,focusable};nodeCache.current.set(k,wrapper);result.push(wrapper);}if(nodeCache.current.size!==result.length){const keep=new Set(result.map(n=>n.id));for(const k of nodeCache.current.keys())if(!keep.has(k)){nodeCache.current.delete(k);dataCache.current.delete(k);}}return result;
-},[nodeOrder,nodeProjection,initialVisible,stableTheme,editable,reader,d.InteractionParams.connectable,d.LayoutParams.direction,radial,selectedNodes,canvasLayers,d.InteractionParams.selection]);
+ const selectedKeys=new Set(selectedNodes.map(key));const result=[];for(const index of nodeOrder.ordered){const n=d.nodes[index];const k=nodeOrder.ids[index],flags=canvasLayers?.nodes.get(k);if(flags?.visible===false||navProjection&&!navProjection.visibleNodes.has(k)||initialVisible&&!initialVisible.has(n.id))continue;const g=n.NodeParams,ancestor=navProjection?.ancestorNodes.has(k)===true,summary=!!navProjection&&g.shape==='group'&&!ancestor,groupCount=summary?navProjection.counts.get(k):undefined,canEdit=editable&&!ancestor&&flags?.editable!==false,depth=g.z_index+(g.shape==='group'?-100:0)+(flags?.rank??0)*4096;let cached=dataCache.current.get(k);if(!cached||cached.record!==n||cached.index!==index||cached.theme!==stableTheme||cached.editable!==canEdit||cached.reader!==reader||cached.connectable!==d.InteractionParams.connectable||cached.direction!==d.LayoutParams.direction||cached.radial!==radial){const read=recordReader(store,'nodes',index,n);cached=Object.defineProperty({read,subscribe:store.subscribe,record:n,index,theme:stableTheme,scope,editable:canEdit,reader,connectable:d.InteractionParams.connectable,direction:d.LayoutParams.direction,radial,gesture:begin,resize,contentEdit},'node',{get:read,enumerable:true});dataCache.current.set(k,cached);}const selected=selectedKeys.has(k),prior=nodeCache.current.get(k),focusable=!ancestor&&flags?.editable!==false,selectable=focusable&&d.InteractionParams.selection;if(prior&&prior.data===cached&&prior.selected===selected&&prior.zIndex===depth&&prior.selectable===selectable&&prior.focusable===focusable&&prior.domAttributes['data-nav-ancestor']===(ancestor?'':undefined)&&prior.domAttributes['data-nav-group']===(summary?'':undefined)&&prior.domAttributes['data-nav-count']===groupCount){result.push(prior);continue;}const wrapper={id:k,type:'diagram',data:cached,domAttributes:{'aria-labelledby':scope+'-node-name-'+k,'data-de-layer-locked':flags?.editable===false?'':undefined,'data-nav-ancestor':ancestor?'':undefined,'data-nav-group':summary?'':undefined,'data-nav-count':groupCount,'aria-hidden':ancestor?'true':undefined},position:{x:g.x,y:g.y},width:g.width,height:g.height,measured:{width:g.width,height:g.height},handles:projectedHandles(n,d.LayoutParams.direction,radial),style:{width:g.width,height:g.height,pointerEvents:(['group','sector','path'].includes(g.shape)||n.metadata?.projectedOpacity===0)?'none':undefined},parentId:g.parent===null?undefined:key(g.parent),selected,zIndex:depth,draggable:canEdit,connectable:canEdit&&d.InteractionParams.connectable,selectable,focusable};nodeCache.current.set(k,wrapper);result.push(wrapper);}if(nodeCache.current.size!==result.length){const keep=new Set(result.map(n=>n.id));for(const k of nodeCache.current.keys())if(!keep.has(k)){nodeCache.current.delete(k);dataCache.current.delete(k);}}return result;
+},[nodeOrder,nodeProjection,initialVisible,navProjection,stableTheme,editable,reader,d.InteractionParams.connectable,d.LayoutParams.direction,radial,selectedNodes,canvasLayers,d.InteractionParams.selection]);
  useEffect(()=>{const dbl=event=>{const click=captionClick.current;if(!click||!api._canvas?.contains(event.target)||performance.now()-click.time>700||Math.abs(event.clientX-click.x)+Math.abs(event.clientY-click.y)>8||!(store.snapshot().mode==='author'&&store.get().EditorParams.editable))return;const edge=store.get().edges.find(e=>key(e.id)===key(click.id));if(!edge)return;event.preventDefault();event.stopImmediatePropagation();captionClick.current=null;store.select([],[edge.id]);setActive({kind:'edge',key:key(edge.id)});setEditing({kind:'edge',id:edge.id,label:edge.label,revision:store.getRevision()});};window.addEventListener('dblclick',dbl,true);return()=>{captionCleanup.current?.();window.removeEventListener('dblclick',dbl,true);};},[]);
 
  const startLabelDrag=(event,id)=>{if(!(store.snapshot().mode==='author'&&store.get().EditorParams.editable)||event.button!==0)return;event.preventDefault();event.stopPropagation();captionCleanup.current?.();const before=clone(store.get()),revision=store.getRevision(),edge=before.edges.find(e=>key(e.id)===key(id)),x=event.clientX,y=event.clientY,zoom=api.flow.getZoom(),pointer=event.pointerId;let moved=false;store.select([],[id]);setActive({kind:'edge',key:key(id)});
@@ -2616,7 +2691,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   return value;
  },[preparingRoutes,projectionKey(routingSource.nodes),projectionKey(routingSource.edges),routingSource.ThemeParams.font_family]);
  const edges=useMemo(()=>{const selectedKeys=new Set(selectedEdges.map(key)),result=[];for(let index=0;index<d.edges.length;index++){const e=d.edges[index];if(initialVisible&&(!initialVisible.has(e.source)||!initialVisible.has(e.target)))continue;const k=key(e.id),flags=canvasLayers?.edges.get(k),canEdit=editable&&flags?.editable!==false,depth=e.EdgeParams.z_index+(flags?.rank??0)*4096;
- if(flags?.visible===false)continue;
+ if(flags?.visible===false||navProjection&&!navProjection.visibleEdges.has(k))continue;
  const selected=selectedKeys.has(k);if(visibleEndpoints&&!selected&&(hubNodes.has(e.source)||hubNodes.has(e.target))&&(!visibleEndpoints.has(e.source)||!visibleEndpoints.has(e.target)))continue;const source=key(e.source),target=key(e.target);
  const facing=radialGeometry&&radialSides(e,radialGeometry.nodes.get(source),radialGeometry.world.get(source),radialGeometry.nodes.get(target),radialGeometry.world.get(target));
  const sourceHandle=e.EdgeParams.source_port!==null?'p-'+e.EdgeParams.source_port:facing?'a-'+facing[0]:'p-__source';
@@ -2631,10 +2706,19 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   if(current!==edge||(revision!==undefined&&store.getRevision()!==revision))fail('Connection changed during waypoint edit; retry');
   store.commit(update(doc,{target:edge.id,kind:'edge',EdgeParams:{...edge.EdgeParams,waypoints}}),'edit waypoints');
  }),moveLabel:(id,dx,dy)=>run(()=>{const next=clone(store.get()),edge=next.edges.find(e=>key(e.id)===key(id));edge.EdgeParams.label_offset_x+=dx;edge.EdgeParams.label_offset_y+=dy;flushSync(()=>store.commit(next,'move caption'));}),labelEdit:id=>labelEdit('edge',id)},'edge',{get:read,enumerable:true}),selected,zIndex:depth,selectable:flags?.editable!==false&&d.InteractionParams.selection,focusable:flags?.editable!==false,reconnectable:canEdit&&d.InteractionParams.connectable};edgeCache.current.set(k,wrapper);result.push(wrapper);}if(edgeCache.current.size!==result.length){const keep=new Set(result.map(e=>e.id));for(const k of edgeCache.current.keys())if(!keep.has(k))edgeCache.current.delete(k);}
+ if(navProjection)for(const link of navProjection.summary){
+  const marked={type:MarkerType.ArrowClosed,color:stableTheme.accent};
+  result.push({id:'de-summary:'+link.identity,source:link.from,target:link.to,type:'smoothstep',
+   className:'de-navigation-summary',sourceHandle:'p-__source',targetHandle:'p-__target',
+   markerStart:link.direction==='bidirectional'?marked:undefined,
+   markerEnd:link.direction!=='undirected'?marked:undefined,selectable:false,focusable:false,reconnectable:false,
+   interactionWidth:0,zIndex:20,style:{stroke:stableTheme.accent,strokeWidth:3,strokeDasharray:'8 5'},
+   ariaLabel:link.count+' declared '+(link.count===1?'connection':'connections'),data:{summary:true}});
+ }
  const previous=edgeList.current;
  if(previous.length===result.length&&previous.every((edge,i)=>edge===result[i]))return previous;
  edgeList.current=result;
- return result;},[edgeProjection,initialVisible,stableTheme,editable,selectedEdges,visibleEndpoints,hubNodes,radialGeometry,canvasLayers,d.InteractionParams.selection,d.InteractionParams.connectable]);
+ return result;},[edgeProjection,initialVisible,navProjection,stableTheme,editable,selectedEdges,visibleEndpoints,hubNodes,radialGeometry,canvasLayers,d.InteractionParams.selection,d.InteractionParams.connectable]);
 
  function exportFile(type){if(['mermaid','dot','drawio','bpmn'].includes(type))return exportInterchange(store.get(),type).then(raw=>download('diagram.'+(type==='mermaid'?'mmd':type),raw,'text/plain')); if(type==='preview'){setPreview(code(store.get(),format,codeMode));return;}if(type==='python'||type==='r')download('diagram.'+(type==='python'?'py':'R'),code(store.get(),type,codeMode));else if(type==='json')download('diagram.json',stringifyData(store.get(),2),'application/json');else if(type==='html')download('diagram.html',html(store.get(),store.snapshot().mode),'text/html');else if(type==='svg')download('diagram.svg',svg(store.get()),'image/svg+xml');else if(type==='png')return png(store.get()).then(blob=>download('diagram.png',blob,'image/png'));}
 
@@ -2667,11 +2751,12 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   if(!reader&&document.activeElement?.matches('.react-flow__'+kind)&&document.activeElement.dataset.id===id)
    setActive({kind,key:id});
  };
- const currentHandlers={onMoveStart:event=>{if(event?.sync)return;if(event){fitRequest.current++;fitStage.current?.dispose();}if(!reader)viewportGesture.current=store.get();},
+ const currentHandlers={onMoveStart:event=>{if(event?.sync)return;if(event){fitRequest.current++;fitStage.current?.dispose();}if(!reader&&!navProjection)viewportGesture.current=store.get();},
  onMoveEnd:(event,v)=>{
    // React Flow signals controlled prop synchronization separately from navigation.
    if(event?.sync)return;
   if(reader){store.view(v);return;}
+  if(navProjection)return;
   const before=viewportGesture.current;
   viewportGesture.current=null;
   if(!before)return;
@@ -2823,7 +2908,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   });
  }}>Cancel arrangement</button>;
  const layoutTools=<><button data-studio-command="Diagram" {...named("Fit labels",!editable||!d.nodes.length)} onClick={()=>run(()=>store.commit(fitLabels(store.get(),selectedNodes.length?selectedNodes:null),'fit labels'))}>Fit labels</button><button ref={arrangeControl} data-studio-command="Diagram" {...named("Arrange",!editable||arranging)} onClick={()=>run(()=>api.Layout())}>Arrange</button><button data-studio-command="Diagram" {...named("Arrange selection",!editable||arranging||!selectedNodes.length)} onClick={()=>run(()=>api.Layout(selectedNodes))}>Arrange selection</button>{!desktopAuthor&&cancelLayout}<button data-studio-command="Diagram" {...named("Fit containers",!editable||!d.nodes.some(n=>n.NodeParams.shape==='group'))} onClick={()=>run(()=>store.commit(fitContainers(store.get()),'fit containers'))}>Fit containers</button><button data-studio-command="Diagram" {...named("Separate captions",!editable||!d.edges.some(e=>e.label),{title:"Move conflicting captions only; leaves nodes and endpoints unchanged"})} onClick={()=>run(()=>api.SeparateCaptions(selectedEdges.length?selectedEdges:null))}>Separate captions</button></>;
- const fitControl=<button data-studio-command="Diagram" {...named("Fit")} onClick={()=>fitContent()}>Fit</button>;
+ const fitControl=<button data-studio-command="Diagram" {...named("Fit")} onClick={fitNavigation}>Fit</button>;
  const arrangeReviewTools=<>
   {desktopWorkspace&&<button ref={slidePreviewControl} data-studio-command="Diagram" {...named("Preview slide layout",!editable||arranging||d.nodes.length<2||d.nodes.length>75)} onClick={()=>startSlidePreview()}>Preview slide layout</button>}
   <button data-studio-command="Diagram" {...named("Check connector routes")} onClick={checkRoutes}>Check connector routes</button>
@@ -2892,7 +2977,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  <button {...named("Move section to group")} onClick={beginSectionTransfer}>Move section to group</button>}{replaceable&&<label>Change shape <select aria-label="Change shape" value={selectedShape.NodeParams.shape}
  onChange={event=>run(()=>api.ReplaceShape(selectedShape.id,event.target.value,store.getRevision()))}>
  {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<><button {...named("Remove step and reconnect")} onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button><button {...named("Move to another connection")} onClick={()=>beginTransfer(selectedNodes[0])}>Move to another connection</button><button {...named("Move step earlier")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'earlier'))}>Move step earlier</button><button {...named("Move step later")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'later'))}>Move step later</button></>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button {...named("Insert step")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button {...named("Insert step and make room")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>;
- return <div className={"de-app"+(reader?" de-reader":"")+(desktopWorkspace?" de-desktop-workspace":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(focusWorkspace(e)||e.target.closest('input,textarea,select,[contenteditable]'))return;if(e.key==='Escape'&&canvasTools.current?.matches(':popover-open'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(desktopWorkspace&&editable&&!e.defaultPrevented&&!e.nativeEvent.isComposing&&api._canvas?.contains(e.target)&&!e.target.closest('dialog[open],.de-context-menu')&&!command&&!e.altKey&&!e.shiftKey&&e.key==='F2'&&selectedNodes.length+selectedEdges.length===1){e.preventDefault();labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0]);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select(d.nodes.filter(n=>n.NodeParams.parent===null).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitContent());}else if(e.key==='Home'){e.preventDefault();fitContent();}}}>
+ return <div className={"de-app"+(reader?" de-reader":"")+(desktopWorkspace?" de-desktop-workspace":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-navigation={navProjection?navLink===null?'level':'connection':undefined} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height,...(navProjection&&{'--de-nav-zoom':nav.viewport.zoom})}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(focusWorkspace(e)||e.target.closest('input,textarea,select,[contenteditable]'))return;if(e.key==='Escape'&&canvasTools.current?.matches(':popover-open'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(desktopWorkspace&&editable&&!e.defaultPrevented&&!e.nativeEvent.isComposing&&api._canvas?.contains(e.target)&&!e.target.closest('dialog[open],.de-context-menu')&&!command&&!e.altKey&&!e.shiftKey&&e.key==='F2'&&selectedNodes.length+selectedEdges.length===1){e.preventDefault();labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0]);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select((navProjection?navProjection.members.filter(n=>navProjection.visibleNodes.has(key(n.id))):d.nodes.filter(n=>n.NodeParams.parent===null)).filter(n=>canvasLayers?.nodes.get(key(n.id))?.editable!==false).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitNavigation());}else if(e.key==='Home'){e.preventDefault();if(navProjection)changeNavigation(null);else fitContent();}}}>
 
  {(!desktopAuthor||!d.EditorParams.toolbar)&&<header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div>{motionControl}{focusSelection}{scenarioControl}{printControl}{reader?<><button data-studio-command="Diagram" {...named("Fit")} onClick={()=>run(fitContent)}>Fit</button><button {...named("Home")} onClick={()=>run(()=>api.Home())}>Home</button></>:<><button {...named("Undo",!editable||!state.undo)} onClick={()=>run(()=>store.history('undo'))}>Undo</button><button {...named("Redo",!editable||!state.redo)} onClick={()=>run(()=>store.history('redo'))}>Redo</button>{!desktopWorkspace&&<button {...named("Properties",false,{"aria-expanded":inspectorVisible,"aria-pressed":inspectorVisible,title:"Show or hide diagram properties"})} onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button>}<button {...named("Save")} onClick={()=>run(()=>exportFile('json'))}>Save</button><button {...named("Open")} onClick={()=>file.current.click()}>Open</button></>}</div></header>}
  {desktopWorkspace&&!reader&&<div className="de-dock-controls">
@@ -2913,6 +2998,11 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   {creationTools}
   {desktopAuthor?<>
    {fitControl}{cancelLayout}
+   {d.nodes.some(node=>node.NodeParams.shape==='group')&&
+    <button type="button" data-studio-command="Diagram" data-studio-command-aliases="collapse groups navigate inspect hierarchy"
+     aria-pressed={!!navProjection} onClick={()=>navProjection?stopNavigation():changeNavigation(null)}>
+     {navProjection?'Full diagram':'Explore groups'}
+    </button>}
    <button ref={canvasToolsButton} type="button" popoverTarget={toolsId} data-de-canvas-tools>Canvas tools</button>
    <div ref={canvasTools} id={toolsId} popover="auto" className="de-desktop-tools" onKeyDown={event=>{
     if(event.key==='Escape'&&!event.defaultPrevented)event.stopPropagation();
@@ -2964,6 +3054,12 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    <><strong>{selectedNodes.length} nodes / {selectedEdges.length} connections</strong>{selectionEditButton}{editLabel}{quickStyles}{copyStyles}{reattach}{selectionTools}</>}
  </div>}
 
+ {navProjection&&<div className="de-navigation-context">
+  <button type="button" onClick={()=>chooseDock('navigate')}>Navigation</button>
+  <span role="status">{navLink!==null?'Tracing one connection':navProjection.trail.map(node=>node.label||node.id).join(' / ')||'Overview'}
+   {' · '}{navProjection.targets.length} objects at this level
+   {navProjection.summary.length>0?' · Dashed lines summarize connections between groups':''}</span>
+ </div>}
  <div className={'de-workspace' +(!inspectorVisible?' de-no-inspector':'')} data-dock={bottomDock?'bottom':'side'}><div className="de-canvas" ref={v=>api._canvas=v} role="region" aria-label="Diagram canvas" tabIndex={desktopWorkspace&&!reader?0:-1} onKeyDownCapture={event=>{
   if(event.key!=='Enter'||!event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||!canConnectShape)return;
   const target=event.target;
@@ -2982,7 +3078,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  {/* Geometry changes refresh visible paths without reinstalling the full
      React Flow edge collection and its connection indexes. */}
- <svg aria-hidden="true" width="0" height="0" style={{position:"absolute",pointerEvents:"none"}}><defs><Marker id={scope+"-default-arrow"} shape={schema.params.EdgeParams.arrowhead.default} color={stableTheme.accent} size={schema.params.EdgeParams.arrow_size.default}/></defs></svg><RoutingContext.Provider value={routing}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={flow=>{api.flow=flow;api._afterFlowInit?.();}} defaultViewport={d.ViewportParams} viewport={viewport} onMoveStart={flowEvents.onMoveStart} onMoveEnd={flowEvents.onMoveEnd} onViewportChange={v=>{if(reader){store.view(v);return;}const current=store.get(),next=moveOwnedViewport(current,v);if(next!==current)store.live(next);}}
+ <svg aria-hidden="true" width="0" height="0" style={{position:"absolute",pointerEvents:"none"}}><defs><Marker id={scope+"-default-arrow"} shape={schema.params.EdgeParams.arrowhead.default} color={stableTheme.accent} size={schema.params.EdgeParams.arrow_size.default}/></defs></svg><RoutingContext.Provider value={routing}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={flow=>{api.flow=flow;api._afterFlowInit?.();}} defaultViewport={d.ViewportParams} viewport={viewport} onMoveStart={flowEvents.onMoveStart} onMoveEnd={flowEvents.onMoveEnd} onViewportChange={v=>{if(reader){store.view(v);return;}if(navProjection){setNavigation(current=>current&&Object.keys(v).some(k=>v[k]!==current.viewport[k])?{...current,viewport:v}:current);return;}const current=store.get(),next=moveOwnedViewport(current,v);if(next!==current)store.live(next);}}
 
  onNodesChange={flowEvents.onNodesChange}
 
@@ -2990,8 +3086,8 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  onNodeDragStart={flowEvents.onNodeDragStart} onNodeDrag={flowEvents.onNodeDrag} onNodeDragStop={flowEvents.onNodeDragStop}
 
- onPaneContextMenu={e=>openContext(e)} onNodeContextMenu={(e,n)=>openContext(e,'node',n.data.node.id)} onEdgeContextMenu={(e,n)=>openContext(e,'edge',n.data.edge.id)}
- onNodeClick={(_,n)=>{if(n.focusable!==false)setActive({kind:'node',key:n.id});}} onNodeDoubleClick={(_,n)=>{if(n.data.editable)labelEdit('node',n.data.node.id);}} onEdgeDoubleClick={(_,e)=>{if(e.data.editable)labelEdit('edge',e.data.edge.id);}} onEdgeClick={(_,e)=>{if(e.focusable!==false)setActive({kind:'edge',key:e.id});}} onPaneClick={()=>setActive({kind:'diagram',key:''})}
+ onPaneContextMenu={e=>openContext(e)} onNodeContextMenu={(e,n)=>openContext(e,'node',n.data.node.id)} onEdgeContextMenu={(e,n)=>{if(!n.data.summary)openContext(e,'edge',n.data.edge.id);}}
+ onNodeClick={(_,n)=>{if(n.focusable!==false)setActive({kind:'node',key:n.id});}} onNodeDoubleClick={(_,n)=>{if(navProjection&&n.data.node.NodeParams.shape==='group')changeNavigation(n.id);else if(n.data.editable)labelEdit('node',n.data.node.id);}} onEdgeDoubleClick={(_,e)=>{if(e.data.editable)labelEdit('edge',e.data.edge.id);}} onEdgeClick={(_,e)=>{if(!e.data.summary&&e.focusable!==false)setActive({kind:'edge',key:e.id});}} onPaneClick={()=>setActive({kind:'diagram',key:''})}
 
  isValidConnection={flowEvents.isValidConnection} onConnect={flowEvents.onConnect}
  onConnectEnd={(_,final)=>{if(reconnecting.current===null)reportConnectionEnd(final);}} onReconnectStart={(_,edge)=>{reconnecting.current=edge.data.edge.id;}} onReconnectEnd={(_event,edge,_side,final)=>{reportConnectionEnd(final,edge.data.edge.id);reconnecting.current=null;}}
@@ -3000,7 +3096,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
 
  nodesDraggable={editable} nodesConnectable={editable&&d.InteractionParams.connectable} edgesReconnectable={editable&&d.InteractionParams.connectable} connectionMode={ConnectionMode.Loose} elementsSelectable={d.InteractionParams.selection} panOnDrag={d.InteractionParams.pan?(reader?[0,1,2]:[1,2]):false} selectionOnDrag={!reader&&d.InteractionParams.selection} multiSelectionKeyCode={['Control','Meta','Shift']} deleteKeyCode={null} minZoom={d.InteractionParams.min_zoom} maxZoom={d.InteractionParams.max_zoom} snapToGrid={d.LayoutParams.snap} snapGrid={snapGrid} zIndexMode={canvasLayers?'manual':'basic'} onlyRenderVisibleElements proOptions={{hideAttribution:false}}>
 
- {d.EditorParams.grid_visible&&<Background color={t.grid} gap={d.LayoutParams.grid}/>}<Controls showInteractive={false} showFitView={!reader}/>{d.EditorParams.minimap&&!compact&&<MiniMap style={{width:100,height:64}} pannable zoomable nodeColor={t.accent} maskColor={d.ThemeParams.mode==='ink'?'#10212c99':'#f4f7fb99'}/>}
+ {d.EditorParams.grid_visible&&<Background color={t.grid} gap={d.LayoutParams.grid}/>}<Controls showInteractive={false} showFitView={!reader&&!navProjection}/>{d.EditorParams.minimap&&!compact&&<MiniMap style={{width:100,height:64}} pannable zoomable nodeColor={t.accent} maskColor={d.ThemeParams.mode==='ink'?'#10212c99':'#f4f7fb99'}/>}
 
  </ReactFlow></RoutingContext.Provider>{guides.map((g,i)=>{const canvas=api._canvas?.getBoundingClientRect(),p=api.flow.flowToScreenPosition({x:g.axis==='x'?g.value:0,y:g.axis==='y'?g.value:0});return <div key={i} className={'de-guide de-guide-'+g.axis} style={g.axis==='x'?{left:p.x-(canvas?.left||0)}:{top:p.y-(canvas?.top||0)}}/>;})}<div className="de-fit-status" ref={fitStatus} role="status"/><div className="de-hint">{!canvasReady?(preparingRoutes?"Preparing full canvas and obstacle routes":"Preparing full canvas"):routingSource!==d?"Obstacle routes settle after the move":reader?"Drag background to pan | Scroll to zoom | Home restores authored view":desktopWorkspace?"F6 switches workspace areas | Shift+Enter adds a connected shape":"Double-click edits labels | Ctrl/Cmd C/V/D | Shift selects | Space/right-drag pans"}</div></div>{desktopWorkspace?<><div className="de-properties-divider" hidden={!inspectorVisible} role="separator" tabIndex={0}
   aria-label="Resize authoring panel" aria-orientation={bottomDock?'horizontal':'vertical'} aria-controls={scope+'-properties'}
@@ -3019,6 +3115,12 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-find'} data-workspace-panel="find" id={scope+'-pane-find'} hidden={shownDock!=='find'}>
    {routeReport&&<RouteProblems key={routeReport.baseline.openVersion+':'+state.openVersion+':'+routeReport.count} report={routeReport} state={state} layers={canvasLayers} reveal={reveal} restore={restoreRoute} separate={separateReviewedCaption} recheck={checkRoutes} dismiss={()=>{setRouteReport(null);requestAnimationFrame(()=>desktopRoot?.querySelector('[data-workspace-panel="find"] input')?.focus());}}/>}
    <DiagramExplorer key={state.openVersion} doc={d} reveal={reveal} editObject={editable?editFoundObject:null} reader={reader} docked shown={shownDock==='find'} layers={canvasLayers} selection={state.selection} focusCanvas={()=>api._canvas?.focus()}/>
+  </div>
+  <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-navigate'} data-workspace-panel="navigate"
+   id={scope+'-pane-navigate'} hidden={shownDock!=='navigate'}>
+   <NavigationPanel key={state.openVersion+':'+navScope} index={navIndex} projection={navProjection}
+    active={!!navProjection} connection={navLink} change={changeNavigation} trace={edge=>changeNavigation(navScope,edge)}
+    select={selectFromNavigation} edit={editable?editFoundObject:null} close={()=>stopNavigation()} fit={fitNavigation}/>
   </div>
  </aside></>:properties}</div>
 

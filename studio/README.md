@@ -88,6 +88,14 @@ Choose **Apply build as one edit** to accept the proposal. Undo and Redo use the
 
 PowerPoint editable objects and fidelity are documented in the [PowerPoint guide](../docs/POWERPOINT.md). For native diagram documents with multiple pages, use the [DiagramEngine library APIs](../docs/API.md) and the document editor. Studio's project shell opens one diagram at a time.
 
+## Explore large diagrams
+
+Choose **Explore groups** to see one level of the existing diagram. The **Navigate** panel lists that level’s objects. Open a group to see its direct contents, or use the breadcrumbs to return to a parent. Group headers stay readable in the overview while detailed shapes appear as you open their group.
+
+Dashed lines summarize declared connections between visible groups. Switch to **Connections** to see each actual link between branches or outside the current group. Open a connection to inspect its original endpoints. **Back to level** restores the previous view, and **Return to full diagram** restores the original camera and selection. The **Find** panel still searches the whole diagram by label or typed ID.
+
+Use **Edit** beside a shape to open its regular properties. Edits apply to the same native diagram and use the usual Undo, Redo and Save. Navigation views are temporary and publication still uses the full diagram.
+
 ## Publish a multi-page diagram
 
 Choose **Export diagram**, select **Editable PowerPoint**, and choose **Multi-scale publication** for linked levels of detail. The deck and HTML reader share the same native overview, component and relationship views, and exact original appendix. Search for original objects and trace their connections in the reader. This workflow uses the installed DiagramEngine Python package with its slides dependencies and the Node runtime embedded in Studio. [Multi-scale publication guide](../docs/MULTISCALE-PUBLICATION.md)
