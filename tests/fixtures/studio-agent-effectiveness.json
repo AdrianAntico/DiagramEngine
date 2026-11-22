@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "baseline": "2c1d71daae8909d0a5edd9c3d7465910a8e3364d",
+  "cases": [
+    {
+      "id": "text-small",
+      "category": "text-to-diagram",
+      "difficulty": "simple",
+      "input": "blank",
+      "request": "Create a two-stage workflow named Sample accession. Create two new steps named Register vial and Check barcode. Connect Register vial to Check barcode, with no other steps or links.",
+      "expect": {
+        "labels": ["Register vial", "Check barcode"],
+        "relationships": [["Register vial", "Check barcode"]]
+      }
+    },
+    {
+      "id": "text-pipeline",
+      "category": "text-to-diagram",
+      "difficulty": "intermediate",
+      "input": "blank",
+      "request": "Create a technical data pipeline with exactly these seven steps: Receive samples, Validate schema, Quarantine batches, Build features, Train model, Approve model, Publish package. The directed connections are Receive samples to Validate schema, Validate schema to Quarantine batches, Validate schema to Build features, Build features to Train model, Train model to Approve model, and Approve model to Publish package. Preserve the branch. Do not include any other step or connector.",
+      "expect": {
+        "labels": ["Receive samples", "Validate schema", "Quarantine batches", "Build features", "Train model", "Approve model", "Publish package"],
+        "relationships": [["Receive samples", "Validate schema"], ["Validate schema", "Quarantine batches"], ["Validate schema", "Build features"], ["Build features", "Train model"], ["Train model", "Approve model"], ["Approve model", "Publish package"]]
+      }
+    },
+    {
+      "id": "text-recovery-network",
+      "category": "text-to-diagram",
+      "difficulty": "difficult",
+      "input": "blank",
+      "request": "Create a recovery network with these eleven exact component labels: Regional intake, Event ledger, Detection service, Audit sink, Triage console, Permit service, Repair queue, Recovery worker, Spare vault, Health probe, Closeout desk. Draw only these directed connections: Regional intake to Event ledger; Event ledger to Detection service and Audit sink; Detection service to Triage console; Triage console to Permit service and Audit sink; Permit service to Repair queue; Repair queue to Recovery worker; Spare vault to Recovery worker; Recovery worker to Health probe; Health probe to Closeout desk and Audit sink. Keep every specified link, with no invented data flows.",
+      "expect": {
+        "labels": ["Regional intake", "Event ledger", "Detection service", "Audit sink", "Triage console", "Permit service", "Repair queue", "Recovery worker", "Spare vault", "Health probe", "Closeout desk"],
+        "relationships": [["Regional intake", "Event ledger"], ["Event ledger", "Detection service"], ["Event ledger", "Audit sink"], ["Detection service", "Triage console"], ["Triage console", "Permit service"], ["Triage console", "Audit sink"], ["Permit service", "Repair queue"], ["Repair queue", "Recovery worker"], ["Spare vault", "Recovery worker"], ["Recovery worker", "Health probe"], ["Health probe", "Closeout desk"], ["Health probe", "Audit sink"]]
+      }
+    },
+    {
+      "id": "conversational-edit",
+      "category": "conversational-editing",
+      "difficulty": "intermediate",
+      "input": "reservoir",
+      "selection": { "nodes": ["review", "hold"], "edges": [] },
+      "request": "In the selected shapes, rename Review history to Review instrument history and rename Hold sample to Hold sample for a second reading. Bold the label in both shapes. Keep every connection and all existing coordinates unchanged. Do not edit other shapes.",
+      "expect": {
+        "same_edges": true,
+        "same_nonselected": true,
+        "same_geometry": true,
+        "node_fields": [
+          ["review", "label", "Review instrument history"],
+          ["hold", "label", "Hold sample for a second reading"],
+          ["review", "NodeStyleParams.font_weight", "bold"],
+          ["hold", "NodeStyleParams.font_weight", "bold"]
+        ]
+      }
+    },
+    {
+      "id": "reference-harbor",
+      "category": "complex-image-reconstruction",
+      "difficulty": "difficult",
+      "external": "harbor-resilience",
+      "request": "Reconstruct the harbor network from its raster, preserving directed attachments and the measured group nesting. Crossing strokes are not junctions. Score against the independent native annotation."
+    },
+    {
+      "id": "layout-refinement",
+      "category": "layout-and-visual-refinement",
+      "difficulty": "intermediate",
+      "input": "overlap",
+      "selection": { "nodes": ["review", "hold"], "edges": [] },
+      "refineOnly": true,
+      "vision": true,
+      "request": "Separate both overlapping selected boxes, using editable local positioning. Keep each other shape, label, and connection unchanged. Make both selected labels legible.",
+      "expect": { "same_edges": true, "same_labels": true, "same_nonselected": true, "overlaps_removed": true }
+    },
+    {
+      "id": "connector-correction",
+      "category": "connector-and-topology-correction",
+      "difficulty": "intermediate",
+      "input": "miswired",
+      "selection": { "nodes": ["review", "release"], "edges": ["read-review"] },
+      "request": "Correct the selected connector so it goes from Read sensor to Review history. Keep its identity, caption, source attachment, route style, and all other connectors unchanged. The selected link currently points at Release result.",
+      "expect": { "edge_fields": [["read-review", "target", "review"]], "only_edge_fields": [["read-review", "target"]], "same_nonselected": true }
+    },
+    {
+      "id": "hierarchical-grouping",
+      "category": "hierarchical-grouping",
+      "difficulty": "difficult",
+      "input": "reservoir",
+      "request": "Make a group titled Measurements around Read sensor and Review history. Make a second group titled Escalation around Hold sample and Notify operator. Nest both new groups inside a single Reservoir quality group. Keep Release result outside all of these groups. Preserve all original directed links.",
+      "expect": {
+        "same_edges": true,
+        "same_original_labels": true,
+        "groups": [
+          ["Measurements", "Reservoir quality"], ["Escalation", "Reservoir quality"], ["Reservoir quality", null]
+        ],
+        "memberships": [
+          ["read", "Measurements"], ["review", "Measurements"], ["hold", "Escalation"], ["notify", "Escalation"], ["release", null]
+        ]
+      }
+    },
+    {
+      "id": "source-refresh",
+      "category": "source-aware-maintenance",
+      "difficulty": "difficult",
+      "input": "source",
+      "refineOnly": true,
+      "request": "Review the updated Basin Reader source manifest. Keep the new Marsh Parser declaration and its source relationship. Preserve the hand-authored emphasis and selection color on the project node and the exact original declarations. Do not invent dependencies.",
+      "expect": { "prepared_source_retained": true }
+    },
+    {
+      "id": "motion-authoring",
+      "category": "motion-and-animation",
+      "difficulty": "intermediate",
+      "input": "shuttle",
+      "request": "Animate Shuttle carrier horizontally from local x=100 at time zero to x=340 at precisely 3 seconds. Use linear interpolation. Keep the scene's static geometry, all attachments, and all other objects unchanged. The midpoint should be x=220 at 1.5 seconds.",
+      "expect": {
+        "same_edges": true,
+        "same_nodes": true,
+        "motion": ["carrier", "x", [[0, 100], [1.5, 220], [3, 340]]]
+      }
+    },
+    {
+      "id": "multi-page",
+      "category": "multi-page-publication",
+      "difficulty": "difficult",
+      "input": "reservoir-groups",
+      "request": "Prepare a multi-page technical briefing from the current reservoir diagram, with one overview and detail pages for both technical groups. Include an exact original graph appendix. Keep the active native document unchanged.",
+      "expect": { "publication_pages": 4, "exact_appendix": true, "same_document": true }
+    },
+    {
+      "id": "editable-powerpoint",
+      "category": "editable-powerpoint",
+      "difficulty": "intermediate",
+      "input": "reservoir",
+      "request": "Prepare editable PowerPoint slides from this diagram. Keep the native shapes, all connected endpoints, and the exact original graph appendix. Do not rewrite the source diagram.",
+      "expect": { "publication_pages": 2, "exact_appendix": true, "same_document": true, "pptx": true }
+    }
+  ]
+}
