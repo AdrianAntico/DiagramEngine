@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from .raster_block_arrows import block_arrow_routes, chromatic_backdrop
 from .raster_boundary_routes import boundary_routes
-from .raster_chromatic_frames import chromatic_frames, read_frame_titles
+from .raster_chromatic_frames import aligned_card_frames, chromatic_frames, read_frame_titles
 from .raster_diagonals import curved_oval_routes, diagonal_oval_routes
 from .raster_hollow_dashes import hollow_dashed_routes
 from .raster_neutral_frames import _Frame, neutral_frames
@@ -1461,7 +1461,7 @@ def _annotate_branches(branches, unassigned):
 
 
 def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stroke_observations=None,
-                 *, outlines=None, inverted=False, block_context=None):
+                 *, outlines=None, inverted=False, block_context=None, card_frames=frozenset()):
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
     cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
     sketches = {i for i, model in (outlines or {}).items() if model.points is not None}
@@ -1599,6 +1599,10 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 edge["uncertainty"] = "Review the measured arrowhead and both attachments."
         if wall_contact is not None:
             edge["uncertainty"] = "Review both panel attachments and the measured arrowhead across the visible gap."
+            # The native SVG marker scales with shaft width. Keep the
+            # observed head length in proportion to the measured core.
+            lengths = [length for length in measured_head[0] if length]
+            edge["arrow_size"] = round(max(3, min(30, float(np.median(lengths)) / width)), 3)
         connections.append(edge)
         recorded.add(key)
         if path is not None and measured_head is None:
@@ -1628,7 +1632,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                    route.path, dashes=dashes, measured_head=(heads, shape))
 
     def record_boundary_routes():
-        for route, heads, shape, evidence in boundary_routes(boxes, outlines or {}, containers, rgb, np, runs, color):
+        cards = {i for i, box in enumerate(boxes) if box in card_frames}
+        for route, heads, shape, evidence in boundary_routes(boxes, outlines or {}, containers, rgb, np, runs, color, cards):
             axis = "horizontal" if route.anchors[0]["side"] == "right" else "vertical"
             record(axis, route.layers, route.anchors, route.heads, route.color, route.width, route.path,
                    measured_head=(heads, shape), wall_contact=evidence)
@@ -1901,7 +1906,7 @@ def _supplement_dark_outlines(image, rgb, original, known, np):
     from PIL import ImageFilter
 
     if original.size > 4_000_000 or len(known) >= 250:
-        return {}, original
+        return {}, original, set()
     local = np.asarray(image.filter(ImageFilter.BoxBlur(6)), dtype=np.int16)
     difference = np.max(local - rgb, axis=2)
     chroma = (np.ptp(rgb, axis=2) >= 28) & (rgb.min(axis=2) <= 210)
@@ -1911,7 +1916,7 @@ def _supplement_dark_outlines(image, rgb, original, known, np):
         loose_outlines = _enclosed_outlines(permissive, (), np, compact=True)
         tight_outlines = _enclosed_outlines(strict, (), np, compact=True)
     except ValueError:
-        return {}, original
+        return {}, original, set()
 
     recovered = {}
     for box, contour in tight_outlines.items():
@@ -1930,7 +1935,14 @@ def _supplement_dark_outlines(image, rgb, original, known, np):
         recovered[box] = contour
         if len(known) + len(recovered) == 250:
             break
-    return recovered, strict if recovered else original
+    peer_rectangles = [box for box, contour in recovered.items()
+                       if contour.shape in ("rectangle", "roundrect", "polygon")]
+    aligned = aligned_card_frames(chroma & (difference >= 12), peer_rectangles,
+                                  (*known, *recovered), np, lambda row: _runs(row, np), _contains, _overlap)
+    if len(known) + len(recovered) + len(aligned) > 250:
+        aligned = []
+    recovered.update(dict.fromkeys(aligned, _RECTANGLE))
+    return recovered, strict if recovered else original, set(aligned)
 
 
 def _paper_illumination(image, np, Image):
@@ -2050,7 +2062,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         record_rules.update(faint_records)
         boxes.extend(faint_records)
     repaired, local, polygons = {}, {}, {}
-    color_frames, dark_outlines, dark_containers = [], {}, set()
+    color_frames, dark_outlines, dark_containers, card_frames = [], {}, set(), set()
     node_ink = ink
     native_scale = 1
     if backdrop is not None:
@@ -2070,7 +2082,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         solid = _solid_contours(rgb, luminance, (*boxes, *detected), np)
         detected.update(solid)
         if inverted:
-            dark_outlines, node_ink = _supplement_dark_outlines(flattened, rgb, ink, (*boxes, *detected), np)
+            dark_outlines, node_ink, card_frames = _supplement_dark_outlines(
+                flattened, rgb, ink, (*boxes, *detected), np)
             detected.update(dark_outlines)
             for box, contour in tuple(detected.items()):
                 if contour.sketch is None or sum(_contains(box, child) for child in dark_outlines) < 2:
@@ -2173,7 +2186,9 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             node["uncertainty"] += " The frame contains measured horizontal rules. Review its compartment text."
         if box in local:
             node["uncertainty"] += " The shape uses a measured local fill boundary."
-        if box in dark_outlines:
+        if box in card_frames:
+            node["uncertainty"] += " Review the partly interrupted rails of this aligned card."
+        elif box in dark_outlines:
             node["uncertainty"] += " Review this dim colored outline and its contents."
     if observations is not None:
         if polygons or native_scale > 1:
@@ -2195,6 +2210,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             **({"outline_preparation": "faint_record_rails"} if boxes[i] in faint_records else {}),
             **({"outline_preparation": "chromatic_frame_rails"} if boxes[i] in color_frames else {}),
             **({"outline_preparation": "local_chromatic_rim"} if boxes[i] in dark_outlines else {}),
+            **({"outline_preparation": "peer_aligned_rails"} if boxes[i] in card_frames else {}),
             **({"container_preparation": "axis_aligned_rails_and_enclosed_regions"}
                if boxes[i] in dark_containers else {}),
             **({"group_title": group_titles[node["id"]]} if node["id"] in group_titles else {}),
@@ -2212,7 +2228,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         } for i, node in enumerate(nodes)]
     connections = _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
                                observations["strokes"] if observations is not None else None,
-                               outlines=outlines, inverted=inverted, block_context=block_context)
+                               outlines=outlines, inverted=inverted, block_context=block_context,
+                               card_frames=card_frames)
     # Keep evidence in source pixels and apply the same conversion to every
     # native position and measured connector belonging to the draft.
     if native_scale > 1:

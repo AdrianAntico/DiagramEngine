@@ -3,6 +3,70 @@
 from .raster_record_text import _MAX_ROWS, _read_tesseract_rows
 
 
+def _peer_wall(mask, edge, top, bottom, np):
+    """Find a supported rail alongside the measured horizontal span."""
+    first = max(0, edge - 4)
+    last = min(mask.shape[1], edge + 5)
+    columns = mask[top + 6:bottom - 5, first:last]
+    support = columns.mean(axis=0)
+    best = max(range(len(support)), key=lambda i: (support[i], -abs(first + i - edge)))
+    return first + best if support[best] >= .76 else None
+
+
+def aligned_card_frames(mask, peers, known, np, runs, contains, overlap):
+    """Recover faint rectangular tiles with independent evidence on four rails."""
+    if len(known) > 150:
+        return []
+    by_bottom = {}
+    for left, top, right, bottom in peers:
+        width, height = right - left, bottom - top
+        if 43 <= width <= 240 and 30 <= height <= 130:
+            by_bottom.setdefault(bottom, []).append((left, width, height))
+    frames = []
+    for baseline, candidates in by_bottom.items():
+        # Measure a row from its segmented bottom rails. A single long line
+        # spanning the row cannot manufacture individually bounded cards.
+        for y in range(max(15, baseline - 2), min(mask.shape[0] - 2, baseline + 3)):
+            rims = list(runs(mask[y]))
+            if len(rims) < 4:
+                continue
+            batch = []
+            for start, end in rims:
+                start, end = int(start), int(end)
+                width = end - start
+                peer = min(candidates, key=lambda item: abs(width - item[1]))
+                left_peer, peer_width, height = peer
+                if not (.73 * peer_width <= width <= 1.22 * peer_width and
+                        abs(start - left_peer) <= 9 * peer_width):
+                    continue
+                expected = y - height
+                low, high = max(2, expected - 8), min(y - 24, expected + 9)
+                if high <= low or mask[y - 1:y + 2, start:end].sum() < 1.50 * width:
+                    continue
+                roof = mask[low:high, start + 3:end - 3]
+                top_candidates = [i for i in range(len(roof) - 2) if roof[i:i + 3].any(axis=0).mean() >= .85]
+                if not top_candidates:
+                    continue
+                offset = max(top_candidates, key=lambda t: (roof[t:t + 3].mean(), -abs(t + low - expected)))
+                top = low + offset + int(np.argmax(roof[offset:offset + 3].mean(axis=1)))
+                left = _peer_wall(mask, start, top, y, np)
+                right = _peer_wall(mask, end - 1, top, y, np)
+                if left is None or right is None or right - left < 36:
+                    continue
+                # Reject an open tile whose horizontal rails are unrelated to
+                # either side. The corner itself may be rounded or softly lit.
+                if mask[top + 2:y - 1, left + 6:right - 5].mean() > .25:
+                    continue
+                box = (left, top, right, y)
+                if any(overlap(box, existing) and not contains(existing, box, inset=5)
+                       for existing in (*known, *frames, *batch)):
+                    continue
+                batch.append(box)
+            if len(batch) >= 2:
+                frames.extend(batch)
+    return frames
+
+
 def chromatic_frames(rgb, luminance, known, np, rectangles, contains):
     """Recover closed, uniformly colored frames around confirmed nodes."""
     if len(known) < 2 or luminance.size > 4_000_000:

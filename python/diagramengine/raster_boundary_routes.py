@@ -101,7 +101,7 @@ def _measure(strip, row, wall_start, wall_end, np, runs):
         return None
     if any(abs(a - b) > 2 for a, b in zip(first[1], second[1])):
         return None
-    return first
+    return second[0], first[1], first[2]
 
 
 def _clear_gap(boxes, layers, axis, cross, first, last):
@@ -128,7 +128,56 @@ def _continues_inside(view, wall, cross, toward, np):
     return bool(np.quantile(middle - shoulders, .25) >= 23)
 
 
-def boundary_routes(boxes, outlines, containers, rgb, np, runs, color):
+def _compact_arrow(strip, np):
+    # A head nearly fills a short gap. Recover its two shoulders by removing
+    # the local intensity on each column, including the two panel rails.
+    baseline = np.median(np.concatenate((strip[:4], strip[-4:])), axis=0)
+    signal = strip - baseline
+    amplitude = float(np.median(signal[6:11].max(axis=0)))
+    if amplitude < 43:
+        return None
+    checks = []
+    for fraction in (.42, .54):
+        mask = signal >= fraction * amplitude
+        occupancy = mask[6:11].any(axis=0)
+        observed = np.flatnonzero(occupancy)
+        if (len(observed) < 6 or observed[0] >= 2 or signal.shape[1] - observed[-1] > 2 or
+                not (np.diff(observed) == 1).all()):
+            return None
+        silhouette = mask[:, observed[0]:observed[-1] + 1]
+        upper = silhouette.argmax(axis=0)
+        lower = silhouette.shape[0] - 1 - silhouette[::-1].argmax(axis=0)
+        widths = lower - upper + 1
+        centers = (upper + lower) / 2
+        if (np.ptp(centers) > 2.5 or abs(np.median(centers) - 8) > 1.75 or
+                np.quantile(silhouette.sum(axis=0) / widths, .2) < .7):
+            return None
+        directions = []
+        for sign, profile in ((1, widths), (-1, widths[::-1])):
+            peak = int(np.argmax(profile))
+            if not 2 <= peak <= len(profile) - 3:
+                continue
+            before, after = profile[:peak], profile[peak:]
+            stem = before[:max(2, peak - 1)]
+            body = float(np.median(stem))
+            entry = np.diff(profile[:peak + 1]).max()
+            if (not 1 <= body <= 4 or stem.max() > body + 2 or
+                    profile[peak] < body + 3 or after[-1] > body + 2 or
+                    (np.diff(after) > 1).any() or
+                    entry <= -np.diff(after).min() or
+                    profile[peak] - int(stem[-1]) < 3 or
+                    np.count_nonzero(np.diff(after) < 0) < 2):
+                continue
+            directions.append((sign, len(after), round(body)))
+        if len(directions) != 1:
+            return None
+        sign, length, body = directions[0]
+        checks.append((sign, length, body, [int(index) for index in (observed[0], observed[-1])],
+                       [int(width) for width in widths]))
+    return checks[0] if checks[0][0] == checks[1][0] else None
+
+
+def boundary_routes(boxes, outlines, containers, rgb, np, runs, color, cards=frozenset()):
     """Return routes with two observed contacts and a reproducible terminal taper."""
     if len(boxes) < 2 or not (outlines or containers):
         return
@@ -138,10 +187,17 @@ def boundary_routes(boxes, outlines, containers, rgb, np, runs, color):
     for axis, view in enumerate((strength, strength.T)):
         for one, two in combinations(sorted(range(len(boxes)), key=lambda i: boxes[i][axis]), 2):
             pair = (one, two)
-            if not any(i in containers or i in outlines and outlines[i].points is not None for i in pair):
-                continue
             a, b = boxes[one], boxes[two]
             first, last = a[axis + 2], b[axis]
+            if 5 <= last - first <= 15 and cards.intersection(pair):
+                transverse_span = min(a[3 - axis], b[3 - axis]) - max(a[1 - axis], b[1 - axis])
+                remaining -= (last - first) * max(0, transverse_span)
+                if remaining < 0:
+                    return
+                yield from _card_routes(pair, axis, view, boxes, outlines, rgb, np, runs, color)
+                continue
+            if not any(i in containers or i in outlines and outlines[i].points is not None for i in pair):
+                continue
             if not 20 <= last - first <= 224:
                 continue
             low = max(a[1 - axis], b[1 - axis], 15) + 8
@@ -199,3 +255,41 @@ def boundary_routes(boxes, outlines, containers, rgb, np, runs, color):
                 lengths = tuple(length if name != "plain" else None for name, length in ends)
                 shape = next(name for name, _ in ends if name != "plain")
                 yield route, lengths, shape, evidence
+
+
+def _card_routes(pair, axis, view, boxes, outlines, rgb, np, runs, color):
+    a, b = (boxes[i] for i in pair)
+    transverse = 1 - axis
+    if max(abs(a[transverse] - b[transverse]), abs(a[transverse + 2] - b[transverse + 2])) > 8:
+        return
+    low = max(a[transverse], b[transverse], 9) + 8
+    high = min(a[transverse + 2], b[transverse + 2], view.shape[0] - 9) - 7
+    if high <= low:
+        return
+    for cross in _shaft_band(view, a[axis + 2], b[axis], low, high, np, runs):
+        contacts = tuple(_wall(boxes[i], outlines.get(i), axis, side == 0, cross)
+                         for side, i in enumerate(pair))
+        if None in contacts or not _clear_gap(boxes, pair, axis, cross, *contacts):
+            continue
+        begin, stop = round(contacts[0]), round(contacts[1]) + 1
+        strip = view[cross - 8:cross + 9, begin:stop]
+        measured = _compact_arrow(strip, np)
+        if measured is None:
+            continue
+        sign, length, width, observed, profile = measured
+        path = [(float(value), cross) if axis == 0 else (cross, float(value)) for value in contacts]
+        sides = ("right", "left") if axis == 0 else ("bottom", "top")
+        anchors = tuple({"side": side, "offset": (cross - boxes[i][transverse]) /
+                         (boxes[i][transverse + 2] - boxes[i][transverse])} for i, side in zip(pair, sides))
+        paint = rgb[cross, begin:stop] if axis == 0 else rgb[begin:stop, cross]
+        evidence = {
+            "method": "compact_filled_arrow_profile",
+            "terminal_points": [[value + begin, cross] if axis == 0 else [cross, value + begin]
+                                for value in observed],
+            "wall_points": [list(point) for point in path],
+            "gap_pixels": [round(abs(value + begin - wall), 3) for value, wall in zip(observed, contacts)],
+            "column_widths": profile,
+        }
+        heads = (sign < 0, sign > 0)
+        yield (_Route(pair, anchors, heads, color(paint), width, path),
+               (length if heads[0] else None, length if heads[1] else None), "filled_triangle", evidence)
