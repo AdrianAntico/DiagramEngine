@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const {spawn} = require("node:child_process");
+const {createHash} = require("node:crypto");
 const {mkdir, mkdtemp, readFile, writeFile} = require("node:fs/promises");
 const {createServer} = require("node:http");
 const {join, resolve} = require("node:path");
@@ -253,6 +254,7 @@ async function verify() {
       const {host,invoke,root} = demo;
       root.diagramEngine.Select(["request"]);
       const base = await host.execute({type:"snapshot"});
+      const unavailable = await invoke("ai_preview",{model:"missing-fixture-model:1",request:"Rename the selected node"});
       const refused = await invoke("ai_preview",{model,request:"unsupported operation"});
       const untouched = (await host.execute({type:"snapshot"})).revision === base.revision;
       const canceled = invoke("ai_preview",{model,request:"untestably slow"});
@@ -265,10 +267,10 @@ async function verify() {
       const staleCode = (await stale).code;
       const reader = await host.execute({type:"render",mode:"reader"});
       const readOnly = await invoke("ai_preview",{model,request:"Set the selected label"});
-      return {refused:refused.code,untouched,canceled:canceledCode,stale:staleCode,
+      return {unavailable:unavailable.code,refused:refused.code,untouched,canceled:canceledCode,stale:staleCode,
         readOnly:readOnly.code,reader:reader.mode};
     },model);
-    assert.deepEqual(guards,{refused:"ai_preview_refused",untouched:true,canceled:"ai_canceled",
+    assert.deepEqual(guards,{unavailable:"ai_preview_refused",refused:"ai_preview_refused",untouched:true,canceled:"ai_canceled",
       stale:"stale_revision",readOnly:"read_only",reader:"reader"});
     const generated = await page.evaluate(async ({model,creation}) => {
       const {host,invoke} = demo;
@@ -292,11 +294,29 @@ async function verify() {
     await page.screenshot({path:join(folder,"generated.png"),animations:"disabled"});
     await page.evaluate(() => demo.host.destroy());
     assert.equal(await page.locator("#diagram .react-flow").count(),0);
+    const fallback = await page.evaluate(async () => {
+      const {attachDiagramHost} = await import("/diagram-host.js");
+      const host = attachDiagramHost(demo.root);
+      const unavailable = await host.execute({type:"ai_models"});
+      const opened = await host.execute({type:"create",artifactId:"offline-artifact",hostRevision:"r1"});
+      const edited = await host.execute({type:"edit",artifactId:opened.artifactId,expectedRevision:opened.revision,
+        patch:{title:"Offline authoring"}});
+      const svg = await host.execute({type:"export",format:"svg"});
+      host.destroy();
+      return {unavailable:unavailable.code, opened:opened.ok, edited:edited.ok,
+        exported:svg.ok && svg.output.includes("Offline authoring")};
+    });
+    assert.deepEqual(fallback,{unavailable:"ai_unavailable",opened:true,edited:true,exported:true});
     assert.deepEqual(errors,[]);
     if (rscript) assert.ok(providerCalls.includes("/api/tags") && providerCalls.includes("/api/generate"));
+    const hash = async filename => createHash("sha256").update(await readFile(filename)).digest("hex");
+    const assetHashes = {};
+    for (const filename of ["runtime.js","style.css","diagram-host.js"])
+      assetHashes[filename] = await hash(resolve(assetFolder,filename));
     const receipt = {folder, kind:rscript ? "AWGenAI installed R CLI + deterministic local Ollama fixture" :
       "Deterministic AW response contract fixture", singleEditor:true, projectSaveReopen:true, nativeUndoRedo:true,
-      guards, generated, calls, providerCalls};
+      guards, generated, fallback, calls, providerCalls, assetHashes,
+      nativeSha256:await hash(file), ...(bridge && {awGenaiCliSha256:await hash(bridge)})};
     await writeFile(join(folder,"receipt.json"),JSON.stringify(receipt,null,2));
     console.log(JSON.stringify(receipt));
   } finally {
