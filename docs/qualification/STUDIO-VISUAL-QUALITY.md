@@ -20,11 +20,15 @@ The separate matched portfolio fixes the nominal input style at 16 px. Its recov
 
 Values are minimum fitted nominal text in headless Chrome. The matched Graphviz neato recovery result was 9.98 px and used a different ranking arrangement. Graphviz's separately measured 200-object polyline fallback reached 3.06 px. Render and layout boundaries differ between solvers. One passing graph supports a claim about that case, and the large single-page results still show severe readability limits. The benchmark supplies the original topology and common viewport to each engine. [Commands and frozen portfolio](../../tests/fixtures/studio-visual-portfolio.md)
 
+The production review also tested the fault escalation and observation pipeline at its fixed 800 × 520 Studio frame. Arrange had been replacing automatic caption offsets, so these otherwise eligible candidates failed the native preservation check before rendering. Studio now retains the complete edge records and measures the results, including condensed and optionally reoriented grouped layouts. It kept the incumbent on both holdouts. Their 6.676 and 3.416 px minima exceeded every generated alternative. The two groups of comparison renders took 5.08 and 5.70 seconds in those runs.
+
 ## Detail publications
 
 The 50-, 100- and 200-object sources all preserved the exact native appendix and one editable derived home per supplied relationship in linked publications. At a 12 px planning target the generated sets took 15, 48 and 35 pages. The first 50-object run had two browser glyph-bound clipping findings on a relationship page. Increasing its planning target to 16 px cleared both without adding pages. The synthetic “1 link” caption on a sampled subsystem page measured 15.789 px. Sampled 100- and 200-object views cleared 16 px without clipping. Some tracks remain visually shared and navigating between sections adds effort.
 
 Both recovery PowerPoint alternatives contain 11 editable shapes and 12 editable connectors with both endpoints attached. The 50-object publication contains 174 editable shapes, 92 connectors with both endpoints attached and zero pictures. Verification inspected the actual PowerPoint package and reopened the companion data. Generated R and Python reconstructed the recovery source exactly.
+
+The alternate recovery design also retained all 11 labels in exported SVG, extracted text from a single vector PDF page and the interactive HTML reader.
 
 ## Assisted execution
 
@@ -44,7 +48,7 @@ All three modes started at 3 / 10, retained 12 objects with 11 correct membershi
 
 ## Installed checks
 
-Scoped installed tests passed 77 Python cases, including bundled R Motion transport. The native Windows Studio checks exercised a controlled local provider through the installed AWGenAI service. They covered construction, scoped editing, render-based correction, an exact Motion midpoint, editable PowerPoint production, retained source updates, manual geometry edits, Undo/Redo, Save/Reopen, cancellation and provider loss. The assisted reference exercised both source ranking and optional render critique in one episode. It returned four native objects and three native connections, then adopted and undid them through normal project history. Controlled responses qualify the transport and recovery behavior. The matched Harbor run used the actual installed model.
+Scoped verification passed 88 JavaScript tests and 77 installed Python cases, including bundled R Motion transport. The native Windows Studio checks exercised a controlled local provider through the installed AWGenAI service. They covered construction, scoped editing, render-based correction, an exact Motion midpoint, editable PowerPoint production, retained source updates, manual geometry edits, Undo/Redo, Save/Reopen, cancellation and provider loss. The assisted reference exercised both source ranking and optional render critique in one episode. It returned four native objects and three native connections, then adopted and undid them through normal project history. Controlled responses qualify the transport and recovery behavior. The matched Harbor run used the actual installed model.
 
 ## Remaining qualification
 

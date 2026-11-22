@@ -1,7 +1,7 @@
 import {arrange, equalNative, fitLabels, key, positions, validate} from "../js/model.js";
 import {assertLayerEdit, layerView} from "../js/desktop-layers.js";
 import {motionField} from "../js/motion.js";
-import {visualLayoutCandidates} from "../js/visual-layout-candidates.js";
+import {alternateLayoutDirection, visualLayoutCandidates} from "../js/visual-layout-candidates.js";
 
 const countMetrics=["clippedLabels","coveredLabels","smallLabels","lowContrastLabels","splitWords","crossingPairs",
   "crossingPointCount","obstacleContacts","overlappingGroupPairs","sharedRoutePairs","crowdedChannelPairs","nativeCaptionConflicts",
@@ -84,6 +84,9 @@ export async function reviewNativeLayout(value, evaluate, {scope=null,preserve=[
   const all=eligible.length===document.nodes.length;
   const grouped=document.nodes.some(node=>node.NodeParams.shape==="group");
   const proposals=[];
+  // Arrange also separates captions. Keep their exact records so this review
+  // measures layout changes without turning automatic captions into fixed ones.
+  const arranged=(value,ids=null)=>({...arrange(value,ids),edges:document.edges});
   const add=(id,label,proposal)=>{
     try {
       const candidate=validate(proposal());
@@ -96,24 +99,30 @@ export async function reviewNativeLayout(value, evaluate, {scope=null,preserve=[
     for (const item of visualLayoutCandidates(document,{width,height,minimumLabelPixels:14,allowDirectionChange})) {
       add(item.id,item.label,()=>item.document);
     }
+  const sizedCards=proposals.length>0;
   if (all && proposals.length<2)
-    add("arranged","Arrange with the current layout",()=>arrange(fitLabels(document,null)));
-  if (all && grouped && document.LayoutParams.algorithm==="dagre") {
+    add("arranged","Arrange with the current layout",()=>arranged(fitLabels(document,null)));
+  if (all && document.LayoutParams.algorithm==="dagre" && !sizedCards) {
     const layout=document.LayoutParams;
     const arrows=Math.max(8,...document.edges.map(edge=>edge.EdgeParams.arrow_size));
     const stroke=Math.max(2,...document.edges.map(edge=>edge.EdgeStyleParams.width));
-    add("compact-groups","Fit labels and compact nested groups",()=>{
+    const compact=direction=>{
       const fitted=fitLabels(document,null,{expandContainers:false});
-      const compact=arrange({...fitted,LayoutParams:{...layout,fit_groups:true,
+      const result=arranged({...fitted,LayoutParams:{...layout,direction,fit_groups:true,
         gap:Math.min(layout.gap,Math.max(14,4*stroke)),
         rank_gap:Math.min(layout.rank_gap,Math.max(26,arrows+4*stroke))}});
-      return {...compact,LayoutParams:layout};
-    });
+      return {...result,LayoutParams:{...layout,direction}};
+    };
+    add(grouped ? "compact-groups" : "compact-diagram",
+      grouped ? "Fit labels and compact nested groups" : "Fit labels and compact the diagram",
+      ()=>compact(layout.direction));
+    if (allowDirectionChange)
+      add("compact-alternate","Fit labels with an alternate direction",()=>compact(alternateLayoutDirection(layout.direction)));
   }
   if (proposals.length<3 && (grouped || proposals.length<2))
-    add("fit-labels","Fit labels in their current locations",()=>fitLabels(document,eligible,{expandContainers:false}));
+    add("fit-labels","Fit labels in their current locations",()=>fitLabels(document,all ? null : eligible,{expandContainers:false}));
   if (!all && proposals.length<2 && eligible.length>=2)
-    add("selected","Arrange the eligible selection",()=>arrange(document,eligible));
+    add("selected","Arrange the eligible selection",()=>arranged(document,eligible));
   if (!proposals.length) return unavailable("no_eligible_alternative");
 
   signal?.throwIfAborted();

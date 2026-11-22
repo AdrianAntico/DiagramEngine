@@ -5,6 +5,7 @@ import {motionField} from './motion.js';
 const cardShapes = new Set(['rectangle','roundrect']);
 const frameInset = 80;
 const alternateDirection = {LR:'TB',RL:'BT',TB:'LR',BT:'RL'};
+export const alternateLayoutDirection=direction=>alternateDirection[direction];
 
 function canReflowCards(document, fixed) {
   const {nodes,edges} = document;
@@ -72,7 +73,7 @@ export function visualLayoutCandidates(document, {width=800, height=520, minimum
   document = validate(document);
   if (!canReflowCards(document,fixed)) return [];
   const current = document.LayoutParams.direction;
-  const directions = allowDirectionChange ? [current,alternateDirection[current]] : [current];
+  const directions = allowDirectionChange ? [current,alternateLayoutDirection(current)] : [current];
   const options = [];
   for (const direction of directions) {
     const small = contentSizedProposal(document,direction,18,{width,height});

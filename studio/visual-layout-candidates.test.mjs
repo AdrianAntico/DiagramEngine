@@ -101,15 +101,23 @@ test("compound alternatives retain ordered nested membership and authored layout
   const blank={...buildRecovery(),nodes:[],edges:[]};
   const source=compileAgentTopology(blank,{groups:["Operations",["Verification",1],"Archive"],
     nodes:[["Receive",1],["Verify observation",2],["Archive record",3]],
-    connections:[[1,2],[2,3]]}).document;
+    connections:[[1,2,"Verify received checksum"],[2,3,"Archive verified record"]]}).document;
+  for (const edge of source.edges) {
+    edge.EdgeParams.label_offset_x=0;
+    edge.EdgeParams.label_offset_y=0;
+  }
   const result=await reviewNativeLayout(source,async({candidates})=>{
     const compact=candidates["compact-groups"];
+    const alternate=candidates["compact-alternate"];
     assert.ok(compact);
+    assert.ok(alternate);
     assert.deepEqual(compact.nodes.map(node=>[node.id,node.NodeParams.parent]),
       source.nodes.map(node=>[node.id,node.NodeParams.parent]));
     assert.deepEqual(compact.edges,source.edges);
     assert.deepEqual(compact.LayoutParams,source.LayoutParams);
+    assert.deepEqual(alternate.edges,source.edges);
+    assert.deepEqual(alternate.LayoutParams,{...source.LayoutParams,direction:"TB"});
     return {sameTopology:true,entries:Object.keys(candidates).map(id=>({id,labels:6,quality:null}))};
-  });
+  },{allowDirectionChange:true});
   assert.equal(result.reason,"incomplete_measurement");
 });
