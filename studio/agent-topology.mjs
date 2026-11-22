@@ -17,6 +17,7 @@ const label = value => typeof value === "string" && value.trim() && value.length
 const index = (value,size) => Number.isSafeInteger(value) && value >= 1 && value <= size;
 const rows = (value,min,max) => Array.isArray(value) && value.length >= min && value.length <= max;
 const groupSizeFailure = error => /Invalid NodeParams\.(?:width|height)$/.test(error.message);
+const dagreIntersectionFailure = error => error.message==="Not possible to find intersection inside of the rectangle";
 
 export function parsePreparedTopology(request) {
   if (typeof request !== "string" || !request.trimStart().startsWith("{")) return null;
@@ -111,8 +112,16 @@ export function stagedInventory(source, proposal) {
       (Object.hasOwn(proposal,"direction") && !layoutDirections.includes(proposal.direction)))
     throw Error("Return up to 100 components and groups in the inventory, with only the listed fields.");
   const proposedGroups=groupRows.map((row,i)=>groupRow(row,i+1,groupRows.length));
-  const proposedNodes=proposal.nodes.map((row,i)=>nodeRow(row,i+1,groupRows.length));
-  enforceCount(source.counts.nodes,proposedNodes.length,"components");
+  const listed=listedComponents(source,proposedGroups);
+  const groupNames=new Set(proposedGroups.map(({name})=>name));
+  const proposedNodes=proposal.nodes.map((row,i)=>{
+    // When the model swaps these two JSON values, their types identify each field.
+    if (Array.isArray(row) && row.length===3 && index(row[1],groupRows.length)) {
+      if (nodeShapes.has(row[2])) row=[row[0],row[2],row[1]];
+      else if (groupNames.has(row[2]) && listed?.has(row[0])) row=[row[0],listed.get(row[0])];
+    }
+    return nodeRow(row,i+1,groupRows.length);
+  });
   for (const names of [proposedGroups,proposedNodes]) {
     const seen=new Set();
     for (const {name} of names) {
@@ -122,7 +131,12 @@ export function stagedInventory(source, proposal) {
       seen.add(name);
     }
   }
-  const {parents:owners,requirements:containment}=statedParents(source.units,proposedGroups,proposedNodes);
+  const supplied=new Set(proposedNodes.map(({name})=>name));
+  const omitted=listed && [...supplied].every(name=>listed.has(name)) ?
+    [...listed].filter(([name])=>!supplied.has(name)).map(([name,group])=>({name,group,shape:"roundrect"})) : [];
+  for (const node of omitted) proposedNodes.push(node);
+  enforceCount(source.counts.nodes,proposedNodes.length,"components");
+  const {parents:owners,requirements:containment,memberLists}=statedParents(source.units,proposedGroups,proposedNodes);
   const titlePosition=proposedGroups.findIndex(group=>group.name===source.title)+1;
   // A title inserted as a root by the model can be dropped only when the user
   // supplied the complete membership and the exact number of genuine groups.
@@ -144,11 +158,36 @@ export function stagedInventory(source, proposal) {
     group:owner(proposedGroups.length+i+1,group)}));
   enforceCount(source.counts.groups,groups.length,"groups");
   verifyDeclarations(groups,nodes,[]);
-  return {nodes,groups,ownershipCorrections,dropTitle,containment,proposal:{
+  return {nodes,groups,ownershipCorrections,listedComponentRepairs:omitted.length,dropTitle,containment,memberLists,proposal:{
     ...proposal,
     groups:groups.map(({name,parent})=>parent===null ? name : [name,parent]),
     nodes:nodes.map(({name,shape,group})=>group===null ? [name,shape] : [name,shape,group]),
   }};
+}
+
+// Recover omissions only from a complete inventory of explicitly listed components.
+// The list parser is deliberately limited to flat, unqualified containment.
+function listedComponents(source,groups) {
+  const {counts}=source;
+  if (counts.nodes===null || counts.groups===null) return null;
+  const lists=new Map(), possibleGroups=new Map(groups.map(({name},index)=>[name,index+1]));
+  for (const [,sentence] of source.units) {
+    const match=/^(?:the\s+)?(.+?)\s+contains\s+(.+?)[.!?;]*$/iu.exec(sentence);
+    if (!match || !possibleGroups.has(match[1])) continue;
+    const [,name,members]=match;
+    if (lists.has(name)) return null;
+    const names=members.split(/\s*,\s*(?:and\s+)?|\s+and\s+/iu);
+    if (names.some(child=>!label(child) || possibleGroups.has(child) ||
+        !/^[\p{L}\p{N}][\p{L}\p{N}_'’\p{Pd} ]*$/u.test(child) ||
+        /\b(?:as an?|with an?|except|including|or|inside)\b/i.test(child))) return null;
+    lists.set(name,names);
+  }
+  const nameToGroup=new Map();
+  for (const [group,members] of lists) for (const name of members) {
+    if (nameToGroup.has(name)) return null;
+    nameToGroup.set(name,possibleGroups.get(group));
+  }
+  return lists.size===counts.groups && nameToGroup.size===counts.nodes ? nameToGroup : null;
 }
 
 function namedMentions(sentence,nodes) {
@@ -162,8 +201,8 @@ function namedMentions(sentence,nodes) {
 }
 
 function statedParents(units,groups,nodes) {
-  const objects=[...groups,...nodes], parents=new Map(),requirements=new Set();
-  const result={parents,requirements};
+  const objects=[...groups,...nodes], parents=new Map(),requirements=new Set(),memberLists=new Map();
+  const result={parents,requirements,memberLists};
   if (new Set(objects.map(({name})=>name)).size!==objects.length) return result;
   const onlyList=/^(?:(?:and|the)\b|[\s,])*$/i;
   for (const [id,sentence] of units) {
@@ -192,16 +231,69 @@ function statedParents(units,groups,nodes) {
         throw Error(`"${objects[node-1].name}" has conflicting explicit group memberships.`);
       parents.set(node,parent);
     }
+    if (parent===first.node && children.every(child=>child.node>groups.length)) {
+      const members=children.map(child=>child.node-groups.length);
+      if (new Set(members).size===members.length) memberLists.set(id,members);
+    }
     requirements.add(id);
   }
   return result;
 }
 
+const bareListSeparator=/^(?:,\s*(?:and)?|and)$/i;
+const positiveDirection=value=>!/\b(?:no|not|never|without|rather than|instead of|except|unless|only after|via|through|if|whether|could|might|asks?|expects?)\b/i.test(value);
+const directPredicate=value=>positiveDirection(value) &&
+  /^(?:also\s+)?(?:feeds?|calls?|triggers?|controls?|suppl(?:y|ies)|(?:is (?:an?|the) input|are (?:separate )?inputs) to|(?:sends?|routes?|forwards?|suppl(?:y|ies)|pass(?:es)?|delivers?|directs?|writes?|publish(?:es)?|submits?)(?:\s+[^,;.!?]+)?\s+to)$/i.test(value);
+const reversePredicate=value=>positiveDirection(value) &&
+  /^(?:also\s+)?(?:receives?|reads?|pulls?|gets?)(?:\s+[^,;.!?]+)?\s+from$/i.test(value);
+const continuedRecipient=value=>{
+  if (bareListSeparator.test(value)) return true;
+  const clause=/^(?:,\s*(?:and\s+)?|and\s+)(.+)$/i.exec(value)?.[1];
+  return Boolean(clause && positiveDirection(clause) &&
+    /^(?:(?:the|its)\s+)?[\p{L}\p{N}_'’\p{Pd} ]+\s+to$/iu.test(clause));
+};
+
+// A standalone sentence can witness a fan-in, a fan-out, or a single passive link
+// when its subject, recipients and connector predicate are all present.
+function explicitSentenceLinks(sentence,mentions,following) {
+  const [first,...rest]=mentions, last=mentions.at(-1);
+  if (!rest.length || !/^[.!?;]*$/.test(sentence.slice(last.end).trim())) return [];
+  const starts=sentence.slice(0,first.start).trim();
+  const gaps=rest.map(({start},i)=>sentence.slice(mentions[i].end,start).trim());
+  const directed=(from,to)=>[from.node,to.node,"directed"];
+  const chain=()=>rest.map((to,i)=>directed(mentions[i],to));
+  if (/^from$/i.test(starts) && gaps.slice(1).every(gap=>bareListSeparator.test(gap))) {
+    if (/^(?:,\s*)?(?:the\s+)?consecutive steps are$/i.test(gaps[0])) return chain();
+    if (/^(?:,\s*)?(?:the\s+)?(?:processing\s+)?order is$/i.test(gaps[0]) &&
+        /^(?:connect|link)\s+(?:each|every)\s+(?:consecutive|adjacent)\s+pair(?:\s+in\s+(?:that|this)\s+(?:chain|sequence))?[.!?;]*$/i.test(following))
+      return chain();
+  }
+  if (!/^(?:the)?$/i.test(starts)) return [];
+  if (rest.length===1 && reversePredicate(gaps[0])) return [directed(last,first)];
+  if (directPredicate(gaps[0]) && gaps.slice(1).every(gap=>/^,\s+which\s+/i.test(gap) &&
+      directPredicate(gap.replace(/^,\s+which\s+/i,"")))) return chain();
+  if (directPredicate(gaps[0].replace(/\s+to both$/i," to")) && gaps.slice(1).every(continuedRecipient))
+    return rest.map(to=>directed(first,to));
+  if (gaps.slice(0,-1).every(gap=>bareListSeparator.test(gap)) &&
+      directPredicate(gaps.at(-1).replace(/^(?:all|both|each)\s+/i,""))) {
+    return mentions.slice(0,-1).map(from=>directed(from,last));
+  }
+  return [];
+}
+
 export function stagedLinkBatches(source, inventory) {
   const units=[];
+  const orderedGroups=source.units.some(([,sentence])=>
+    /^(?:connect|link)\s+(?:each|every)\s+(?:listed\s+)?member\s+to\s+(?:its|the)\s+next\s+member\s+(?:in|within)\s+(?:that same|the same|its own)\s+group(?:,\s*one\s+(?:link|connection)\s+per\s+consecutive\s+pair)?[.!?;]*$/i.test(sentence)) &&
+    !source.units.some(([,sentence])=>/\b(?:never|do not|no)\b.*\b(?:connect|link|connections?|links?)\b.*\b(?:group|member|within|inside)\b/i.test(sentence));
   for (const [id,sentence] of source.units) {
-    if (inventory.containment.has(id) ||
-        /^(?:(?:do not|never) (?:add|draw|create|show|connect|link|route)|no (?:connections?|links?|edges?|routes?))\b/i.test(sentence)) continue;
+    if (inventory.containment.has(id)) {
+      const members=orderedGroups ? inventory.memberLists.get(id) : null;
+      if (members?.length>1) units.push({id,sentence,endpoints:new Set(members),
+        arrows:members.slice(1).map((to,i)=>[members[i],to,"directed"]),closed:true});
+      continue;
+    }
+    if (/^(?:(?:do not|never) (?:add|draw|create|show|connect|link|route)|no (?:connections?|links?|edges?|routes?))\b/i.test(sentence)) continue;
     const mentions=namedMentions(sentence,inventory.nodes);
     const endpoints=new Set(mentions.map(({node})=>node));
     if (endpoints.size<2 && !/\b(?:itself|self[- ]loop)\b/i.test(sentence)) continue;
@@ -212,11 +304,10 @@ export function stagedLinkBatches(source, inventory) {
       if (["->","→","<->","↔","<-","←"].includes(mark))
         arrows.push(["<-","←"].includes(mark) ? [to.node,from.node,"directed"] :
           [from.node,to.node,["<->","↔"].includes(mark) ? "bidirectional" : "directed"]);
-      else if (/^(?:the)?$/i.test(sentence.slice(0,from.start).trim()) && /^[.!?;]*$/.test(sentence.slice(to.end).trim()) &&
-          /^(?:feeds|calls|triggers|controls|(?:sends|routes|forwards|supplies|passes|delivers|directs)(?:\s+[^,;.!?]+)?\s+to)$/i.test(mark))
-        arrows.push([from.node,to.node,"directed"]);
     }
-    units.push({id,sentence,endpoints,arrows});
+    const written=arrows.length ? [] : explicitSentenceLinks(sentence,mentions,source.units[id]?.[1]??"");
+    arrows.push(...written);
+    units.push({id,sentence,endpoints,arrows,closed:written.length>0});
   }
   if (!units.length) return [];
   if (units.length>=4 && ((source.counts.edges??0)>48 || inventory.nodes.length>46)) {
@@ -232,8 +323,8 @@ export function stagedLinksPrompt(inventory,batch,{feedback}={}) {
     'Extract the relationships expressly stated in these numbered requirements. Return one JSON object with "connections".',
     'Each row is [source number,target number,requirement number,optional caption,optional direction]. Direction defaults to "directed". Other directions are "bidirectional" and "undirected".',
     'Use the supplied component numbers. Both endpoint names must appear in that requirement. Use the exact supplied caption when present. Keep the arrows and the order described by the author.',
-    'Example: {"connections":[[1,2,4],[2,3,8,"Branch A","directed"]]}',
-    "Omit relationships inferred from adjacency or containment. Return an empty list when there are no stated links in these requirements.",
+    'Response format: {"connections":[[source number,target number,requirement number], ...]}. Use [] when no links are stated.',
+    "Omit relationships inferred from adjacency or containment. Leave the caption field out unless the requirement explicitly names a caption.",
     ...(feedback ? ["Correct the rejected relationships: "+feedback] : []),
     stringifyData({components:inventory.nodes.flatMap(({name},i)=>scope.has(i+1)?[[i+1,name]]:[]),
       requirements:batch.map(({id,sentence})=>[id,sentence])}),
@@ -254,6 +345,8 @@ export function stagedLinks(inventory,batch,proposal) {
     if (!unit?.endpoints.has(from) || !unit.endpoints.has(to))
       throw Error(`Connection ${i+1} has an endpoint missing from its source requirement.`);
     const matching=unit.arrows.filter(([a,b])=>(a===from && b===to)||(a===to && b===from));
+    if (unit.closed && !matching.length)
+      throw Error(`Connection ${i+1} adds a relationship absent from its source requirement.`);
     if (matching.length && !matching.some(([a,b,direction])=>direction===edge.direction &&
       (a===from && b===to || direction==="bidirectional")))
       throw Error(`Connection ${i+1} reverses or changes an explicit relationship.`);
@@ -281,7 +374,16 @@ export function mergeStagedTopology(source,inventory,sections) {
 }
 
 export function knownStagedLinks(source,inventory,batches) {
-  if (source.counts.edges===null || /\b(?:captions?|label(?:led|ed|s)?|annotations?|ports?)\b/i.test(source.request))
+  const appearance=/\b(?:captions?|label(?:led|ed|s)?|annotations?|ports?)\b/i;
+  if (source.counts.edges===null || source.units.some(([id,sentence])=>{
+    if (inventory.containment.has(id) || !appearance.test(sentence)) return false;
+    let cursor=0, outside="";
+    for (const {start,end} of namedMentions(sentence,inventory.nodes)) {
+      outside+=sentence.slice(cursor,start)+" ";
+      cursor=end;
+    }
+    return appearance.test(outside+sentence.slice(cursor));
+  }))
     return null;
   const units=batches.flat();
   const byConnection=new Map();
@@ -394,12 +496,16 @@ function compileTopology(blank,proposal,limits) {
   const constructed=validate({...blank,title,nodes:[...buildGroups,...buildNodes],edges:buildEdges,LayoutParams:layout});
   const fitted=fitLabels(constructed,null,{expandContainers:false});
   const nestedGroups=buildGroups.filter(group=>group.NodeParams.parent!==null);
-  let document, nestedDirection;
+  let document, nestedDirection, layoutFallback;
   try {
     document=arrange(fitted);
   } catch (error) {
-    if (!groupSizeFailure(error) || !groups.length) throw error;
-    if (nestedGroups.length && layout.algorithm==="dagre") {
+    if (layout.algorithm==="dagre" && dagreIntersectionFailure(error)) {
+      document=arrange({...fitted,LayoutParams:{...layout,algorithm:"grid"}});
+      layoutFallback="grid";
+    } else if (!groupSizeFailure(error) || !groups.length) {
+      throw error;
+    } else if (nestedGroups.length && layout.algorithm==="dagre") {
       nestedDirection=["TB","BT"].includes(direction) ? "LR" : "TB";
       const directions=new Map(nestedGroups.map(group=>[key(group.id),nestedDirection]));
       try {
@@ -412,7 +518,7 @@ function compileTopology(blank,proposal,limits) {
   }
   assertLayerEdit(blank,document);
   return {document,objectives:{nodes:nodes.length,groups:groups.length,connections:edges.length,
-    direction,publicationRequested:publication,...(nestedDirection && {nestedDirection})}};
+    direction,publicationRequested:publication,...(nestedDirection && {nestedDirection}),...(layoutFallback && {layoutFallback})}};
 }
 
 export function compileAgentTopology(blank,proposal) {

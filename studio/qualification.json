@@ -4,6 +4,13 @@
     "commit": "6672d6a7bd5dc3ca81d49abf92e84bea97920ac5",
     "tree": "58728d6795d7fc4838666ad296e40b67df8fffc2"
   },
+  "publishedCheckpoints": [
+    {
+      "commit": "e5d8eec810fa3e0ff2fa64efae1afc7260c4895e",
+      "tree": "aab7b63972c11e620ee149ce7126f93ef47dba7d",
+      "scope": "Joint captions, fixed-frame routing, and raster reconstruction with explicit crossing review"
+    }
+  ],
   "qualificationPolicy": {
     "readinessScale": [
       0,
@@ -212,12 +219,17 @@
       "id": "ai-authoring",
       "readiness": 7,
       "requiredBehavior": "Turn unfamiliar requirements into correct, editable complex diagrams with inspectable assumptions.",
-      "measuredShortcomings": "Controlled planning reached 84 objects. Previously recorded live Qwen completion was small.",
+      "measuredShortcomings": "Real provider runs produced exact native graphs from explicitly grounded briefs at 25, 50 and 100 objects. The whole-page previews remain too small and the 100-object preview clips ten labels.",
       "evidence": [
-        "docs/qualification/STUDIO-ROAD-TO-10.md"
+        "docs/qualification/STUDIO-ROAD-TO-10.md",
+        "docs/qualification/STUDIO-CONTINUOUS.md",
+        "tests/fixtures/studio-live-authoring.mjs"
       ],
-      "knownFailures": [],
-      "independentGaps": "Live independent scoring at 25, 50, 100 and 200 object targets.",
+      "knownFailures": [
+        "200-object prose workload refuses before inference under the 100-object and 160-connection limits",
+        "The 100-object single-frame preview clips ten labels at 800 × 520"
+      ],
+      "independentGaps": "Ordinary briefs without complete declared relationships and unaided review of the resulting drafts.",
       "priority": {
         "severity": 5,
         "userValue": 5,
@@ -231,7 +243,7 @@
         "local-provider",
         "frozen-intent-oracles"
       ],
-      "nextExperiment": "Run existing AWGenAI against 25 and 50 object frozen natural-language prompts, score complete or partial output and advance to 100 and 200 when feasible.",
+      "nextExperiment": "Score an actual local-provider run on a held-out prose brief without a relationship count and separately verify multi-scale publication of the 100-object work.",
       "status": "in-progress"
     },
     {

@@ -6,9 +6,11 @@ import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {recoveryRegions} from "../tests/fixtures/prepared-recovery-regions.mjs";
+import {studioLiveAuthoring} from "../tests/fixtures/studio-live-authoring.mjs";
 
 const packed=await build({stdin:{contents:`
-  export {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyFormat,preparedTopologyLimits,topologyPlanningPrompt} from "./studio/agent-topology.mjs";
+  export {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyFormat,preparedTopologyLimits,
+    knownStagedLinks,stagedInventory,stagedLinkBatches,stagedLinks,stagedTopologySource,topologyPlanningPrompt} from "./studio/agent-topology.mjs";
   export {makeTemplate} from "./js/templates.js";
   export {parseData,stringifyData} from "./js/model.js";
 `,resolveDir:fileURLToPath(new URL("../",import.meta.url))},
@@ -17,13 +19,71 @@ const work=await mkdtemp(join(tmpdir(),"diagramengine-topology-test-"));
 const file=join(work,"agent-topology.mjs");
 await writeFile(file,packed.outputFiles[0].text);
 const {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyFormat,preparedTopologyLimits,
-  topologyPlanningPrompt,makeTemplate,parseData,stringifyData}=await import(pathToFileURL(file));
+  knownStagedLinks,stagedInventory,stagedLinkBatches,stagedLinks,stagedTopologySource,topologyPlanningPrompt,makeTemplate,parseData,stringifyData}
+  =await import(pathToFileURL(file));
 await unlink(file);
 await rmdir(work);
 
 const blank=()=>({...makeTemplate("approval","Source title"),nodes:[],edges:[],metadata:{
   authored:"keep this", exact:[-0,Number.MIN_VALUE,1.2345678901234567],
 }});
+
+test("live inventory errors recover type-identifiable rows and omissions from complete literal group lists",()=>{
+  const {request,groups}=studioLiveAuthoring[0];
+  const title="Partner orders";
+  const source=stagedTopologySource(request,{title});
+  const groupRows=[title,...groups.map(({name})=>[name,1])];
+  const nodes=groups.flatMap(({contents},i)=>contents.map(name=>[name,i+2]));
+  const membership=new Map(groups.flatMap(({contents,name})=>contents.map(child=>[child,name])));
+  const all=nodes.map(([name,group])=>[name,group,"document"]);
+  const incomplete=nodes.filter(([name])=>name!=="Incident desk");
+  for (const [nodeRows,corrections] of [[all,0],[incomplete,1]]) {
+    const inventory=stagedInventory(source,{groups:groupRows,nodes:nodeRows});
+    assert.equal(inventory.dropTitle,true);
+    assert.equal(inventory.listedComponentRepairs,corrections);
+    assert.deepEqual(inventory.groups.map(({name,parent})=>[name,parent]),groups.map(({name})=>[name,null]));
+    assert.deepEqual(new Map(inventory.nodes.map(({name,group})=>[name,inventory.groups[group-1].name])),membership);
+    assert.equal(inventory.nodes.find(({name})=>name==="Incident desk").shape,corrections ? "roundrect" : "document");
+  }
+  const undeclared=stagedTopologySource(request.replace("Incident desk, Metrics", "an incident tool or team, Metrics"),{title});
+  assert.throws(()=>stagedInventory(undeclared,{groups:groupRows,nodes:incomplete}),/exactly 21 components/);
+  assert.throws(()=>stagedInventory(source,{groups:groupRows,nodes:[...incomplete,["Duplicate server",5]]}),/was not found/);
+});
+
+test("qualified clauses cannot warrant extra arrows in the exact source relationship path",()=>{
+  const request=[
+    "Intake sends to Review and has no connection to Archive.",
+    "Intake sends a copy to Archive and another to Review.",
+    "Intake sends to Review via Archive.",
+    "Review receives the approved document from Intake.",
+  ].join("\n");
+  const source=stagedTopologySource(request);
+  const inventory=stagedInventory(source,{nodes:["Intake","Archive","Review"]});
+  const units=stagedLinkBatches(source,inventory).flat();
+  assert.deepEqual(units.map(({arrows})=>arrows),[[],[[1,2,"directed"],[1,3,"directed"]],[],[[1,3,"directed"]]]);
+  assert.throws(()=>stagedLinks(inventory,units,{connections:[[1,2,2],[1,3,2],[2,3,2],[1,3,4]]}),
+    /adds a relationship absent/);
+});
+
+test("group workflow lists have consecutive links only when the author explicitly requests them",()=>{
+  const task=studioLiveAuthoring[2];
+  const groups=task.groups.map(({name})=>name);
+  const nodes=task.groups.flatMap(({contents},i)=>contents.map(name=>[name,i+1]));
+  const source=stagedTopologySource(task.request);
+  const inventory=stagedInventory(source,{groups,nodes});
+  const actual=knownStagedLinks(source,inventory,stagedLinkBatches(source,inventory));
+  assert.ok(actual);
+  assert.deepEqual(actual.proposal.connections.map(([from,to])=>[nodes[from-1][0],nodes[to-1][0]]).sort(),
+    [...task.links].sort());
+  const {document}=compilePreparedTopology(blank(),{...actual.proposal,format:preparedTopologyFormat});
+  assert.equal(document.nodes.length,100);
+  assert.equal(document.edges.length,89);
+  const omitted=stagedTopologySource(task.request.replace(/Connect every member[^.]+\.\s*/, ""));
+  const withoutDirective=stagedInventory(omitted,{groups,nodes});
+  assert.equal(knownStagedLinks(omitted,withoutDirective,stagedLinkBatches(omitted,withoutDirective)),null);
+  const contradicted=stagedTopologySource(task.request+"\nDo not connect any two members inside the same group.");
+  assert.equal(knownStagedLinks(contradicted,inventory,stagedLinkBatches(contradicted,inventory)),null);
+});
 
 test("the compact single-group planner preserves nested native topology, captions, directions and precision",()=>{
   const original=blank(), prior=structuredClone(original);

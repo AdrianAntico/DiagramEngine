@@ -6,6 +6,7 @@ import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {semanticAuthoring} from "../tests/fixtures/studio-semantic-authoring.mjs";
+import {studioLiveAuthoring} from "../tests/fixtures/studio-live-authoring.mjs";
 
 const module = await build({stdin:{contents:`
   export {evidencedRepairs,runStudioAgent} from "./studio/agent-job.mjs";
@@ -23,6 +24,18 @@ await rmdir(work);
 const model = "fixture:1";
 const packet=(value,provider="ollama")=>({ok:true,provider,local:true,model,text:JSON.stringify(value),
   finish_reason:"stop",usage:{input_tokens:1,output_tokens:2,total_duration_ns:3}});
+
+test("a 200-object prose task refuses before invoking the model or renderer",async()=>{
+  const task=studioLiveAuthoring.find(({id})=>id==="transit-network-200");
+  let invoked=0;
+  const unexpected=()=>{invoked++;};
+  await assert.rejects(runStudioAgent({
+    document:{...makeTemplate("approval","Untitled"),nodes:[],edges:[]},
+    request:task.request,model,provider:"ollama",selection:{nodes:[],edges:[]},whole:true,vision:false,
+    infer:unexpected,capture:unexpected,compilePrepared:unexpected,
+  }),/100 shapes including groups and 160 connections.*prepared topology/);
+  assert.equal(invoked,0);
+});
 const call=(tool,args={})=>({tool,arguments:args});
 const png="iVBORw0KGgoAAAAAAAAAAA";
 
@@ -277,6 +290,54 @@ test("complete literal containment makes an invented title container redundant a
   await assert.rejects(runStudioAgent({...options,
     request:request.replace("Water ledger, Alert panel, and Operations archive are directly in Water operations.\n",""),
     infer:async()=>packet(supplied)}),/exactly 3 groups/);
+});
+
+test("named professional prose preserves shared endpoints, payloads and passive arrow direction",async()=>{
+  const task=studioLiveAuthoring[0], original={...makeTemplate("approval"),nodes:[],edges:[]};
+  const groups=task.groups.map(({name})=>name);
+  const nodes=task.groups.flatMap(({contents},i)=>contents.map(name=>[name,i+1]));
+  let calls=0;
+  const result=await runStudioAgent({
+    document:original,request:task.request,model,provider:"ollama",selection:{nodes:[],edges:[]},whole:true,vision:false,
+    infer:async({prompt})=>{
+      assert.match(prompt,/^List the editable components/);
+      assert.equal(calls++,0);
+      return packet({groups,nodes});
+    },
+    capture:async()=>({image:png,receipt:{image_sha256:"captured",quality:{small_labels:0}}}),
+  });
+  assert.equal(result.receipt.steps[1].source,"exact_declarations");
+  const names=new Map(result.document.nodes.map(node=>[node.id,node.label]));
+  assert.deepEqual(result.document.edges.map(edge=>[
+    names.get(edge.source),names.get(edge.target),edge.EdgeParams.direction,edge.label,
+  ]).sort(),task.links.map(([from,to])=>[from,to,"directed",""]).sort());
+});
+
+test("complete listed membership and explicit sequence clauses tolerate a partial model inventory",async()=>{
+  const task=studioLiveAuthoring[1], original={...makeTemplate("approval"),nodes:[],edges:[]};
+  const groups=task.groups.map(({name})=>name);
+  const nodes=task.groups.flatMap(({contents},i)=>contents
+    .filter(name=>!["Field gateway","Sensor queue","Review desk"].includes(name))
+    .map(name=>name==="Quality flags" ? [name,i+1,"Review"] : [name,i+1]));
+  let calls=0;
+  const result=await runStudioAgent({
+    document:original,request:task.request,model,provider:"ollama",selection:{nodes:[],edges:[]},whole:true,vision:false,
+    infer:async({prompt})=>{
+      assert.match(prompt,/^List the editable components/);
+      assert.equal(calls++,0);
+      return packet({groups,nodes});
+    },
+    capture:async()=>({image:png,receipt:{image_sha256:"captured",quality:{small_labels:0}}}),
+  });
+  const names=new Map(result.document.nodes.map(node=>[node.id,node.label]));
+  assert.equal(result.receipt.steps[0].listedComponentRepairs,3);
+  assert.equal(result.receipt.steps[1].source,"exact_declarations");
+  assert.deepEqual(result.document.nodes.filter(node=>node.NodeParams.parent!==null).map(node=>[
+    node.label,names.get(node.NodeParams.parent),
+  ]).sort(),task.groups.flatMap(({name,contents})=>contents.map(child=>[child,name])).sort());
+  assert.deepEqual(result.document.edges.map(edge=>[
+    names.get(edge.source),names.get(edge.target),edge.EdgeParams.direction,edge.label,
+  ]).sort(),task.links.map(([from,to])=>[from,to,"directed",""]).sort());
 });
 
 test("scoped renames and typography use native values and preserve typed identity",async()=>{

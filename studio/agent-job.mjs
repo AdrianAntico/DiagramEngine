@@ -415,7 +415,7 @@ export async function runStudioAgent({document, request, model="", criticModel =
         proposal=>stagedInventory(source,proposal),1);
       complete("topology_inventory",{nodes:inventory.nodes.length,groups:inventory.groups.length,
         expected:source.counts,requirements:source.units.length,ownershipCorrections:inventory.ownershipCorrections,
-        suppressedTitleGroup:inventory.dropTitle});
+        listedComponentRepairs:inventory.listedComponentRepairs,suppressedTitleGroup:inventory.dropTitle});
 
       const batches=stagedLinkBatches(source,inventory), sections=[];
       let plan=knownStagedLinks(source,inventory,batches);

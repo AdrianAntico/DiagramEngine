@@ -24,6 +24,21 @@ The [visual quality ledger](../../studio/QUALITY-LEDGER.md) preserves the paired
 
 On a 500-object, 481-connector project, the baseline completed 12 label-edit, Undo/Redo and save/reopen cycles with exact retained geometry and connections. In 15 repeated host-only Undo/Redo pairs, reusing the retained base and comparing the exact edits reduced median time from 507 to 366 ms and the slowest observed pair from 518 to 397 ms. History saves also reuse the hashes of shared snapshots within each save. Independent saved-state checks include stale history refusal, amended camera state and signed zero. The baseline renderer private working memory grew from 129 to 295 MiB over the 12 cycles. This observation includes retained history, cached rendering state and unreclaimed allocations. A longer matched run is needed to distinguish them.
 
+## Live Assistant authoring
+
+The Studio controller ran through installed AWGenAI and local Qwen 2.5 14B. The four [frozen requests and separate structural oracles](../../tests/fixtures/studio-live-authoring.mjs) were scored after native drafts were written.
+
+| Request | Exact objects and memberships | Directed links | Provider calls | Time through render | 800 × 520 preview |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Partner orders | 25/25 | 24/24 | 1 | 21.237 s | 25 small labels, 27 crossing pairs |
+| River warning | 50/50 | 47/47 | 1 | 22.414 s | 50 small labels, six crossing pairs |
+| Orbit survey | 100/100 | 89/89 | 1 | 30.173 s | 100 small labels, ten clipped labels, zero crossing pairs |
+| Regional transit | Refused | Refused | 0 | 0.008 s | Above the bounded prose authoring envelope |
+
+The accepted drafts had no extra relationships. The model proposed inventories. The verified source clauses supplied all final directed relationships, restored 13 omitted names in the 50-object case, and corrected 81 memberships in the 100-object case. Exact edits remained independently executable in the installed R and Python runtimes. Earlier 25- and 50-object attempts refused invalid inventories or unsupported links. The successful runs qualify explicit prose grounding and preservation. Professional readability and general relationship inference still need separate evidence.
+
+The [live authoring verifier](../../tools/verify_studio_live_authoring.mjs) keeps raw calls, source hashes, native render files and phase timings. Run each workload separately with an installed local provider.
+
 ```powershell
 $env:DIAGRAMENGINE_PREVIEW_CHANNEL = 'chrome'
 python tools/verify_incremental_reconstruction.py $evidence tests/fixtures/reconstruction-benchmark/structural-cases.json --case batch-release-states --case specimen-inventory-scan --case harbor-resilience --trials 4 --seconds 60
