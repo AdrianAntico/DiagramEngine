@@ -79,7 +79,7 @@ function reconstructionStage({id, expected, snapshot, result, reference, direct,
     variants[mode] = {base, source};
   }
   if (!variants.faithful) throw Error("No valid faithful reconstruction was generated.");
-  stagedReconstruction = {id, expected, snapshot, variants, direct};
+  stagedReconstruction = {id, expected, snapshot, variants, direct, referenceId: reference.id, edited: false};
   let referenceGuide = null;
   const {base} = variants.faithful;
   if (guide) {
@@ -146,6 +146,7 @@ function restoreJournal(history) {
 async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
   const savedHistory = takeJournal(loaded);
   if (broadcast) {
+    stagedReconstruction = undefined;
     resetHistory();
     restoreJournal(savedHistory);
   }
@@ -165,7 +166,9 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
           if (watched !== file) return;
           const disk = await load(watched);
           if (disk.token === current.token) return;
-          if (changed) window.webContents.send("studio:conflict", "This project changed on disk. Your edits are preserved. Save As to keep both versions.");
+          if (stagedReconstruction?.edited)
+            window.webContents.send("studio:conflict", "This project changed on disk. Your image draft is still open. Apply the draft, then Save As to keep both versions.");
+          else if (changed) window.webContents.send("studio:conflict", "This project changed on disk. Your edits are preserved. Save As to keep both versions.");
           else {
             const savedHistory = takeJournal(disk);
             if (!savedHistory && !isDeepStrictEqual(projectSnapshot(disk.value), projectSnapshot(current.value)))
@@ -183,7 +186,24 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
   await checkpoint();
   if (broadcast && !window.webContents.isLoadingMainFrame()) emit(true);
 }
+const draftDiscardMessages = {
+  leave: "Leave this project and discard the image draft edits?",
+  reference: "Switch references and discard the image draft edits?",
+  remove: "Remove this reference and discard the image draft edits?",
+  replace: "Replace the image draft and discard its edits?",
+  discard: "Discard the image draft and its edits?",
+  reset: "Reset this version of the image draft?",
+};
+async function confirmDraftDiscard(action) {
+  const answer = await dialog.showMessageBox(window, {type: "warning",
+    buttons: ["Keep editing", action === "reset" ? "Reset draft edits" : "Discard draft edits"],
+    defaultId: 0, cancelId: 0, message: draftDiscardMessages[action],
+    detail: "Edits in an image draft are kept in this session until you apply the draft to the project.",
+  });
+  return answer.response === 1;
+}
 async function confirmLeave() {
+  if (stagedReconstruction?.edited && !await confirmDraftDiscard("leave")) return false;
   if (!changed) return true;
   const answer = await dialog.showMessageBox(window, {
     type: "warning", buttons: ["Keep editing", "Save changes", "Discard unsaved changes"],
@@ -694,6 +714,17 @@ app.whenReady().then(async () => {
     window.close();
     return true;
   });
+  request("draftEdited", (id, edited) => {
+    if (typeof edited !== "boolean") throw Error("Invalid image draft state.");
+    if (stagedReconstruction?.id === id) stagedReconstruction.edited = edited;
+  });
+  request("confirmDraftDiscard", (id, action) => {
+    if (!["reference", "discard", "replace", "reset"].includes(action)) throw Error("Unknown image draft action.");
+    return stagedReconstruction?.id === id && confirmDraftDiscard(action);
+  });
+  request("releaseDraft", id => {
+    if (stagedReconstruction?.id === id) stagedReconstruction = undefined;
+  });
   request("references", async expected => {
     if (expected !== current.token) throw Error("Project changed before import");
     const result = await dialog.showOpenDialog(window, {
@@ -706,9 +737,17 @@ app.whenReady().then(async () => {
   });
   async function importReferenceFiles(paths) {
     const imported = await readReferenceFiles(paths, current.value.references);
-    await retainEdit(check({...current.value, references:[...current.value.references, ...imported]}));
-    emit();
+    await updateReferences([...current.value.references, ...imported]);
     return imported.map(({id,name})=>({id,name}));
+  }
+  async function updateReferences(references) {
+    const stage = stagedReconstruction;
+    const stagedReference = stage?.snapshot.references.find(item => item.id === stage.referenceId);
+    const retainDraft = stagedReference && references.includes(stagedReference) && reconstructionIsCurrent(stage);
+    await retainEdit(check({...current.value, references}));
+    // A different reference file does not change this draft's recorded input.
+    if (retainDraft && stage === stagedReconstruction) stage.snapshot = current.value;
+    emit();
   }
   request("dropReferences", async (expected, paths) => {
     if (expected !== current.token) throw Error("Project changed before importing the dropped image.");
@@ -723,8 +762,7 @@ app.whenReady().then(async () => {
     const reference = await readClipboardReference(clipboard, preferText);
     if (expected !== current.token) throw Error("Project changed while reading the clipboard");
     if (!reference) return null;
-    await retainEdit(check({...current.value, references: [...current.value.references, reference]}));
-    emit();
+    await updateReferences([...current.value.references, reference]);
     return {id: reference.id, name: reference.name};
   });
   request("handoff", async (expected, mode) => {
@@ -847,7 +885,6 @@ app.whenReady().then(async () => {
         throw Error("Use four source-pixel corners within the selected image.");
     }
     pendingReconstruction = true;
-    stagedReconstruction = undefined;
     try {
       let proposal;
       if (provider === "proposal") {
@@ -860,6 +897,9 @@ app.whenReady().then(async () => {
       const result = await reconstructionPreview({provider, reference, proposal, model: provider === "ollama" ? model : null,
         frame:corners === undefined ? frame?.report : undefined, frameSize, checkReference, normalizeLighting,
         rectification:corners === undefined ? undefined : {corners, width:frameSize[0], height:frameSize[1]}});
+      if (current.value !== snapshot || current.token !== expected)
+        throw Error("The project changed while reconstructing. Generate a fresh preview.");
+      if (stagedReconstruction?.edited && !await confirmDraftDiscard("replace")) return null;
       if (current.value !== snapshot || current.token !== expected)
         throw Error("The project changed while reconstructing. Generate a fresh preview.");
       return {...reconstructionStage({id:randomUUID(), expected, snapshot, result, reference, direct:false,
@@ -974,8 +1014,12 @@ app.whenReady().then(async () => {
   });
   request("removeReference", async (id, expected) => {
     if (expected !== current.token) throw Error("Project changed before removing the reference");
-    await retainEdit(check({...current.value, references: current.value.references.filter(ref => ref.id !== id)}));
-    emit();
+    const stage = stagedReconstruction;
+    const removesDraftReference = stage?.referenceId === id;
+    if (removesDraftReference && stage.edited && !await confirmDraftDiscard("remove")) return false;
+    await updateReferences(current.value.references.filter(ref => ref.id !== id));
+    if (removesDraftReference && stagedReconstruction === stage) stagedReconstruction = undefined;
+    return true;
   });
   request("recent", recent);
   request("openRecent", async path => {

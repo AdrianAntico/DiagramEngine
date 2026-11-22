@@ -168,12 +168,18 @@ async function receive(state) {
     hasManifestSource = state.hasManifestSource;
     manifestRefreshAvailability();
     const contextDraft = sameWorkspace && context.value !== lastContext ? context.value : p.context;
+    const draft = reconstructionDraft;
+    const retainsReference = draft && p.references.some(ref => ref.id === draft.referenceId);
     if (!sameWorkspace) {
       if (reconstructionJob) stopConversion(true);
-      if (reconstructionDraft) discardReconstruction(false);
+      // Keep authored work if another view changes the project. Apply still requires the
+      // original staged revision. Opening a different project has its own leave check.
+      if (draft && (state.opened || !retainsReference || !hasAuthoredDraftEdits(draft)))
+        discardReconstruction(false);
       clearBoardFrame();
       referenceFeedback();
     }
+    if (reconstructionDraft && !retainsReference) discardReconstruction(false);
     if (file !== state.file || incoming.id !== activeDiagram) byId("handoff-result").hidden = true;
     activeDiagram = incoming.id;
     activeRevision = p.revision;
@@ -286,6 +292,11 @@ async function projectAction(name, recentPath) {
   if (!["new", "newSample", "open", "close", "save", "saveAs", "export", "build", "review-build",
     "openRecent", "openRepository", "refreshManifest", "importDiagram"].includes(name)) return;
   if (projectActionPending || historyPending || document.querySelector("dialog[open]")) return;
+  if (["new", "newSample", "open", "close", "openRecent", "openRepository", "importDiagram"].includes(name) &&
+      previewDiagram.diagramEngine?._layoutRunning()) {
+    diagnostic(Error("Wait for the draft layout to finish or cancel it first."));
+    return;
+  }
   const outputBlocked = outputUnavailable();
   if (outputBlocked && outputActions.includes(name)) {
     status(outputBlocked);
@@ -473,7 +484,13 @@ function setReferences(items, description) {
   showReference();
   updateHandoffAvailability();
 }
-referenceList.onchange = () => {
+referenceList.onchange = async () => {
+  const selected = referenceList.value, previous = referencePreview.dataset.referenceId;
+  if (selected === previous) return;
+  if (!await permitDraftAbandonment("reference")) {
+    referenceList.value = previous;
+    return;
+  }
   referenceFeedback();
   clearBoardFrame();
   if (reconstructionDraft) discardReconstruction();
@@ -769,6 +786,10 @@ operatorApply.onclick = async () => {
   finally { operatorPending = operatorReview.disabled = false; refreshOperatorPropose(); }
 };
 byId("remove-reference").onclick = () => {
+  if (previewDiagram.diagramEngine?._layoutRunning()) {
+    diagnostic(Error("Wait for the draft layout to finish or cancel it first."));
+    return;
+  }
   const id = referenceList.value, expected = token;
   queue(() => window.studio.removeReference(id, expected)).catch(diagnostic);
 };
@@ -791,8 +812,9 @@ async function selectImportedReference(id, expected) {
     if (!references.some(ref => ref.id === id)) await receive(state);
   }
   if (expected !== token || !references.some(ref => ref.id === id)) return false;
+  if (hasAuthoredDraftEdits(reconstructionDraft)) return false;
   referenceList.value = id;
-  referenceList.onchange();
+  await referenceList.onchange();
   return true;
 }
 for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async () => {
@@ -815,7 +837,9 @@ for (const id of ["import-reference", "add-reference"]) byId(id).onclick = async
           byId("convert-image");
         next.focus({preventScroll:true});
       }
-      referenceFeedback(count === 1 ? "Reference imported." : count + " references imported.");
+      referenceFeedback(hasAuthoredDraftEdits(reconstructionDraft)
+        ? "Reference added to Reference files. Your image draft is still open."
+        : count === 1 ? "Reference imported." : count + " references imported.");
     } else status("Image selection cancelled.");
   } catch (error) { diagnostic(error); }
 };
@@ -838,8 +862,9 @@ async function pasteReference(shortcut = false) {
     }
     showCompare();
     imported = await selectImportedReference(added.id, expected);
-    if (!imported) return;
-    referenceFeedback("Image pasted.");
+    if (imported) referenceFeedback("Image pasted.");
+    else if (hasAuthoredDraftEdits(reconstructionDraft))
+      referenceFeedback("Image pasted into Reference files. Your image draft is still open.");
   } catch (error) {
     showCompare();
     referenceFeedback("", operatorMessage(error));
@@ -897,6 +922,8 @@ window.addEventListener("drop", async event => {
     showCompare();
     imported = await selectImportedReference(added[0].id, expected);
     if (imported) referenceFeedback(added.length === 1 ? "Image added." : added.length + " images added.");
+    else if (hasAuthoredDraftEdits(reconstructionDraft))
+      referenceFeedback("Added to Reference files. Your image draft is still open.");
   } catch (error) {
     showCompare();
     referenceFeedback("", operatorMessage(error));
@@ -1210,7 +1237,7 @@ function updateReconstructionControls() {
 function updateReconstructionEditControls() {
   const draft = reconstructionDraft;
   const preview = previewDiagram.diagramEngine;
-  const changed = !!preview && !!draft && (draft.edits.has(draft.mode) || draft.changed);
+  const changed = Boolean(preview && draft?.edits.has(draft.mode));
   editPreview.hidden = Boolean(draft?.direct);
   editPreview.disabled = reconstructionBusy || !preview;
   byId("open-reconstruction-review").disabled = Boolean(draft?.inProgress);
@@ -1231,12 +1258,41 @@ function updateReconstructionEditControls() {
   if (summary.textContent !== message) summary.textContent = message;
   redrawRasterGuide();
 }
-function retainReconstructionPreview() {
+function hasAuthoredDraftEdits(draft) { return Boolean(draft?.edits.size); }
+function authoredDraftContent({ViewportParams, ...document}) { return nativeJSON(document); }
+function reportDraftEdits(draft) {
+  const edited = hasAuthoredDraftEdits(draft);
+  if (draft.inProgress || draft.reportedEdits === edited) return;
+  draft.reportedEdits = edited;
+  window.studio.draftEdited(draft.id, edited).catch(diagnostic);
+}
+async function permitDraftAbandonment(action, onlyCurrentVersion = false) {
+  const draft = reconstructionDraft;
+  if (!draft) return true;
+  const preview = previewDiagram.diagramEngine;
+  if (preview?._layoutRunning()) {
+    diagnostic(Error("Wait for the draft layout to finish or cancel it first."));
+    return false;
+  }
+  const edited = onlyCurrentVersion ? draft.edits.has(draft.mode) : hasAuthoredDraftEdits(draft);
+  if (!edited) return true;
+  try {
+    const allowed = await window.studio.confirmDraftDiscard(draft.id, action);
+    return Boolean(allowed && draft === reconstructionDraft);
+  } catch (error) {
+    diagnostic(error);
+    return false;
+  }
+}
+function retainReconstructionPreview(checkLayout = true) {
   const draft = reconstructionDraft;
   const preview = previewDiagram.diagramEngine;
-  if (!draft?.mode || !preview) return;
-  if (preview._layoutRunning()) throw Error("Wait for the draft layout to finish or cancel it first.");
-  if (draft.changed) draft.edits.set(draft.mode, nativeJSON(preview.Save()));
+  if (!draft?.mode || !preview || draft.inProgress) return;
+  if (checkLayout && preview._layoutRunning()) throw Error("Wait for the draft layout to finish or cancel it first.");
+  const snapshot = preview.Save(), baseline = draft.baselines.get(draft.mode);
+  if (authoredDraftContent(snapshot) === baseline) draft.edits.delete(draft.mode);
+  else draft.edits.set(draft.mode, snapshot);
+  reportDraftEdits(draft);
 }
 const referenceFinding = {
   invalid_bounds: "Bounds could not be compared",
@@ -1309,7 +1365,9 @@ function showProposalReferenceCheck(result) {
 
 function discardReconstruction(refresh = true) {
   showProposalReferenceCheck(null);
+  const draft = reconstructionDraft;
   reconstructionDraft = undefined;
+  if (draft && !draft.inProgress) window.studio.releaseDraft(draft.id).catch(diagnostic);
   showRasterGuide(null);
   previewDiagram.diagramEngine?.Destroy();
   previewPanel.hidden = true;
@@ -1335,9 +1393,10 @@ async function showReconstructionPreview() {
   byId("reconstruction-preview-title").textContent = draft.inProgress ? "Current reconstruction" :
     draft.direct ? "Editable reconstruction" : reconstructionMode.selectedOptions[0].textContent + " preview";
   const preview = retained ?? DiagramEngineRuntime.mount(previewDiagram, raw, {mode:"reader",desktopWorkspace:true});
+  if (!draft.baselines.has(mode) && !draft.inProgress)
+    draft.baselines.set(mode, authoredDraftContent(JSON.parse(draft[mode])));
   if (retained) preview.Open(raw);
   draft.reuse = false;
-  draft.changed = false;
   showReconstructionNotes(preview.Save(), preview);
   updateReconstructionEditControls();
   // A newly mounted reader can render before its own camera is initialized.
@@ -1380,16 +1439,19 @@ editPreview.onclick = async () => {
     if (review.open) refreshReconstructionNotes();
   } catch (error) { diagnostic(error); }
 };
-resetPreview.onclick = () => {
+resetPreview.onclick = async () => {
   if (reconstructionBusy || !reconstructionDraft) return;
-  const preview = previewDiagram.diagramEngine;
-  if (preview?._layoutRunning()) { diagnostic(Error("Cancel the draft layout before resetting.")); return; }
-  reconstructionDraft.edits.delete(reconstructionDraft.mode);
+  const draft = reconstructionDraft, mode = draft.mode;
+  if (!await permitDraftAbandonment("reset", true) || draft.mode !== mode) return;
+  draft.edits.delete(mode);
+  reportDraftEdits(draft);
   showReconstructionPreview().catch(diagnostic);
 };
 previewDiagram.addEventListener("diagramengine:change", event => {
-  if (!reconstructionDraft || event.target !== previewDiagram || event.detail?.reason === "viewport") return;
-  reconstructionDraft.changed = true;
+  if (!reconstructionDraft || event.target !== previewDiagram ||
+      ["viewport", "open"].includes(event.detail?.reason)) return;
+  try { retainReconstructionPreview(false); }
+  catch (error) { diagnostic(error); return; }
   updateReconstructionEditControls();
   refreshReconstructionNotes();
 });
@@ -1470,6 +1532,7 @@ async function restorePreviousDraft(job) {
 
 async function convertReference() {
   if (reconstructionBusy || pastingReference) return;
+  if (!await permitDraftAbandonment("replace")) return;
   const job = {id:crypto.randomUUID(), referenceId:referenceList.value, previous:reconstructionDraft};
   reconstructionJob = job;
   reconstructionBusy = true;
@@ -1483,7 +1546,12 @@ async function convertReference() {
       return;
     }
     retainReconstructionPreview();
-    discardReconstruction();
+    if (job.previous) {
+      previewDiagram.diagramEngine?.Destroy();
+      reconstructionDraft = undefined;
+      previewPanel.hidden = true;
+      byId("reconstruction-review-actions").hidden = true;
+    }
     job.started = true;
     delete byId("conversion-status").dataset.phase;
     referenceFeedback("Reading the image on this computer…");
@@ -1496,7 +1564,8 @@ async function convertReference() {
       referenceFeedback("Conversion canceled.");
       return;
     }
-    await presentConversionDraft({...result, edits:new Map(), editing:true, direct:true, reuse:Boolean(reconstructionDraft)});
+    await presentConversionDraft({...result, referenceId:job.referenceId, edits:new Map(), baselines:new Map(),
+      editing:true, direct:true, reuse:Boolean(reconstructionDraft)});
   } catch (error) {
     if (job.abandoned) return;
     job.finishing = true;
@@ -1530,7 +1599,8 @@ window.studio.onReconstructionProgress(update => {
   const status = byId("conversion-status");
   status.dataset.phase = update.phase;
   if (!update.faithful || reconstructionDraft?.faithful === update.faithful) return;
-  reconstructionDraft = {...update, edits:new Map(), direct:true, inProgress:true, reuse:Boolean(reconstructionDraft)};
+  reconstructionDraft = {...update, referenceId:job.referenceId, edits:new Map(), baselines:new Map(),
+    direct:true, inProgress:true, reuse:Boolean(reconstructionDraft)};
   byId("reconstruction-review-actions").hidden = false;
   updateReconstructionControls();
   showReconstructionPreview().catch(error => {
@@ -1549,7 +1619,6 @@ async function generateReconstruction(confirmed = null) {
     await flushSource();
     await flushVisual();
     await flushContext();
-    discardReconstruction();
     referenceFeedback();
     status("Interpreting the selected reference…");
     const result = await window.studio.reconstructionPreview(token, referenceId, provider, model, confirmed,
@@ -1557,7 +1626,7 @@ async function generateReconstruction(confirmed = null) {
     if (!result) { status("Reconstruction canceled."); return; }
     if (referenceList.value !== referenceId || reconstructionProvider.value !== provider)
       throw Error("The selected reference or interpreter changed. Generate a fresh preview.");
-    reconstructionDraft = {...result, edits:new Map(), editing:false};
+    reconstructionDraft = {...result, referenceId, edits:new Map(), baselines:new Map(), editing:false};
     showProposalReferenceCheck(result.referenceCheck);
     showRasterGuide(result.referenceGuide);
     byId("reconstruction-review-actions").hidden = false;
@@ -1579,7 +1648,8 @@ byId("confirm-board-frame").onclick = () => {
   const manual = sameSuggestedCorners(corners,boardFrame.report) ? {} : {corners};
   generateReconstruction({id:boardFrame.id,size,...manual});
 };
-byId("discard-reconstruction").onclick = () => {
+byId("discard-reconstruction").onclick = async () => {
+  if (reconstructionBusy || !await permitDraftAbandonment("discard")) return;
   discardReconstruction();
   referenceFeedback("Preview discarded.");
   byId("convert-image").focus();
@@ -1593,7 +1663,7 @@ byId("apply-reconstruction").onclick = async () => {
   updateReconstructionControls();
   try {
     retainReconstructionPreview();
-    const edited = draft.edits.get(mode) ?? null;
+    const edited = draft.edits.has(mode) ? nativeJSON(draft.edits.get(mode)) : null;
     if (draft.editing) preview.Mode("reader");
     await flushSource();
     await flushVisual();

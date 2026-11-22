@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld("studio", {
   optimizeReconstruction: invoke("optimizeReconstruction"), stopReconstruction: invoke("stopReconstruction"),
   onReconstructionProgress: on("reconstruction-progress"),
   applyReconstruction: invoke("applyReconstruction"),
+  draftEdited: invoke("draftEdited"), confirmDraftDiscard: invoke("confirmDraftDiscard"), releaseDraft: invoke("releaseDraft"),
   reconstructionFrame: invoke("reconstructionFrame"),
   parseOperatorActions: invoke("parseOperatorActions"),
   operatorPropose: invoke("operatorPropose"),
