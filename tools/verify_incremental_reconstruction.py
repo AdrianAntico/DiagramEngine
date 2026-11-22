@@ -150,6 +150,13 @@ def _structure_measure(document, truth):
         actual = [(matched.get(edge["source"], ""), matched.get(edge["target"], ""), edge["EdgeParams"]["direction"])
                   for edge in document["edges"]]
         assessment.update(_link_accuracy(actual, truth["relationships"], truth.get("ambiguous_endpoint_pairs", ())))
+        if "connector_captions" in truth:
+            seen = Counter((*_relationship(*relation), _text(edge["label"]))
+                           for edge, relation in zip(document["edges"], actual, strict=True)
+                           if _text(edge["label"]))
+            expected = Counter((*_relationship(source, target, direction), _text(label))
+                               for source, target, direction, label in truth["connector_captions"])
+            assessment["connector_caption_ownership"] = _counts(seen, expected)
     if truth.get("grouping_annotated"):
         groups = Counter(matched.get(identity, "") for identity, node in native.items() if node["NodeParams"]["shape"] == "group")
         memberships = Counter((matched.get(identity, ""), matched.get(node["NodeParams"]["parent"], ""))
@@ -187,6 +194,39 @@ def _measure(document, case):
             result["surveyed_topology"] = topology
             result["surveyed_relationships"] = {key: value for key, value in topology["relationships_with_direction"].items()
                                                if not key.endswith("_95")}
+    return result
+
+
+def _scored_preservation(initial, final, initial_truth, final_truth, truth):
+    first_ids = initial_truth["matched_native_ids"]
+    last_ids = final_truth["matched_native_ids"]
+
+    def verified(before, after):
+        return {"expected": len(before), "retained": len(before & after)}
+
+    result = {"truth_matched_node_ids": verified(set(first_ids.items()), set(last_ids.items()))}
+    if "relationships" not in truth:
+        return result
+    ambiguous = {tuple(sorted(pair)) for pair in truth.get("ambiguous_endpoint_pairs", ())}
+
+    # Match up to the annotated multiplicity. An extra prediction of the same
+    # endpoints is not an additional previously verified relationship.
+    def exact_edges(document, matched, *, limit):
+        remaining = Counter(_relationship(*row) for row in truth["relationships"]
+                            if tuple(sorted(row[:2])) not in ambiguous)
+        by_id = {identity: target for target, identity in matched.items()}
+        for edge in document["edges"]:
+            params = edge["EdgeParams"]
+            source, target, direction = edge["source"], edge["target"], params["direction"]
+            relation = _relationship(by_id.get(source, ""), by_id.get(target, ""), direction)
+            if remaining[relation] > 0:
+                if limit:
+                    remaining[relation] -= 1
+                yield (edge["id"], source, target, direction, params["source_port"], params["target_port"])
+
+    before = set(exact_edges(initial, first_ids, limit=True))
+    after = set(exact_edges(final, last_ids, limit=False))
+    result["truth_matched_relationship_ids_and_attachments"] = verified(before, after)
     return result
 
 
@@ -321,7 +361,15 @@ def run(output, manifest, trial_limit, time_limit, *, inputs=None, selected=(), 
             before, after = edges(initial), edges(final)
             initial_ids = {n["id"] for n in initial["nodes"]}
             final_ids = {n["id"] for n in final["nodes"]}
-            receipt.update(status="editable", initial=_measure(initial, case), final=_measure(final, case),
+            measured_initial, measured_final = _measure(initial, case), _measure(final, case)
+            if "truth" in case:
+                receipt["scored_preservation"] = _scored_preservation(
+                    initial, final, measured_initial["image_truth"], measured_final["image_truth"], case["truth"],
+                )
+            phases = report.get("phase_seconds", {})
+            if "observe_source" in phases and "compile" in phases:
+                receipt["first_draft_engine_seconds"] = round(phases["observe_source"] + phases["compile"], 3)
+            receipt.update(status="editable", initial=measured_initial, final=measured_final,
                            visual={"initial": _visual_measure(image, artifacts / "initial.png"),
                                    "final": _visual_measure(image, artifacts / "final.png")},
                            existing_structure_retained=initial["id"] == final["id"] and initial_ids <= final_ids and before <= after,

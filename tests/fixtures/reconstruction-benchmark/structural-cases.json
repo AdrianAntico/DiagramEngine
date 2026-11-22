@@ -1,0 +1,534 @@
+[
+  {
+    "name": "harbor-resilience",
+    "image": "harbor-resilience.png",
+    "sha256": "2b3520770c086bfbcda270d69f49da76050144f59d8dad155e0f6163a114cf61",
+    "scope": "Independent structural holdout, raster pixels only",
+    "annotation_notes": [
+      "The canvas heading and failover key are editorial labels outside the native node truth.",
+      "All four enclosure headings are measured. Crossing strokes and an enclosure wall do not create attachments."
+    ],
+    "truth": {
+      "nodes": [
+        {
+          "id": "site",
+          "label": "Operations campus",
+          "bounds": [
+            20,
+            48,
+            916,
+            593
+          ],
+          "shape": "group",
+          "parent": null
+        },
+        {
+          "id": "land",
+          "label": "Land-side network",
+          "bounds": [
+            55,
+            98,
+            872,
+            352
+          ],
+          "shape": "group",
+          "parent": "site"
+        },
+        {
+          "id": "boundary",
+          "label": "Security boundary",
+          "bounds": [
+            399,
+            147,
+            837,
+            323
+          ],
+          "shape": "group",
+          "parent": "land"
+        },
+        {
+          "id": "archive",
+          "label": "Continuity systems",
+          "bounds": [
+            55,
+            390,
+            872,
+            555
+          ],
+          "shape": "group",
+          "parent": "site"
+        },
+        {
+          "id": "radar",
+          "label": "Radar feed",
+          "bounds": [
+            103,
+            169,
+            216,
+            216
+          ],
+          "shape": "rectangle",
+          "parent": "land"
+        },
+        {
+          "id": "gateway",
+          "label": "Gateway",
+          "bounds": [
+            244,
+            169,
+            364,
+            216
+          ],
+          "shape": "rectangle",
+          "parent": "land"
+        },
+        {
+          "id": "assurance",
+          "label": "Verifier",
+          "bounds": [
+            435,
+            169,
+            563,
+            216
+          ],
+          "shape": "rectangle",
+          "parent": "boundary"
+        },
+        {
+          "id": "bus",
+          "label": "Secure relay",
+          "bounds": [
+            656,
+            169,
+            786,
+            216
+          ],
+          "shape": "rectangle",
+          "parent": "boundary"
+        },
+        {
+          "id": "console",
+          "label": "Control room",
+          "bounds": [
+            656,
+            251,
+            786,
+            308
+          ],
+          "shape": "rectangle",
+          "parent": "boundary"
+        },
+        {
+          "id": "dispatcher",
+          "label": "Dispatch service",
+          "bounds": [
+            103,
+            438,
+            251,
+            486
+          ],
+          "shape": "rectangle",
+          "parent": "archive"
+        },
+        {
+          "id": "ledger",
+          "label": "Audit ledger",
+          "bounds": [
+            401,
+            438,
+            550,
+            486
+          ],
+          "shape": "rectangle",
+          "parent": "archive"
+        },
+        {
+          "id": "mirror",
+          "label": "Recovery replica",
+          "bounds": [
+            640,
+            438,
+            767,
+            486
+          ],
+          "shape": "rectangle",
+          "parent": "archive"
+        }
+      ],
+      "grouping_annotated": true,
+      "relationships": [
+        [
+          "radar",
+          "gateway",
+          "directed"
+        ],
+        [
+          "gateway",
+          "assurance",
+          "directed"
+        ],
+        [
+          "assurance",
+          "bus",
+          "directed"
+        ],
+        [
+          "bus",
+          "console",
+          "directed"
+        ],
+        [
+          "bus",
+          "mirror",
+          "directed"
+        ],
+        [
+          "assurance",
+          "ledger",
+          "directed"
+        ],
+        [
+          "gateway",
+          "dispatcher",
+          "directed"
+        ],
+        [
+          "dispatcher",
+          "ledger",
+          "directed"
+        ],
+        [
+          "ledger",
+          "mirror",
+          "directed"
+        ],
+        [
+          "radar",
+          "console",
+          "directed"
+        ]
+      ],
+      "connector_captions": []
+    }
+  },
+  {
+    "name": "batch-release-states",
+    "image": "batch-release-states.png",
+    "sha256": "a684dd277bd4c9a831d440fc0ac3f7bf9b36db0e1e7c87e27d517cbae2fc4c62",
+    "scope": "Independent structural holdout, raster pixels only",
+    "annotation_notes": [
+      "The two approval/log edges are distinct directed relationships, with separately authored routes.",
+      "No painted crossing acts as a junction. Connector captions travel with the edges."
+    ],
+    "truth": {
+      "nodes": [
+        {
+          "id": "ready",
+          "label": "Ready",
+          "bounds": [
+            29,
+            173,
+            147,
+            227
+          ],
+          "shape": "ellipse",
+          "parent": null
+        },
+        {
+          "id": "check",
+          "label": "Run checks",
+          "bounds": [
+            205,
+            172,
+            351,
+            228
+          ],
+          "shape": "roundrect",
+          "parent": null
+        },
+        {
+          "id": "decision",
+          "label": "Quality gate",
+          "bounds": [
+            434,
+            152,
+            576,
+            248
+          ],
+          "shape": "diamond",
+          "parent": null
+        },
+        {
+          "id": "approved",
+          "label": "Approve lot",
+          "bounds": [
+            658,
+            172,
+            797,
+            228
+          ],
+          "shape": "roundrect",
+          "parent": null
+        },
+        {
+          "id": "released",
+          "label": "Released",
+          "bounds": [
+            858,
+            173,
+            947,
+            227
+          ],
+          "shape": "ellipse",
+          "parent": null
+        },
+        {
+          "id": "rework",
+          "label": "Correct variance",
+          "bounds": [
+            283,
+            303,
+            445,
+            367
+          ],
+          "shape": "roundrect",
+          "parent": null
+        },
+        {
+          "id": "on-hold",
+          "label": "Hold lot",
+          "bounds": [
+            798,
+            327,
+            935,
+            390
+          ],
+          "shape": "roundrect",
+          "parent": null
+        },
+        {
+          "id": "audit",
+          "label": "Log decision",
+          "bounds": [
+            526,
+            415,
+            670,
+            485
+          ],
+          "shape": "roundrect",
+          "parent": null
+        }
+      ],
+      "grouping_annotated": true,
+      "relationships": [
+        [
+          "ready",
+          "check",
+          "directed"
+        ],
+        [
+          "check",
+          "decision",
+          "directed"
+        ],
+        [
+          "decision",
+          "approved",
+          "directed"
+        ],
+        [
+          "approved",
+          "released",
+          "directed"
+        ],
+        [
+          "decision",
+          "rework",
+          "directed"
+        ],
+        [
+          "rework",
+          "check",
+          "directed"
+        ],
+        [
+          "approved",
+          "audit",
+          "directed"
+        ],
+        [
+          "audit",
+          "approved",
+          "directed"
+        ],
+        [
+          "check",
+          "on-hold",
+          "directed"
+        ],
+        [
+          "rework",
+          "audit",
+          "directed"
+        ],
+        [
+          "on-hold",
+          "audit",
+          "directed"
+        ]
+      ],
+      "connector_captions": [
+        [
+          "decision",
+          "approved",
+          "directed",
+          "pass"
+        ],
+        [
+          "decision",
+          "rework",
+          "directed",
+          "rework"
+        ],
+        [
+          "audit",
+          "approved",
+          "directed",
+          "verified"
+        ],
+        [
+          "check",
+          "on-hold",
+          "directed",
+          "test unavailable"
+        ],
+        [
+          "on-hold",
+          "audit",
+          "directed",
+          "record exception"
+        ]
+      ]
+    }
+  },
+  {
+    "name": "specimen-inventory-scan",
+    "image": "specimen-inventory-scan.png",
+    "sha256": "45a77acba3a4ce03dc63694eec0638ccd5d6c7da6664873826880df20d098214",
+    "scope": "Independent structural holdout, raster pixels only",
+    "annotation_notes": [
+      "A generated scan surrogate with a deterministic paper tone field, distinct from a measured scan.",
+      "Table perimeter and heading are one object. Interior rows and header rules are content."
+    ],
+    "truth": {
+      "nodes": [
+        {
+          "id": "facility",
+          "label": "Facility",
+          "bounds": [
+            29,
+            102,
+            225,
+            210
+          ],
+          "shape": "rectangle",
+          "parent": null
+        },
+        {
+          "id": "freezer",
+          "label": "Freezer",
+          "bounds": [
+            330,
+            102,
+            520,
+            210
+          ],
+          "shape": "rectangle",
+          "parent": null
+        },
+        {
+          "id": "vial",
+          "label": "Vial",
+          "bounds": [
+            639,
+            102,
+            811,
+            210
+          ],
+          "shape": "rectangle",
+          "parent": null
+        },
+        {
+          "id": "patient",
+          "label": "Subject",
+          "bounds": [
+            29,
+            308,
+            225,
+            417
+          ],
+          "shape": "rectangle",
+          "parent": null
+        },
+        {
+          "id": "aliquot",
+          "label": "Aliquot",
+          "bounds": [
+            330,
+            308,
+            520,
+            417
+          ],
+          "shape": "rectangle",
+          "parent": null
+        },
+        {
+          "id": "result",
+          "label": "Assay result",
+          "bounds": [
+            639,
+            308,
+            811,
+            417
+          ],
+          "shape": "rectangle",
+          "parent": null
+        }
+      ],
+      "grouping_annotated": true,
+      "relationships": [
+        [
+          "facility",
+          "freezer",
+          "directed"
+        ],
+        [
+          "freezer",
+          "vial",
+          "directed"
+        ],
+        [
+          "patient",
+          "aliquot",
+          "directed"
+        ],
+        [
+          "vial",
+          "aliquot",
+          "directed"
+        ],
+        [
+          "aliquot",
+          "result",
+          "directed"
+        ],
+        [
+          "facility",
+          "result",
+          "directed"
+        ]
+      ],
+      "connector_captions": []
+    }
+  }
+]
