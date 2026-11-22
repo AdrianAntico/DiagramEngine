@@ -1,0 +1,514 @@
+[
+  {
+    "name": "flowchart",
+    "image": "tests/fixtures/reconstruction-flowchart.png",
+    "scope": "maintained image-only regression",
+    "labels": [
+      "Collect requests",
+      "Validate records",
+      "Publish queue",
+      "Review rejects"
+    ],
+    "relationships": [
+      [
+        "Collect requests",
+        "Validate records",
+        "directed"
+      ],
+      [
+        "Validate records",
+        "Publish queue",
+        "directed"
+      ],
+      [
+        "Validate records",
+        "Review rejects",
+        "directed"
+      ]
+    ],
+    "image_root": "repository",
+    "sha256": "8b952f1441df7cc658539ddf643f86dc0fd7fc7715f1681284c930fe10f68315"
+  },
+  {
+    "name": "flowchart-half-size",
+    "image": "flowchart-half-size.png",
+    "scope": "derived low-resolution stress input",
+    "labels": [
+      "Collect requests",
+      "Validate records",
+      "Publish queue",
+      "Review rejects"
+    ],
+    "relationships": [
+      [
+        "Collect requests",
+        "Validate records",
+        "directed"
+      ],
+      [
+        "Validate records",
+        "Publish queue",
+        "directed"
+      ],
+      [
+        "Validate records",
+        "Review rejects",
+        "directed"
+      ]
+    ],
+    "image_root": "external",
+    "sha256": "f70a0419181426d5032a0838fc99b2e9a2393e8fc2bfa373404fbc12abf99a39"
+  },
+  {
+    "name": "graphviz-uml",
+    "image": "graphviz-uml.png",
+    "scope": "frozen external Graphviz UML raster, surveyed before incremental work",
+    "labels": [
+      "Client",
+      "Interface1",
+      "Interface2",
+      "Class1",
+      "System",
+      "Subsystem1",
+      "Subsystem2",
+      "Subsystem3",
+      "Shared"
+    ],
+    "anchors": {
+      "Client": [
+        121,
+        20
+      ],
+      "Interface1": [
+        65,
+        86
+      ],
+      "Interface2": [
+        162,
+        110
+      ],
+      "Class1": [
+        111,
+        189
+      ],
+      "System": [
+        102,
+        301
+      ],
+      "Subsystem1": [
+        12,
+        457
+      ],
+      "Subsystem2": [
+        102,
+        457
+      ],
+      "Subsystem3": [
+        193,
+        457
+      ],
+      "Shared": [
+        95,
+        594
+      ]
+    },
+    "relationships": [
+      [
+        "Client",
+        "Interface1",
+        "directed"
+      ],
+      [
+        "Client",
+        "Interface2",
+        "directed"
+      ],
+      [
+        "Class1",
+        "Interface1",
+        "directed"
+      ],
+      [
+        "Class1",
+        "Interface2",
+        "undirected"
+      ],
+      [
+        "System",
+        "Class1",
+        "directed"
+      ],
+      [
+        "Subsystem1",
+        "System",
+        "directed"
+      ],
+      [
+        "Subsystem2",
+        "System",
+        "directed"
+      ],
+      [
+        "Subsystem3",
+        "System",
+        "directed"
+      ],
+      [
+        "Shared",
+        "Subsystem1",
+        "directed"
+      ],
+      [
+        "Shared",
+        "Subsystem2",
+        "directed"
+      ],
+      [
+        "Shared",
+        "Subsystem3",
+        "directed"
+      ]
+    ],
+    "image_root": "external",
+    "sha256": "f1c705c6f731004d735688ddfe843a68c759ac71285635a297393b6472a2c34b",
+    "source_url": "https://graphviz.org/Gallery/directed/UML_Class_diagram.html"
+  },
+  {
+    "name": "state-machine",
+    "image": "state-machine.png",
+    "scope": "frozen external Graphviz state diagram, surveyed before incremental work",
+    "labels": [
+      "4",
+      "6",
+      "8",
+      "2",
+      "5",
+      "0",
+      "7",
+      "1",
+      "3"
+    ],
+    "anchors": {
+      "4": [
+        279,
+        8
+      ],
+      "6": [
+        279,
+        112
+      ],
+      "8": [
+        621,
+        132
+      ],
+      "2": [
+        137,
+        141
+      ],
+      "5": [
+        394,
+        170
+      ],
+      "0": [
+        8,
+        174
+      ],
+      "7": [
+        506,
+        193
+      ],
+      "1": [
+        137,
+        205
+      ],
+      "3": [
+        279,
+        235
+      ]
+    },
+    "relationships": [
+      [
+        "0",
+        "2",
+        "directed"
+      ],
+      [
+        "0",
+        "1",
+        "directed"
+      ],
+      [
+        "1",
+        "3",
+        "directed"
+      ],
+      [
+        "2",
+        "6",
+        "directed"
+      ],
+      [
+        "2",
+        "5",
+        "directed"
+      ],
+      [
+        "2",
+        "4",
+        "directed"
+      ],
+      [
+        "5",
+        "7",
+        "directed"
+      ],
+      [
+        "5",
+        "5",
+        "directed"
+      ],
+      [
+        "6",
+        "6",
+        "directed"
+      ],
+      [
+        "6",
+        "5",
+        "directed"
+      ],
+      [
+        "7",
+        "8",
+        "directed"
+      ],
+      [
+        "7",
+        "5",
+        "directed"
+      ],
+      [
+        "8",
+        "6",
+        "directed"
+      ],
+      [
+        "8",
+        "5",
+        "directed"
+      ]
+    ],
+    "image_root": "external",
+    "sha256": "09d050450d6eac67584e76693d189b5d334eb8f2ecb014c4231dc49b126522b6",
+    "source_url": "https://graphviz.org/Gallery/directed/fsm.html"
+  },
+  {
+    "name": "mermaid-architecture",
+    "image": "mermaid-architecture.png",
+    "scope": "Historical external Mermaid raster with exact authored structure and SVG-derived source-pixel bounds",
+    "image_root": "external",
+    "sha256": "1faff1efeb4082b68928087d88e4c64842a74c121e3b698852b11a1138d80f40",
+    "source_url": "https://mermaid.js.org/syntax/flowchart.html#direction-in-subgraphs",
+    "truth": {
+      "nodes": [
+        {
+          "id": "TOP",
+          "label": "TOP",
+          "bounds": [
+            200.0,
+            8.0,
+            624.0,
+            407.0
+          ],
+          "shape": "group",
+          "parent": null
+        },
+        {
+          "id": "B2",
+          "label": "B2",
+          "bounds": [
+            312.0,
+            197.0,
+            512.0,
+            383.0
+          ],
+          "shape": "group",
+          "parent": "TOP"
+        },
+        {
+          "id": "B1",
+          "label": "B1",
+          "bounds": [
+            224.0,
+            56.0,
+            600.0,
+            173.0
+          ],
+          "shape": "group",
+          "parent": "TOP"
+        },
+        {
+          "id": "i1",
+          "label": "i1",
+          "bounds": [
+            424.0,
+            104.0,
+            576.0,
+            149.0
+          ],
+          "shape": "rectangle",
+          "parent": "B1"
+        },
+        {
+          "id": "f1",
+          "label": "f1",
+          "bounds": [
+            248.0,
+            104.0,
+            400.0,
+            149.0
+          ],
+          "shape": "rectangle",
+          "parent": "B1"
+        },
+        {
+          "id": "i2",
+          "label": "i2",
+          "bounds": [
+            336.0,
+            314.0,
+            488.0,
+            359.0
+          ],
+          "shape": "rectangle",
+          "parent": "B2"
+        },
+        {
+          "id": "f2",
+          "label": "f2",
+          "bounds": [
+            336.0,
+            245.0,
+            488.0,
+            290.0
+          ],
+          "shape": "rectangle",
+          "parent": "B2"
+        },
+        {
+          "id": "A",
+          "label": "A",
+          "bounds": [
+            8.0,
+            185.0,
+            160.0,
+            230.0
+          ],
+          "shape": "rectangle",
+          "parent": null
+        },
+        {
+          "id": "B",
+          "label": "B",
+          "bounds": [
+            664.0,
+            185.0,
+            816.0,
+            230.0
+          ],
+          "shape": "rectangle",
+          "parent": null
+        }
+      ],
+      "grouping_annotated": true,
+      "relationships": [
+        [
+          "i1",
+          "f1",
+          "directed"
+        ],
+        [
+          "i2",
+          "f2",
+          "directed"
+        ],
+        [
+          "A",
+          "TOP",
+          "directed"
+        ],
+        [
+          "TOP",
+          "B",
+          "directed"
+        ],
+        [
+          "B1",
+          "B2",
+          "directed"
+        ]
+      ]
+    }
+  },
+  {
+    "name": "analytics-infographic",
+    "image": "analytics-infographic.png",
+    "scope": "user-supplied development and usability reproduction, no complete truth annotation",
+    "image_root": "external",
+    "sha256": "29701b9ecb71cd38f976a5fd27b8b24c18c9ba28b6d4bb27c4fa733a5743875a"
+  },
+  {
+    "name": "no-visible-diagram",
+    "image": "no-visible-diagram.png",
+    "scope": "blank-input refusal",
+    "image_root": "external",
+    "sha256": "e6c1b77f53191625cb96289940e11361f943997ad26799f95900659278d34a45"
+  },
+  {
+    "name": "whiteboard-one",
+    "image": "whiteboard-one.jpg",
+    "scope": "unannotated extension stress witness",
+    "normalize_lighting": true,
+    "image_root": "external",
+    "sha256": "a88b32d1b5879d8bc63a36cc4dbc21e0093b6c5f9aa7ffe161d1e775b5177ce2"
+  },
+  {
+    "name": "whiteboard-two",
+    "image": "whiteboard-two.jpg",
+    "scope": "unannotated extension stress witness",
+    "normalize_lighting": true,
+    "image_root": "external",
+    "sha256": "954547d20b09620862bc41cc78410a9e93cfdb5dcd08cd586e051ef3c5a62545"
+  },
+  {
+    "name": "scanned-workflow",
+    "image": "scanned-workflow.jpg",
+    "scope": "unannotated extension stress witness",
+    "normalize_lighting": true,
+    "image_root": "external",
+    "sha256": "4a7b96f0c0bcd4df4945e86dee757c60ebc36705762ad7b68f5381c82372429b"
+  },
+  {
+    "name": "crowded-clusters",
+    "image": "crowded-clusters.png",
+    "scope": "unannotated extension stress witness",
+    "image_root": "external",
+    "sha256": "97f9a74848077e7dcdffcacbcbbf2e1d3da58571baf20c240bf5a0ceae1a1219",
+    "source_url": "https://graphviz.org/Gallery/directed/cluster.html"
+  },
+  {
+    "name": "scientific-world-dynamics",
+    "image": "scientific-world-dynamics.png",
+    "scope": "unannotated extension stress witness",
+    "image_root": "external",
+    "sha256": "59591e69521dd87e2811eb33c5b405ce90a2fab30d618c718bd36214df6a178e",
+    "source_url": "https://graphviz.org/Gallery/directed/world.html"
+  },
+  {
+    "name": "database-erd",
+    "image": "docs/images/professional-gallery/database-erd.png",
+    "scope": "unannotated extension stress witness",
+    "image_root": "repository",
+    "sha256": "fd6a93e57c3cf06090c6d12686912ddd54ce4a873d989de5c9c60dccadbe377f"
+  }
+]

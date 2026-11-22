@@ -1,0 +1,302 @@
+[
+  {
+    "name": "telemetry-survey",
+    "image": "telemetry-survey.png",
+    "sha256": "b6f680abe64c1dc655736009670f2dec9fa6310ba7d109089991b1d4c35282f1",
+    "scope": "Independently authored for this benchmark and frozen before candidate evaluation",
+    "truth": {
+      "nodes": [
+        {
+          "id": "field",
+          "label": "Field systems",
+          "bounds": [
+            35,
+            25,
+            865,
+            313
+          ],
+          "shape": "group",
+          "parent": null
+        },
+        {
+          "id": "plant",
+          "label": "Plant network",
+          "bounds": [
+            521,
+            62,
+            754,
+            284
+          ],
+          "shape": "group",
+          "parent": "field"
+        },
+        {
+          "id": "desk",
+          "label": "Operations",
+          "bounds": [
+            35,
+            369,
+            865,
+            592
+          ],
+          "shape": "group",
+          "parent": null
+        },
+        {
+          "id": "sensor",
+          "label": "Sensor",
+          "bounds": [
+            74,
+            105,
+            204,
+            159
+          ],
+          "shape": "rectangle",
+          "parent": "field"
+        },
+        {
+          "id": "spool",
+          "label": "Spool",
+          "bounds": [
+            337,
+            104,
+            468,
+            159
+          ],
+          "shape": "rectangle",
+          "parent": "field"
+        },
+        {
+          "id": "broker",
+          "label": "Broker",
+          "bounds": [
+            552,
+            112,
+            719,
+            165
+          ],
+          "shape": "rectangle",
+          "parent": "plant"
+        },
+        {
+          "id": "cache",
+          "label": "Cache",
+          "bounds": [
+            557,
+            211,
+            718,
+            263
+          ],
+          "shape": "rectangle",
+          "parent": "plant"
+        },
+        {
+          "id": "notice",
+          "label": "Notice",
+          "bounds": [
+            71,
+            237,
+            209,
+            289
+          ],
+          "shape": "rectangle",
+          "parent": "field"
+        },
+        {
+          "id": "control",
+          "label": "Control",
+          "bounds": [
+            76,
+            454,
+            207,
+            507
+          ],
+          "shape": "rectangle",
+          "parent": "desk"
+        },
+        {
+          "id": "audit",
+          "label": "Event log",
+          "bounds": [
+            324,
+            454,
+            489,
+            507
+          ],
+          "shape": "rectangle",
+          "parent": "desk"
+        },
+        {
+          "id": "review",
+          "label": "Review",
+          "bounds": [
+            687,
+            454,
+            825,
+            507
+          ],
+          "shape": "rectangle",
+          "parent": "desk"
+        }
+      ],
+      "grouping_annotated": true,
+      "relationships": [
+        [
+          "sensor",
+          "spool",
+          "directed"
+        ],
+        [
+          "spool",
+          "broker",
+          "directed"
+        ],
+        [
+          "broker",
+          "cache",
+          "directed"
+        ],
+        [
+          "sensor",
+          "notice",
+          "directed"
+        ],
+        [
+          "notice",
+          "review",
+          "directed"
+        ],
+        [
+          "cache",
+          "control",
+          "directed"
+        ],
+        [
+          "spool",
+          "audit",
+          "directed"
+        ],
+        [
+          "audit",
+          "review",
+          "directed"
+        ]
+      ]
+    }
+  },
+  {
+    "name": "specimen-survey",
+    "image": "specimen-survey.png",
+    "sha256": "8006dc7f83ce9f8278c4315266da499340f259bad01e9d6849be0c9ac0b229b9",
+    "scope": "Independently authored for this benchmark and frozen before candidate evaluation",
+    "truth": {
+      "nodes": [
+        {
+          "id": "sample",
+          "label": "Specimen",
+          "bounds": [
+            33,
+            137,
+            163,
+            196
+          ],
+          "shape": "ellipse",
+          "parent": null
+        },
+        {
+          "id": "quantify",
+          "label": "Quantify",
+          "bounds": [
+            226,
+            137,
+            373,
+            196
+          ],
+          "shape": "rectangle",
+          "parent": null
+        },
+        {
+          "id": "pooled",
+          "label": "Pool aliquots",
+          "bounds": [
+            421,
+            52,
+            562,
+            109
+          ],
+          "shape": "rectangle",
+          "parent": null
+        },
+        {
+          "id": "alternate",
+          "label": "Dilute",
+          "bounds": [
+            412,
+            261,
+            564,
+            319
+          ],
+          "shape": "rectangle",
+          "parent": null
+        },
+        {
+          "id": "analyze",
+          "label": "Analyze",
+          "bounds": [
+            642,
+            137,
+            789,
+            196
+          ],
+          "shape": "ellipse",
+          "parent": null
+        },
+        {
+          "id": "report",
+          "label": "Report",
+          "bounds": [
+            638,
+            272,
+            786,
+            328
+          ],
+          "shape": "rectangle",
+          "parent": null
+        }
+      ],
+      "grouping_annotated": true,
+      "relationships": [
+        [
+          "sample",
+          "quantify",
+          "directed"
+        ],
+        [
+          "quantify",
+          "pooled",
+          "directed"
+        ],
+        [
+          "quantify",
+          "alternate",
+          "directed"
+        ],
+        [
+          "pooled",
+          "analyze",
+          "directed"
+        ],
+        [
+          "alternate",
+          "analyze",
+          "directed"
+        ],
+        [
+          "analyze",
+          "report",
+          "directed"
+        ]
+      ]
+    }
+  }
+]
