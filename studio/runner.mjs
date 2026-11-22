@@ -607,6 +607,12 @@ Export(publication, output, format="pptx")
 Export(publication, Path(output).with_suffix(".html"), mode="reader")
 `;
 
+export class PowerPointCanvasLimit extends Error {
+  constructor() {
+    super("PowerPoint limits one slide to 56 inches including caption bounds.");
+  }
+}
+
 export async function exportPowerPoint(value, output, interpreter, view = "single", objective = "balanced") {
   if (!["single", "overview", "multiscale", "source-hierarchy", "source-delivery"].includes(view))
     throw Error("Choose a single diagram, overview/detail, multi-scale, source hierarchy or quality-reviewed publication.");
@@ -633,7 +639,12 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
     try {
       await runInterpreter("python", arguments_, options, interpreter);
     } catch (error) {
-      throw Error("DiagramEngine PowerPoint export failed. " + (error.stderr || error.message).slice(-4000));
+      const diagnostic = (error.stderr || error.message).slice(-4000);
+      if (view === "single" &&
+          /(?:^|\n)ValueError: DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions(?=;)/.test(diagnostic)) {
+        throw new PowerPointCanvasLimit();
+      }
+      throw Error("DiagramEngine PowerPoint export failed. " + diagnostic);
     }
     if (qualityReview) {
       const review = JSON.parse(await readFile(join(work, "export.review.json"), "utf8"));

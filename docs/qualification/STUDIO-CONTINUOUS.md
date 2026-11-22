@@ -41,6 +41,20 @@ The accepted drafts had no extra relationships. The model proposed inventories. 
 
 The [live authoring verifier](../../tools/verify_studio_live_authoring.mjs) keeps raw calls, source hashes, native render files and phase timings. Run each workload separately with an installed local provider.
 
+A separate held-out 27-object maintenance brief omitted the connection count and used different relationship language. The local model twice returned real component names as groups and copied three prompt examples. Studio refused at inventory after 36.698 seconds and accepted no changes. This case keeps broader live semantic authoring open.
+
+## Packaged Studio and Office
+
+The Windows packager now includes the prepared-topology worker. A fresh candidate compiled a four-object, two-link prepared draft through that installed worker. The worker runs beside the actual Studio runner. The bundled Python, R, and AWGenAI checks passed.
+
+Orbit survey's single slide exceeds PowerPoint's 56-inch limit. Studio now offers to export linked editable slides after that specific refusal. The packaged Electron check exercised explicit multi-scale export, refusal to overwrite files, refusal while layers were hidden, cancellation with no output, and acceptance of the linked-slide fallback. The 13-slide result retained the unchanged native appendix. The PowerPoint, HTML reader and native companions were written together. [Installed publication witness](../../studio/verify-group-publication.cjs)
+
+Actual PowerPoint 16 opened the 13-slide native export with 186 attached connectors across views. A hidden installed Office session edited and bolded text, moved its shape and a group, reattached one native connector and rerouted it. Saving and reopening preserved those edits, native connector sites, every other slide and the exact native archive. This measured actual Office behavior through automation. Independent manual usability and slide-by-slide visual judgment remain open.
+
+## Linked Motion
+
+The installed V8 witness exercises 381 editable shapes and 167 tracks across eight linked cylinder mechanisms. Independent rod, piston and valve checks passed at eight times across the configured RPM and timing range. Generated R and Python reconstructed the exact editable document, with binary64 values compared from persisted data. Three Chrome reader poses retained all 381 native SVG objects and 319 paths. The installed exporter produced a vector pose at 495°. Continuous authoring usability and MP4 export remain open. An FFmpeg encoder was unavailable in the tested installation.
+
 ```powershell
 $env:DIAGRAMENGINE_PREVIEW_CHANNEL = 'chrome'
 python tools/verify_incremental_reconstruction.py $evidence tests/fixtures/reconstruction-benchmark/structural-cases.json --case batch-release-states --case specimen-inventory-scan --case harbor-resilience --trials 4 --seconds 60

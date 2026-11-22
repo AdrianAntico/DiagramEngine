@@ -5,10 +5,12 @@ const {createHash}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
 const {_electron}=require(process.env.DIAGRAMENGINE_PLAYWRIGHT||'playwright');
 const [release,evidence,fixture,workflowCount,kind="workflow"]=process.argv.slice(2);
-if(!release||!evidence||!fixture)throw Error('Use PORTABLE EVIDENCE tests/fixtures/shared-channels.json');
+if(!release||!evidence||!fixture)throw Error('Use PORTABLE EVIDENCE FIXTURE [section count] [workflow|connected|unsectioned]');
 const publication=process.env.DIAGRAMENGINE_TEST_PUBLICATION_VIEW||'overview';
 if(!['overview','multiscale'].includes(publication))throw Error('Choose overview or multiscale');
 const multiscale=publication==='multiscale';
+const unsectioned=kind==='unsectioned';
+if(unsectioned&&!multiscale)throw Error('An unsectioned diagram requires the multi-scale witness');
 (async()=>{
  const folder=await mkdtemp(join(resolve(evidence),'group-publication-'));
  const app=await _electron.launch({executablePath:resolve(release,'DiagramEngine Studio.exe'),args:['--studio-background'],cwd:folder,
@@ -29,7 +31,8 @@ const multiscale=publication==='multiscale';
   const save=()=>page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Save());
   const before=await save(),output=join(folder,'overview.pptx'),blocked=join(folder,'hidden.pptx');
   const pages=(workflowCount?Number(workflowCount):before.nodes.filter(node=>node.NodeParams.parent===null).length)+2;
-  const choiceMessage=workflowCount?`Choose the ${kind} publication view`:'Choose the grouped publication view';
+  const choiceMessage=unsectioned?'Choose the publication view':
+   workflowCount?`Choose the ${kind} publication view`:'Choose the grouped publication view';
   const {stringifyData}=await import(pathToFileURL(resolve(release,'resources/app/dist/project.mjs')).href);
   const nativeSource=stringifyData(await page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Export('json')));
   await app.evaluate(({dialog},[path,message,useMultiscale])=>{
@@ -52,7 +55,7 @@ const multiscale=publication==='multiscale';
   assert.equal(native.format,'DiagramEngineDocument');
   const buttons=await app.evaluate(()=>globalThis.publicationButtons);
   assert.equal(buttons[1],'Single diagram');
-  assert.ok(buttons.some(label=>label.startsWith('Overview and ')));
+  assert.equal(buttons.some(label=>label.startsWith('Overview and ')),!unsectioned);
   assert.ok(buttons.includes('Multi-scale publication'));
   if(multiscale){
    const source=native.pages[0].metadata.publicationIndex;
@@ -92,30 +95,60 @@ const multiscale=publication==='multiscale';
   for(const suffix of suffixes)await assert.rejects(stat(join(folder,'hidden'+suffix)),{code:'ENOENT'});
   assert.deepEqual(await save(),hidden);
   await page.evaluate(metadata=>document.querySelector('#diagram').diagramEngine.Update({metadata}),before.metadata);
-  const single=join(folder,'single.pptx');
-  await app.evaluate(({dialog},[path,message])=>{
-   dialog.showSaveDialog=async()=>({canceled:false,filePath:path});
-   dialog.showMessageBox=async(_window,options)=>{
-    if(options.message===message){
-     globalThis.publicationViewChoices++;
-     globalThis.publicationDefault=options.defaultId;return {response:options.defaultId};
-    }
-    return {response:2};
-   };
-  },[single,choiceMessage]);
-  await page.evaluate(()=>document.querySelector('#status').textContent='');
-  await exportButton.click();
-  await page.waitForFunction(()=>document.querySelector('#status').textContent==='Diagram exported.');
-  assert.deepEqual(JSON.parse(await readFile(join(folder,'single.diagram.json'),'utf8')),before);
-  await assert.rejects(stat(join(folder,'single.html')),{code:'ENOENT'});
+  const chooseSingle=async (path, fallbackResponse, expectedStatus)=>{
+   await app.evaluate(({dialog},[path,message,fallbackResponse])=>{
+    dialog.showSaveDialog=async()=>({canceled:false,filePath:path});
+    dialog.showMessageBox=async(_window,options)=>{
+     if(options.message===message){
+      globalThis.publicationViewChoices++;
+      globalThis.publicationDefault=options.defaultId;
+      return {response:options.defaultId};
+     }
+     if(options.message==='One PowerPoint slide cannot fit this diagram'){
+      globalThis.publicationFallbacks=(globalThis.publicationFallbacks??0)+1;
+      globalThis.fallbackButtons=options.buttons;
+      return {response:fallbackResponse};
+     }
+     throw Error('Unexpected publication dialog: '+options.message);
+    };
+   },[path,choiceMessage,fallbackResponse]);
+   await page.evaluate(()=>document.querySelector('#status').textContent='');
+   await exportButton.click();
+   await page.waitForFunction(expected=>document.querySelector('#status').textContent===expected||
+    document.querySelector('#workspace-alert').textContent.trim(),expectedStatus,{timeout:30000});
+   assert.equal(await page.locator('#workspace-alert').innerText(),'');
+   assert.equal(await page.locator('#status').innerText(),expectedStatus);
+  };
+  if(unsectioned){
+   await chooseSingle(join(folder,'cancelled.pptx'),0,'Export cancelled.');
+   for(const suffix of suffixes)await assert.rejects(stat(join(folder,'cancelled'+suffix)),{code:'ENOENT'});
+   assert.deepEqual(await save(),before);
+  }
+  await chooseSingle(join(folder,'single.pptx'),1,'Diagram exported.');
+  const singleNative=JSON.parse(await readFile(join(folder,'single.diagram.json'),'utf8'));
+  if(unsectioned){
+   assert.equal(singleNative.format,'DiagramEngineDocument');
+   assert.deepEqual(singleNative.pages.at(-1),before);
+   const fallbacks=await app.evaluate(()=>[globalThis.publicationFallbacks,globalThis.fallbackButtons]);
+   assert.deepEqual(fallbacks,[2,['Cancel','Export linked slides']]);
+   assert.match(await readFile(join(folder,'single.html'),'utf8'),/<title>[^<]+/);
+  }else{
+   assert.deepEqual(singleNative,before);
+   await assert.rejects(stat(join(folder,'single.html')),{code:'ENOENT'});
+  }
   assert.equal(await app.evaluate(()=>globalThis.publicationDefault),1);
   assert.deepEqual(await save(),before);
   const choices=await app.evaluate(()=>globalThis.publicationViewChoices);
-  assert.equal(choices,4);assert.deepEqual(errors,[]);assert.ok(await isBackground());
+  assert.equal(choices,unsectioned?5:4);assert.deepEqual(errors,[]);assert.ok(await isBackground());
   await writeFile(join(folder,'source.json'),nativeSource);
   const receipt={folder,publication,pages:native.pages.length,buttons,sourceAppendixExact:true,projectUnchanged:true,
    flowRetained:true,powerPointWritten:true,companionHashes:hashes,existingFilesPreserved:true,
-   hiddenLayersRefused:true,singleDiagramDefault:true,viewChoices:choices,hidden:true};
+   hiddenLayersRefused:true,singleDiagramDefault:true,largeSlideFallback:unsectioned,viewChoices:choices,hidden:true};
   await writeFile(join(folder,'receipt.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify(receipt));
- }finally{try{await app.close();}finally{clearTimeout(watchdog);}}
+ }finally{
+  try{
+   await app.evaluate(({app:owned})=>{setTimeout(()=>owned.exit(0),0);}).catch(()=>{});
+   await app.close();
+  }finally{clearTimeout(watchdog);}
+ }
 })().catch(error=>{console.error(error);process.exitCode=1;});

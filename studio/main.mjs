@@ -8,7 +8,7 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, projectSaveName, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict, sameReconstructionSource} from "./project.mjs";
 import {writeHandoff, previewAdoption, readText, replaceDiagram, verifyHandoff} from "./handoff.mjs";
 import {readClipboardReference, readReferenceFiles} from "./references.mjs";
-import {buildSource, requireBuildSource, exportPowerPoint, exportAgentPublication, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, inspectAgentRender, reviewLayoutCandidates, compilePreparedAuthoring, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, PowerPointCanvasLimit, exportAgentPublication, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, inspectAgentRender, reviewLayoutCandidates, compilePreparedAuthoring, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
 import {reviewNativeLayout} from "./layout-quality.mjs";
 import {requestDiagramProposal} from "./diagram-ai.mjs";
 import {runStudioAgent} from "./agent-job.mjs";
@@ -383,7 +383,22 @@ async function exportDialog() {
       projectProgress(view === "source-delivery"
         ? "Reviewing rendered pages and preparing editable PowerPoint ..."
         : "Preparing editable PowerPoint ...");
-      const review = await exportPowerPoint(current.value, answer.filePath, undefined, view, objective);
+      const value = current.value;
+      let review;
+      try {
+        review = await exportPowerPoint(value, answer.filePath, undefined, view, objective);
+      } catch (error) {
+        if (!(error instanceof PowerPointCanvasLimit)) throw error;
+        const {response} = await dialog.showMessageBox(window, {
+          type: "warning", buttons: ["Cancel", "Export linked slides"], defaultId: 1, cancelId: 0,
+          message: "One PowerPoint slide cannot fit this diagram",
+          detail: error.message + " Linked slides keep the shapes and connections editable and include the native diagram and HTML reader.",
+        });
+        if (response !== 1) return false;
+        if (current.value !== value) throw Error("The project changed during export. Try again.");
+        projectProgress("Preparing linked editable PowerPoint slides ...");
+        await exportPowerPoint(value, answer.filePath, undefined, "multiscale");
+      }
       if (review?.findings.length) {
         const reminders = review.findings.slice(0, 4).map(item => item.message).join("\n");
         await dialog.showMessageBox(window, {

@@ -229,7 +229,7 @@
         "200-object prose workload refuses before inference under the 100-object and 160-connection limits",
         "The 100-object single-frame preview clips ten labels at 800 × 520"
       ],
-      "independentGaps": "Ordinary briefs without complete declared relationships and unaided review of the resulting drafts.",
+      "independentGaps": "A held-out 27-object maintenance brief refused on role assignment and copied example names in two live responses. Broader semantic inference and unaided draft review remain open.",
       "priority": {
         "severity": 5,
         "userValue": 5,
@@ -308,7 +308,7 @@
       "id": "motion",
       "readiness": 8,
       "requiredBehavior": "Author, preview, edit and export coherent native multi-mechanism animation with deterministic evaluation.",
-      "measuredShortcomings": "Verified Motion round trips and selected mechanisms exist. Integrated multi-mechanism timing and interaction have narrower evidence.",
+      "measuredShortcomings": "The installed 381-object V8 passed multi-mechanism physics, exact reconstruction and actual Chrome step and seek. Continuous editing, transport under load and current MP4 export remain open.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md"
       ],
@@ -333,7 +333,7 @@
       "id": "publication",
       "readiness": 8,
       "requiredBehavior": "Export legible SVG, PDF, HTML and editable PowerPoint with geometry and connector attachments intact.",
-      "measuredShortcomings": "Two PowerPoint decks passed hidden native edit/save/reopen. Difficult grouped, routed and caption-edited artifacts need matched proof.",
+      "measuredShortcomings": "The installed 100-object Orbit project produced 13 linked PowerPoint slides after a legitimate one-slide size refusal. Native Office text, shape, group and attachment edits survived reopening across 186 connectors. Full visual review remains open.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md"
       ],
@@ -351,7 +351,7 @@
         "native-powerpoint",
         "headless-chrome"
       ],
-      "nextExperiment": "Export the current routed and grouped deck and edit label, geometry and attachment in installed PowerPoint before saving and reopening.",
+      "nextExperiment": "Measure readable typography and editable connector routes on individual pages of the linked Orbit deck and repeat the native edits on a held-out captioned detail.",
       "status": "open"
     },
     {
