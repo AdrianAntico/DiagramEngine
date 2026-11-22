@@ -204,12 +204,19 @@ async function workflow(key,task){
    }
   };
   const started=performance.now();
-  await press(button("File"));
-  await press(button("New blank project"));
-  await button("Start from template").waitFor();
+  if ((await read()).document.nodes.length) await invoke("New blank project");
+  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===0);
   assert.equal((await read()).document.nodes.length,0);
-  await invoke("Add node");
-  await nameSelected(task.labels[0]);
+  if (await button("Add first shape").isVisible()) {
+   await press(button("Add first shape"));
+   const label=page.getByRole("textbox",{name:"First shape label",exact:true});
+   await fill(label,task.labels[0]);
+   await press(label,"Control+Enter");
+   await waitLabel(task.labels[0]);
+  } else {
+   await invoke("Add node");
+   await nameSelected(task.labels[0]);
+  }
   const chainStart=performance.now(), chainActions=context.actions.length;
   for(let i=1;i<task.labels.length;i++){
    const shape=page.getByLabel("New shape",{exact:true});
@@ -233,10 +240,12 @@ async function workflow(key,task){
   await invoke("Fit labels");
   await invoke("Arrange");
   await page.waitForFunction(()=>document.querySelector("#diagram .de-status").textContent.includes("layout"));
-  if(!context.commandKeys)await press(page.getByText("Align & layers",{exact:true}));
+  const organize=button("Organize selection");
+  const groupTools=await organize.isVisible()?organize:page.getByText("Align & layers",{exact:true});
+  if(!context.commandKeys)await press(groupTools);
   await invoke("Align top");
   assert.ok((await read()).document.nodes.every((node,_,all)=>node.NodeParams.y===all[0].NodeParams.y));
-  await press(page.getByText("Align & layers",{exact:true}),"Escape");
+  if(await groupTools.isVisible())await press(groupTools,"Escape");
   await invoke("Quick styles");
   await press(page.getByRole("dialog",{name:"Quick styles"}).getByRole("button",{name:task.style,exact:true}));
   await invoke("Fit");

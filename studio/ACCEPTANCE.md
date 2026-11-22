@@ -1,5 +1,7 @@
 # Diagram Studio acceptance
 
+[Product experience](PRODUCT-EXPERIENCE.md) covers the current packaged Windows startup, manual authoring, viewport, and image-draft changes.
+
 ## Desktop workspace
 
 Starting source `3d0adcdf02298085a85806ec6b4d8393821e6b9d`, tree

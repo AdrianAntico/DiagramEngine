@@ -91,8 +91,8 @@ const assets=resolve(release,"resources","app","dist");
      const shot=await app.evaluate(async ({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined,{stayHidden:true,stayAwake:false})).toPNG().toString("base64"));
      await writeFile(join(dir,name),Buffer.from(shot,"base64"));
    };
-   if(await page.getByRole("button",{name:"Properties",exact:true}).getAttribute("aria-pressed")==="true")
-     await page.getByRole("button",{name:"Properties",exact:true}).click();
+   const hidePanel=page.getByRole("button",{name:"Hide panel",exact:true});
+   if(await hidePanel.isVisible())await hidePanel.click();
    await page.getByRole("button",{name:"Fit",exact:true}).click();
    await page.waitForFunction(()=>document.querySelectorAll(".react-flow__node").length===6);
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

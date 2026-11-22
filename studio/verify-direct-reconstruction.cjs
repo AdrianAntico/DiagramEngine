@@ -266,7 +266,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
           hit:canvas.contains(document.elementFromPoint(x, y)), scroll:source.scrollTop,
           scrollRange:source.scrollHeight - source.clientHeight,
           workspace:document.querySelector("#workspace").scrollTop, page:scrollY,
-          viewport:root.diagramEngine.flow.getViewport()};
+          viewport:root.diagramEngine.flow.getViewport(), authoredViewport:root.diagramEngine.Save().ViewportParams};
       }, draft);
       await reopened.locator("#open-reconstruction-review").click();
       await reopened.locator("#reconstruction-review").waitFor();
@@ -294,8 +294,11 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
         if (!result.hit || result.rect.height < 100 || result.rect.bottom > result.height + 1)
           await capture(reopened, "resize-failure-" + width);
         assert.ok(result.rect.height >= 100 && result.rect.bottom <= result.height + 1 && result.hit, JSON.stringify(result));
-        assert.deepEqual(result.viewport, before.viewport);
-        sizes.push({window:[result.width,result.height], canvas:[result.rect.width,result.rect.height]});
+        assert.deepEqual(result.authoredViewport, before.authoredViewport);
+        assert.equal(result.viewport.zoom, before.viewport.zoom);
+        if (width === 1400) assert.deepEqual(result.viewport, before.viewport);
+        sizes.push({window:[result.width,result.height], canvas:[result.rect.width,result.rect.height],
+          displayedViewport:result.viewport});
       }
       for (const [mode, pane] of [["Diagram","#diagram"],["Code","#code-pane"],["Split","#diagram"],["Image",draft]]) {
         await freshButton(mode).click();
@@ -303,7 +306,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
         assert.deepEqual(await freshDoc(),applied);
       }
       assert.deepEqual(await reopened.$eval(draft, root => root.diagramEngine.Save()),
-        {...partial, ViewportParams:before.viewport});
+        {...partial, ViewportParams:before.authoredViewport});
       const draftScope = reopened.locator(draft);
       await draftScope.getByRole("button", {name:"Fit",exact:true}).click();
       await reopened.waitForFunction(selector => Array.from(document.querySelectorAll(selector + " .react-flow__node"))

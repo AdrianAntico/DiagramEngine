@@ -6,6 +6,8 @@ The [first-impression qualification](../docs/qualification/FIRST-IMPRESSION.md) 
 
 The [package delivery record](../docs/qualification/PACKAGE-DELIVERY.md) covers the packaged Commands workflow, bundled source execution, and native Office checks.
 
+The [product experience qualification](PRODUCT-EXPERIENCE.md) records the blank start, contextual editing, resize behavior, and draft protection. Run unaided first-time authoring, conversion, and publication tasks next to measure discovery errors and correction effort.
+
 The [migration record](migration/README.md) preserves the original Unified Studio backlog and clarifies ownership for the analytical work. This backlog tracks standalone diagram authoring only.
 
 | Priority | Scope | Follow-through |

@@ -143,7 +143,9 @@ if (!proposal) throw Error("Use PORTABLE EVIDENCE IMAGE PROPOSAL");
     await writeFile(join(folder,"result.json"), JSON.stringify(result,null,2));
     console.log(JSON.stringify(result));
   } finally {
+    await app.evaluate(({BrowserWindow}) => {for (const window of BrowserWindow.getAllWindows()) window.destroy();})
+      .catch(()=>{});
+    await app.close().catch(()=>{});
     clearTimeout(guard);
-    await app.close();
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
