@@ -49,10 +49,10 @@ function fixture(direction,spacing,grouped){
 function wire(d,context=m.routeContext(d)){
  const edge=d.edges[0],world=m.positions(d),at=id=>world.get(m.key(id)),find=id=>context.index.get(m.key(id));
  const ports=m.edgePorts(edge,find(edge.source),at(edge.source),find(edge.target),at(edge.target),d.LayoutParams);
- const [, , ,route]=m.edgePath(edge,...ports,false,context);
+ const [path,x,y,route]=m.edgePath(edge,...ports,false,context);
  assert.deepEqual(route.points[0],ports[0]);assert.deepEqual(route.points.at(-1),ports[1]);
  assert.ok(route.points.every((p,i,ps)=>!i||p.x===ps[i-1].x||p.y===ps[i-1].y));
- return {route,context};
+ return {path,x,y,route,context};
 }
 
 function physicalIntersections(d,points){
@@ -105,3 +105,39 @@ console.log(JSON.stringify({cases:measurements.length,clear:measurements.filter(
  physical:measurements.reduce((sum,row)=>sum+row.physical,0),collisions:measurements.reduce((sum,row)=>sum+row.collisions,0)}));
 assert.equal(enclosed.collisions,0,'An enclosed staggered corridor needs multiple unobstructed turns');
 assert.ok(measurements.every(row=>row.collisions===0),'Both named port exits should fit the existing aisle');
+
+const terminal=fixture('LR',24,false);
+terminal.nodes=[
+ [1,0,0,120,56],['1',325,299,128,60],['aisle',52,95,182,87],
+ ['cabinet',263,-51,156,90],['platform',147,188,112,76],['station',308,111,170,75],
+].map(([id,x,y,width,height])=>{
+ const node=m.newNode(id,String(id),x,y);
+ Object.assign(node.NodeParams,{width,height});
+ return node;
+});
+terminal.nodes[0].ports=[{...m.defaults('Port'),id:'source',side:'left'}];
+terminal.nodes[1].ports=[{...m.defaults('Port'),id:'target',side:'top'}];
+const terminalEdge=m.newEdge(19,1,'1','source','target');
+terminalEdge.EdgeParams.routing='orthogonal';
+terminal.edges=[terminalEdge];
+m.validate(terminal);
+const terminalBefore=m.clone(terminal);
+const expected=[[0,28],[-28,28],[-84,28],[-84,287],[389,287],[389,299]];
+for(const reverse of [false,true]){
+ const doc=m.clone(terminal),edge=doc.edges[0];
+ if(reverse){
+  [edge.source,edge.target]=[edge.target,edge.source];
+  [edge.EdgeParams.source_port,edge.EdgeParams.target_port]=[edge.EdgeParams.target_port,edge.EdgeParams.source_port];
+ }
+ const {route,x,y}=wire(doc);
+ assert.deepEqual(route.points.map(point=>[point.x,point.y]),reverse?expected.toReversed():expected);
+ assert.equal(route.collisions,0);
+ assert.equal(physicalIntersections(doc,route.points),0);
+ assert.deepEqual([x,y],[-13,287],'Caption anchor follows the actual route midpoint');
+}
+assert.deepEqual(terminal,terminalBefore);
+assert.ok(Object.is(terminal.metadata.zero,-0));
+const manual=m.clone(terminal);
+manual.edges[0].EdgeParams.waypoints=[[-84,287],[389,287]];
+assert.equal(wire(manual).path,'M 0,28 L -16,28 L -84,28 L -84,287 L 389,287 L 389,291 L 389,299');
+console.log('Clear source and target leads omit doubled-back ink and retain authored waypoints');

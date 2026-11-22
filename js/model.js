@@ -1387,6 +1387,18 @@ export function edgePath(e,source,target,sameNode=false,context=null,inside=null
  if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target);
  return automaticOrthogonalPath(e,source,target,context,inside);
 }
+function trimTerminalOverrun(points,fromEnd){
+ if(points.length<4)return 0;
+ const start=fromEnd?points.length-1:0,step=fromEnd?-1:1;
+ const port=points[start],lead=points[start+step],turn=points[start+2*step],next=points[start+3*step];
+ const along=port.x===lead.x?'y':'x',across=along==='x'?'y':'x';
+ if(turn[across]!==port[across]||next[along]!==turn[along])return 0;
+ // The channel already turns outward from the port. Only remove a lead
+ // that doubled back to the turn, leaving the approach direction intact.
+ if((turn[along]-port[along])*(lead[along]-turn[along])<=0)return 0;
+ points.splice(start+step,1);
+ return 2*Math.abs(lead[along]-turn[along]);
+}
 function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
  const cacheKey=[source.x,source.y,source.position,target.x,target.y,target.position].join('|'),previous=freeLeg?null:context.cache.get(e.id);
  if(previous?.coordinates===cacheKey)return previous.path;
@@ -1538,6 +1550,10 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
   if(alternate&&alternate.length<=schema.params.EdgeParams.waypoints.max_items)consider(alternate);
  }
  if(!best)return nativeEdgePath(e,source,target);
+ // Shortening a clear lead only removes already assessed ink. Keep the
+ // chosen channels and score the original alternatives before touching it.
+ if(!freeLeg&&!best.collisions)
+  best.length-=trimTerminalOverrun(best.points,false)+trimTerminalOverrun(best.points,true);
  let distance=best.length/2,x=source.x,y=source.y;for(let i=1;i<best.points.length;i++){const p=best.points[i-1],q=best.points[i],n=Math.abs(q.x-p.x)+Math.abs(q.y-p.y);if(distance<=n){const t=n?distance/n:0;x=p.x+(q.x-p.x)*t;y=p.y+(q.y-p.y)*t;break;}distance-=n;}
  const value=[best.points.map((p,i)=>(i?'L ':'M ')+p.x+','+p.y).join(' '),x,y,{collisions:best.collisions,points:best.points}];if(!freeLeg)context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;
 }
