@@ -3349,6 +3349,11 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   history:direction=>flushSync(()=>store.history(direction)),
   exportContent:format=>desktopWorkspace&&format==='svg'?desktopPublicationSvg(store.get()):api.Export(format)
  });
+ if(desktopWorkspace)api._refreshReconstruction=(before,after)=>{
+  let result;
+  flushSync(()=>{result=store.refreshReconstruction(before,after);});
+  return result;
+ };
  if(desktopWorkspace)api._resolveReconstructionNote=(kind,id,documentId,note,label)=>{
   editable();
   const doc=store.get();

@@ -317,20 +317,49 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
       layout = {referenceWheelBefore:before, referenceWheelAfter:after, sizes, modes:4};
     }
     assert.equal(JSON.parse((await reopened.evaluate(() => window.studio.state())).project).references.length, 3);
-    let restoredConnections = null;
+    let restoredConnections = null, liveDraft = null;
     if (lowResolution) {
       if (denseGraph) await freshButton("Discard preview").click();
       await drop(lowResolution);
       await freshButton("Convert image").click();
+      await reopened.getByRole("heading", {name:"Current reconstruction"}).waitFor();
+      await reopened.waitForFunction(selector => {
+        const api = document.querySelector(selector).diagramEngine;
+        return api?.Inspect().mode === "author" && api.flow?.viewportInitialized;
+      }, draft);
+      const early = await reopened.$eval(draft, root => root.diagramEngine.Inspect());
+      assert.ok(early.document.edges.length < 3);
+      await capture(reopened, "04-early-editable-draft");
+      const reviewed = "Collect requests and confirm source";
+      const editable = reopened.locator(draft + " .react-flow__node").filter({hasText:labels[0]});
+      await editable.dblclick();
+      const labelDialog = reopened.getByRole("dialog", {name:"Edit node label"});
+      await labelDialog.getByRole("textbox", {name:"Direct label"}).fill(reviewed);
+      await labelDialog.getByRole("button", {name:"Save label",exact:true}).click();
+      await labelDialog.waitFor({state:"hidden"});
+      assert.equal(await reopened.locator("#reconstruction-preview-title").textContent(), "Current reconstruction");
       await reopened.getByRole("heading", {name:"Editable reconstruction"}).waitFor();
       await reopened.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled);
       const recovered = await reopened.$eval(draft, root => root.diagramEngine.Save());
       const labelById = id => recovered.nodes.find(node => node.id === id).label;
-      assert.deepEqual(recovered.nodes.map(node => node.label), labels);
+      assert.deepEqual(recovered.nodes.map(node => node.id), early.document.nodes.map(node => node.id));
+      assert.deepEqual(recovered.nodes.map(node => node.label), [reviewed, ...labels.slice(1)]);
       assert.deepEqual(recovered.edges.map(edge => [labelById(edge.source),labelById(edge.target),edge.EdgeParams.direction]),
-        [[labels[0],labels[1],"directed"],[labels[1],labels[2],"directed"],[labels[1],labels[3],"directed"]]);
+        [[reviewed,labels[1],"directed"],[labels[1],labels[2],"directed"],[labels[1],labels[3],"directed"]]);
       assert.ok(recovered.edges.every(edge => edge.EdgeParams.source_port && edge.EdgeParams.target_port));
+      const refined = await reopened.$eval(draft, root => root.diagramEngine.Inspect());
+      assert.equal(refined.engineId, early.engineId);
+      assert.deepEqual(refined.history, {undo:1,redo:0});
+      await freshButton("Undo draft edit").click();
+      const undone = await reopened.$eval(draft, root => root.diagramEngine.Save());
+      assert.deepEqual(undone.edges, recovered.edges);
+      assert.equal(undone.nodes[0].label, labels[0]);
+      await freshButton("Redo draft edit").click();
+      assert.deepEqual(await reopened.$eval(draft, root => root.diagramEngine.Save()), recovered);
+      await capture(reopened, "05-refined-draft-after-author-edit");
       restoredConnections = recovered.edges.length;
+      liveDraft = {initialConnections:early.document.edges.length, refinedConnections:recovered.edges.length,
+        reviewedLabel:reviewed, sameMount:true, undoRedoPreserved:true};
     }
     assert.deepEqual(await freshDoc(), applied);
     assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible()), false);
@@ -338,7 +367,7 @@ if (!dense) throw Error("Use node studio/verify-direct-reconstruction.cjs ELECTR
     const result = {firstDraftTimeMs, draftTimeMs, nativeNodes:labels.length, directedEdges:reconstructed.edges.length,
       progress:true, stoppedWithDraft:true, osDropThroughChromium:true, editableNodeAndConnector:true,
       modalCalls:0, undoRedo:true, freshProcessReopen:true,
-      denseInputFeedback:denseError || "Editable draft available", denseGraph, restoredConnections, layout,
+      denseInputFeedback:denseError || "Editable draft available", denseGraph, restoredConnections, layout, liveDraft,
       svgExport:true, hidden:true};
     await writeFile(join(folder, "result.json"), JSON.stringify(result, null, 2));
     console.log(JSON.stringify({folder, ...result}, null, 2));

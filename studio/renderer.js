@@ -1287,7 +1287,7 @@ async function permitDraftAbandonment(action, onlyCurrentVersion = false) {
 function retainReconstructionPreview(checkLayout = true) {
   const draft = reconstructionDraft;
   const preview = previewDiagram.diagramEngine;
-  if (!draft?.mode || !preview || draft.inProgress) return;
+  if (!draft?.mode || !preview) return;
   if (checkLayout && preview._layoutRunning()) throw Error("Wait for the draft layout to finish or cancel it first.");
   const snapshot = preview.Save(), baseline = draft.baselines.get(draft.mode);
   if (authoredDraftContent(snapshot) === baseline) draft.edits.delete(draft.mode);
@@ -1379,8 +1379,7 @@ async function showReconstructionPreview() {
   const draft = reconstructionDraft;
   const mode = draft.direct ? "faithful" : reconstructionMode.value;
   const raw = draft.edits.get(mode) ?? draft[mode];
-  const retained = draft.reuse ? previewDiagram.diagramEngine : null;
-  if (!retained) previewDiagram.diagramEngine?.Destroy();
+  previewDiagram.diagramEngine?.Destroy();
   draft.mode = mode;
   if (!raw) {
     previewPanel.hidden = true;
@@ -1392,11 +1391,11 @@ async function showReconstructionPreview() {
   previewPanel.hidden = false;
   byId("reconstruction-preview-title").textContent = draft.inProgress ? "Current reconstruction" :
     draft.direct ? "Editable reconstruction" : reconstructionMode.selectedOptions[0].textContent + " preview";
-  const preview = retained ?? DiagramEngineRuntime.mount(previewDiagram, raw, {mode:"reader",desktopWorkspace:true});
-  if (!draft.baselines.has(mode) && !draft.inProgress)
+  const preview = DiagramEngineRuntime.mount(previewDiagram, raw, {
+    mode:draft.editing ? "author" : "reader", desktopWorkspace:true,
+  });
+  if (!draft.baselines.has(mode))
     draft.baselines.set(mode, authoredDraftContent(JSON.parse(draft[mode])));
-  if (retained) preview.Open(raw);
-  draft.reuse = false;
   showReconstructionNotes(preview.Save(), preview);
   updateReconstructionEditControls();
   // A newly mounted reader can render before its own camera is initialized.
@@ -1411,11 +1410,6 @@ async function showReconstructionPreview() {
   }
   if (reconstructionDraft === draft && previewDiagram.diagramEngine === preview) {
     if (draft.inProgress) return;
-    if (draft.editing) {
-      preview.Mode("author");
-      await preview.Fit();
-      if (reconstructionDraft !== draft || previewDiagram.diagramEngine !== preview) return;
-    }
     updateReconstructionEditControls();
     const message = fitted ? "Preview ready. Review or edit it before applying." :
       "Preview ready. Use Fit if the whole diagram is outside the view.";
@@ -1449,7 +1443,7 @@ resetPreview.onclick = async () => {
 };
 previewDiagram.addEventListener("diagramengine:change", event => {
   if (!reconstructionDraft || event.target !== previewDiagram ||
-      ["viewport", "open"].includes(event.detail?.reason)) return;
+      ["viewport", "open", "refine reconstruction"].includes(event.detail?.reason)) return;
   try { retainReconstructionPreview(false); }
   catch (error) { diagnostic(error); return; }
   updateReconstructionEditControls();
@@ -1530,6 +1524,59 @@ async function restorePreviousDraft(job) {
   if (job.previous) await presentConversionDraft(job.previous);
 }
 
+const draftPointers = new Set();
+previewDiagram.addEventListener("pointerdown", event => draftPointers.add(event.pointerId), true);
+for (const name of ["pointerup", "pointercancel"])
+  window.addEventListener(name, event => draftPointers.delete(event.pointerId), true);
+window.addEventListener("blur", () => draftPointers.clear());
+
+function refreshDirectDraft(job, update) {
+  const draft = reconstructionDraft;
+  if (draft.faithful === update.faithful) return true;
+  const preview = previewDiagram.diagramEngine, active = document.activeElement;
+  // A drag, a pending layout, or text that hasn't been committed to the
+  // document belongs to the user. The next worker event carries the best
+  // complete candidate, so a busy editor can skip intermediate events.
+  if (!preview || job.refinementConflict || draftPointers.size || preview._layoutRunning() ||
+      previewDiagram.querySelector("dialog[open]") ||
+      (previewDiagram.contains(active) && active.matches("input, textarea, [contenteditable]"))) return false;
+  try {
+    const change = preview._refreshReconstruction(draft.faithful, update.faithful);
+    if (change.status === "editing") return false;
+  } catch {
+    job.refinementConflict = true;
+    return false;
+  }
+  draft.faithful = update.faithful;
+  draft.baselines.set("faithful", authoredDraftContent(JSON.parse(update.faithful)));
+  draft.rasterConnections = preview.Save().edges.length;
+  retainReconstructionPreview(false);
+  showReconstructionNotes(preview.Save(), preview);
+  updateReconstructionEditControls();
+  return true;
+}
+
+function finishDirectDraft(job, result) {
+  const draft = reconstructionDraft, preview = previewDiagram.diagramEngine;
+  const adopted = refreshDirectDraft(job, result);
+  Object.assign(draft, result, {
+    inProgress:false, referenceGuide:adopted ? result.referenceGuide : null,
+    rasterConnections:preview.Save().edges.length,
+  });
+  draft.baselines.set("faithful", authoredDraftContent(JSON.parse(result.faithful)));
+  retainReconstructionPreview(false);
+  showRasterGuide(draft.referenceGuide);
+  byId("reconstruction-preview-title").textContent = "Editable reconstruction";
+  const message = !adopted ? "Kept the draft you were editing. Later automatic changes were skipped." :
+    result.stopped ? "Conversion stopped. The best available draft is ready to edit." :
+    result.interrupted ? "Conversion ended early. The best available draft is ready to edit." : "Draft ready to edit.";
+  referenceFeedback(message);
+  updateReconstructionEditControls();
+  // Do not move keyboard focus away from a user editing the same canvas.
+  if (!previewDiagram.contains(document.activeElement) && byId("workspace").dataset.mode === "reference")
+    byId("reconstruction-preview-title").focus();
+}
+
 async function convertReference() {
   if (reconstructionBusy || pastingReference) return;
   if (!await permitDraftAbandonment("replace")) return;
@@ -1564,8 +1611,9 @@ async function convertReference() {
       referenceFeedback("Conversion canceled.");
       return;
     }
-    await presentConversionDraft({...result, referenceId:job.referenceId, edits:new Map(), baselines:new Map(),
-      editing:true, direct:true, reuse:Boolean(reconstructionDraft)});
+    if (reconstructionDraft?.inProgress && previewDiagram.diagramEngine) finishDirectDraft(job, result);
+    else await presentConversionDraft({...result, referenceId:job.referenceId, edits:new Map(), baselines:new Map(),
+      editing:true, direct:true});
   } catch (error) {
     if (job.abandoned) return;
     job.finishing = true;
@@ -1599,8 +1647,12 @@ window.studio.onReconstructionProgress(update => {
   const status = byId("conversion-status");
   status.dataset.phase = update.phase;
   if (!update.faithful || reconstructionDraft?.faithful === update.faithful) return;
+  if (reconstructionDraft?.inProgress) {
+    if (!job.stopping) refreshDirectDraft(job, update);
+    return;
+  }
   reconstructionDraft = {...update, referenceId:job.referenceId, edits:new Map(), baselines:new Map(),
-    direct:true, inProgress:true, reuse:Boolean(reconstructionDraft)};
+    direct:true, inProgress:true, editing:true};
   byId("reconstruction-review-actions").hidden = false;
   updateReconstructionControls();
   showReconstructionPreview().catch(error => {
@@ -2055,7 +2107,8 @@ function refreshWorkspaceActions() {
   byId("project-save-state").hidden = byId("path").hidden = draft;
   byId("draft-save-state").hidden = !draft;
   const allowed = draft
-    ? (reconstructionDraft.editing && !reconstructionBusy ? previewDiagram.diagramEngine?.Inspect().history : null)
+    ? (reconstructionDraft.editing && (!reconstructionBusy || reconstructionDraft.inProgress)
+      ? previewDiagram.diagramEngine?.Inspect().history : null)
     : projectHistoryAvailability;
   for (const direction of ["undo", "redo"]) {
     const button = byId("project-" + direction);

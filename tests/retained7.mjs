@@ -1,5 +1,6 @@
 import {build} from 'esbuild';import {writeFile}from'node:fs/promises';import os from'node:os';import path from'node:path';import assert from'node:assert/strict';
 const built=await build({stdin:{contents:"export * from './js/model.js';export {makeStore} from './js/store.js';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false}),file=path.join(os.tmpdir(),'de-retained7-'+process.pid+'.mjs');await writeFile(file,built.outputFiles[0].text);const m=await import('file:///'+file.replaceAll('\\','/'));
+class TestRoot extends EventTarget { hasAttribute(){return false;} }
 const source={format:'DiagramEngine',version:6,id:'retained7',title:'Supplied records',nodes:[m.newNode(1,'One',0,0),m.newNode('1','String one',250,0)],edges:[m.newEdge('edge',1,'1')],metadata:{ulp:1.0000000000000002,zero:'-0'},...Object.fromEntries(['ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].map(n=>[n,m.defaults(n)]))};
 const native=m.clone(source),owned=m.immutableSnapshot(source);source.nodes[0].label='Caller mutation';assert.equal(owned.nodes[0].label,'One');assert(Object.isFrozen(owned.nodes[0].NodeParams));assert.throws(()=>{owned.nodes[0].label='mutate'});assert.equal(m.validate(owned),owned);
 const fromText=m.parseSnapshot(m.stringifyData(native));
@@ -18,11 +19,42 @@ let getterCalls=0;const accessor={get value(){getterCalls++;return ()=>1;}};asse
 for(const version of [1,2,3,4]){const legacy=m.clone(native);legacy.version=version;let calls=0;Object.defineProperty(legacy.metadata,'accessor',{enumerable:true,get(){calls++;return 1;}});assert.throws(()=>m.validate(legacy),/data-only JSON/);assert.equal(calls,0);}const rootAccessor=m.clone(native);let rootReads=0;Object.defineProperty(rootAccessor,'format',{enumerable:true,get(){rootReads++;return 'DiagramEngine';}});assert.throws(()=>m.validate(rootAccessor),/data-only JSON/);assert.equal(rootReads,0);
 let deep=next.nodes[0].metadata;for(let i=0;i<31;i++)deep={nested:deep};assert.throws(()=>m.update(next,{target:1,metadata:deep}),/nesting/);
 const technical=m.newNode('technical','Service',0,0);technical.NodeContentParams={...m.defaults('NodeContentParams'),kind:'service',stereotype:'component'};assert.equal(m.contentSections(technical,m.theme(native))[0].lines[0],String.fromCharCode(171)+'component'+String.fromCharCode(187));
-const root=new EventTarget(),events=[];root.addEventListener('diagramengine:change',e=>events.push(e.detail));const store=m.makeStore(root,native,'author'),first=store.get();store.commit(m.update(first,{target:1,label:'Updated'}));const second=store.get();assert.equal(second.nodes[1],first.nodes[1]);assert.equal(store.inspect().history.undo,1);store.history('undo');assert.equal(store.get(),first);store.history('redo');assert.equal(store.get(),second);const detached=store.inspect();detached.document.nodes[0].metadata.changed=true;assert.equal(store.get().nodes[0].metadata.changed,undefined);const callerSelection=[1];store.select(callerSelection);callerSelection.push('unknown');assert.deepEqual(store.inspect().selection.nodes,[1]);store.open(store.get());assert.equal(store.snapshot().undo,0);assert.equal(store.snapshot().selection.nodes.length,0);assert.equal(store.inspect().history.undo,0);
+const root=new TestRoot(),events=[];root.addEventListener('diagramengine:change',e=>events.push(e.detail));const store=m.makeStore(root,native,'author'),first=store.get();store.commit(m.update(first,{target:1,label:'Updated'}));const second=store.get();assert.equal(second.nodes[1],first.nodes[1]);assert.equal(store.inspect().history.undo,1);store.history('undo');assert.equal(store.get(),first);store.history('redo');assert.equal(store.get(),second);const detached=store.inspect();detached.document.nodes[0].metadata.changed=true;assert.equal(store.get().nodes[0].metadata.changed,undefined);const callerSelection=[1];store.select(callerSelection);callerSelection.push('unknown');assert.deepEqual(store.inspect().selection.nodes,[1]);store.open(store.get());assert.equal(store.snapshot().undo,0);assert.equal(store.snapshot().selection.nodes.length,0);assert.equal(store.inspect().history.undo,0);
 for(let i=0;i<70;i++)store.commit(m.update(store.get(),{target:1,label:'Revision '+i}));assert.equal(store.inspect().history.undo,64);assert.equal(store.get().metadata.ulp,native.metadata.ulp);assert.equal(store.get().metadata.zero,'-0');store.destroy();assert.throws(()=>store.get(),/destroyed/);assert.equal(store.snapshot(),null);store.say('Late completion');assert.equal(store.snapshot(),null);
 // A validated whole-result replacement must retain equal records/configuration.
-const reconciler=m.makeStore(new EventTarget(),native,'author'),prior=reconciler.get(),replacement=m.clone(prior);replacement.nodes[0].NodeParams.x+=100;reconciler.commit(replacement,'partial layout');const reconciled=reconciler.get();assert.equal(reconciled.nodes[1],prior.nodes[1]);assert.equal(reconciled.edges,prior.edges);assert.equal(reconciled.ThemeParams,prior.ThemeParams);assert.equal(reconciled.nodes[0].NodeStyleParams,prior.nodes[0].NodeStyleParams);assert.notEqual(reconciled.nodes[0].NodeParams,prior.nodes[0].NodeParams);replacement.nodes[0].metadata.ulp=0;assert.equal(reconciled.nodes[0].metadata.ulp,prior.nodes[0].metadata.ulp);reconciler.history('undo');assert.equal(reconciler.get(),prior);reconciler.history('redo');assert.equal(reconciler.get(),reconciled);
+const reconciler=m.makeStore(new TestRoot(),native,'author'),prior=reconciler.get(),replacement=m.clone(prior);replacement.nodes[0].NodeParams.x+=100;reconciler.commit(replacement,'partial layout');const reconciled=reconciler.get();assert.equal(reconciled.nodes[1],prior.nodes[1]);assert.equal(reconciled.edges,prior.edges);assert.equal(reconciled.ThemeParams,prior.ThemeParams);assert.equal(reconciled.nodes[0].NodeStyleParams,prior.nodes[0].NodeStyleParams);assert.notEqual(reconciled.nodes[0].NodeParams,prior.nodes[0].NodeParams);replacement.nodes[0].metadata.ulp=0;assert.equal(reconciled.nodes[0].metadata.ulp,prior.nodes[0].metadata.ulp);reconciler.history('undo');assert.equal(reconciler.get(),prior);reconciler.history('redo');assert.equal(reconciler.get(),reconciled);
 const malicious=m.clone(reconciled);let replacementGetterCalls=0;Object.defineProperty(malicious.nodes[0].metadata,'attack',{enumerable:true,get(){replacementGetterCalls++;return 1;}});assert.throws(()=>m.immutableSnapshot(malicious,reconciled),/data-only JSON/);assert.equal(replacementGetterCalls,0);let prototypeReads=0;Object.defineProperty(Object.prototype,'deSnapshotProbe',{configurable:true,get(){prototypeReads++;return {bad:true};}});try{const supplied=m.clone(reconciled);Object.defineProperty(supplied.nodes[0].metadata,'deSnapshotProbe',{value:{value:1},enumerable:true,configurable:true,writable:true});m.immutableSnapshot(supplied,reconciled);assert.equal(prototypeReads,0);}finally{delete Object.prototype.deSnapshotProbe;}reconciler.destroy();
+// Background raster refinements preserve authored history and typed selection.
+const draft=m.makeStore(new TestRoot(),native,'author',true);
+const textOf=id=>draft.get().nodes.find(node=>node.id===id).label;
+draft.select([1],['edge']);
+draft.commit(m.update(draft.get(),{target:1,label:'Author label'}));
+draft.commit(m.update(draft.get(),{target:'edge',kind:'edge',label:'Author caption'}));
+draft.history('undo');
+const recovered=m.clone(native);
+recovered.nodes.push(m.newNode('recovered','Worker recovery',450,0));
+recovered.edges.push(m.newEdge('new-link','1','recovered'));
+const packet=value=>m.stringifyData(value);
+assert.equal(draft.refreshReconstruction(packet(native),packet(recovered)).status,'model_applied');
+assert.deepEqual(draft.inspect().selection,{nodes:[1],edges:['edge']});
+assert.deepEqual(draft.inspect().history,{undo:1,redo:1});
+assert.equal(textOf(1),'Author label');
+assert.equal(textOf('1'),'String one');
+assert.equal(textOf('recovered'),'Worker recovery');
+draft.history('redo');assert.equal(draft.get().edges[0].label,'Author caption');
+draft.history('undo');draft.history('undo');
+assert.equal(textOf(1),'One');
+assert.equal(textOf('recovered'),'Worker recovery');
+const conflict=m.update(recovered,{target:1,label:'Worker label'});
+const previousDraft=draft.inspect();
+assert.throws(()=>draft.refreshReconstruction(packet(recovered),packet(conflict)),/Visual override conflicts/);
+assert.deepEqual(draft.inspect(),previousDraft);
+draft.history('redo');
+assert.equal(textOf(1),'Author label');
+draft.live(m.update(draft.get(),{target:1,label:'Pending gesture'}));
+assert.equal(draft.refreshReconstruction(packet(recovered),packet(conflict)).status,'editing');
+assert.equal(textOf(1),'Pending gesture');
+draft.destroy();
 const labelDocument=m.immutableSnapshot(native),edgeLabel=m.update(labelDocument,{target:'edge',kind:'edge',label:'Reviewed ??'});
 assert.equal(edgeLabel.nodes,labelDocument.nodes);assert.equal(edgeLabel.edges[0].EdgeParams,labelDocument.edges[0].EdgeParams);
 assert(m.equalNative(edgeLabel,m.parseJSON(m.stringifyData(edgeLabel))));

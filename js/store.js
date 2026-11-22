@@ -1,5 +1,6 @@
 import {clone,parseSnapshot,key,fail,immutableSnapshot,equalNative} from './model';
 import {assertLayerEdit, changeLayer, layerView} from './desktop-layers';
+import {makeOperations, replayOperations} from './revisions';
 export function makeStore(root,initial,initialMode,desktopWorkspace=false){let doc=typeof initial==='string'?parseSnapshot(initial):immutableSnapshot(initial),revision=0,openVersion=0,snapshot,selection={nodes:[],edges:[]},undo=[],redo=[],status='Ready',dead=false,mode=initialMode,viewport=clone(doc.ViewportParams);const listeners=new Set();
  let committed=doc;
  const getLayers=value=>desktopWorkspace?layerView(value):null;
@@ -43,6 +44,25 @@ export function makeStore(root,initial,initialMode,desktopWorkspace=false){let d
   const withTitle=value=>immutableSnapshot({...value,title},value);
   undo=undo.map(withTitle);redo=redo.map(withTitle);
   return commit(withTitle(doc),'rename page',doc,false);
+ },
+ refreshReconstruction:(prior,incoming)=>{
+  check();
+  if(!desktopWorkspace||mode!=='author')fail('Open a desktop reconstruction draft for editing');
+  if(!equalNative(doc,committed))return {status:'editing',revision};
+  const before=parseSnapshot(prior),next=parseSnapshot(incoming);
+  if(key(doc.id)!==key(before.id)||key(before.id)!==key(next.id))
+   fail('A refinement must preserve the reconstruction identity');
+  const rebase=value=>{
+   const reviewed={...value,ViewportParams:before.ViewportParams};
+   const operations=makeOperations(before,reviewed);
+   const merged=operations.length?replayOperations(before,reviewed,next,operations):next;
+   return immutableSnapshot({...merged,ViewportParams:value.ViewportParams},value);
+  };
+  // A refused worker update leaves both the visible value and every manual
+  // undo/redo snapshot intact. The worker update is not a user history entry.
+  const rebased=rebase(doc),past=undo.map(rebase),future=redo.map(rebase);
+  undo=past;redo=future;
+  return commit(rebased,'refine reconstruction',doc,false,false);
  },
  open:(value,switchPage=false)=>{check();const next=typeof value==='string'?parseSnapshot(value,doc):immutableSnapshot(value,doc);if(!switchPage&&root.hasAttribute('data-de-page')&&key(next.id)!==key(doc.id))fail('Use Open document to replace pages, or open the diagram separately');openVersion++;viewport=clone(next.ViewportParams);undo=[];redo=[];selection={nodes:[],edges:[]};const result=commit(next,'open',doc,false,false);if(result.status==='unchanged'){committed=doc;publish();}return result;},
  destroy:()=>{dead=true;listeners.clear();doc=null;committed=null;snapshot=null;undo=[];redo=[];selection=null;viewport=null;},inspect:()=>{check();return {revision,document:clone(doc),selection:clone(selection),history:{undo:undo.length,redo:redo.length},mode,viewport:clone(mode==='reader'?viewport:doc.ViewportParams),state:'native retained diagram; change events acknowledge model, not compositor paint'};}};
