@@ -1,4 +1,4 @@
-import {bpmnExternalLabel,bpmnLabelObstacles,clone,defaultSides,defaults,edgePath,edgePorts,estimatedCompartmentWidth,estimatedPlainLabelHeight,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
+import {bpmnExternalLabel,bpmnLabelObstacles,captionAssociationLimit,clone,defaultSides,defaults,edgePath,edgePorts,estimatedCompartmentWidth,estimatedPlainLabelHeight,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
 import {arrangeGraph} from './layout';
 import {foldHubTree} from './hub-layout';
 import {arrangeAdjacentStages} from './stage-layout';
@@ -502,13 +502,17 @@ function visualScore(p){
  };
 }
 
-function refineDenseAttachments(initial,frame,quality){
+function refineDenseAttachments(initial,frame,quality,source){
  const document=initial.document;
  const compound=document.nodes.some(node=>node.NodeParams.parent!==null);
  const captions=document.edges.filter(edge=>edge.label).length;
- if((compound?!quality.crossing&&!quality.overlap:quality.pairs<40)||
-    captions>(compound?12:0)||document.edges.some(edge=>compound?edge.EdgeParams.waypoints.length:authoredRoute(edge))||
-    document.nodes.some(node=>node.ports.length||!compound&&!rectangularPortShapes.has(node.NodeParams.shape)))return initial;
+ const captionedFlat=!compound&&captions>0;
+ const checkCaptions=compound||captionedFlat;
+ const declaredNodes=captionedFlat?source.nodes:document.nodes;
+ if((checkCaptions?!quality.crossing&&!quality.overlap:quality.pairs<40)||
+    captions>(compound?12:captionAssociationLimit)||
+    document.edges.some(edge=>checkCaptions?edge.EdgeParams.waypoints.length:authoredRoute(edge))||
+    declaredNodes.some(node=>node.ports.length||!compound&&!rectangularPortShapes.has(node.NodeParams.shape)))return initial;
  const crowd=routeOverlaps(document,initial.routes,{fans:true});
  if(!crowd.complete||crowd.unassessed)return initial;
  const index=new Map(document.nodes.map(node=>[key(node.id),node])),world=positions(document);
@@ -545,9 +549,21 @@ function refineDenseAttachments(initial,frame,quality){
     const proposed=withAttachmentSides(basis,id,pair,revisit);
     if(!proposed)continue;
     try{
+     if(captionedFlat){
+      // Skip caption placement when the candidate routes cannot improve the
+      // diagram. Route geometry is independent of caption offsets.
+      const preview=measurePlacement(proposed,frame,sharedRouting);
+      const next=visualScore(preview);
+      if(!next||next.pairs>score.pairs||next.crossing>score.crossing||next.overlap>score.overlap)continue;
+      const fans=routeOverlaps(proposed,preview.routes,{fans:true});
+      if(!fans.complete||fans.unassessed||fans.pairs.length>shared.pairs.length)continue;
+      if(next.crossing===score.crossing&&next.overlap===score.overlap&&
+         fans.pairs.length===shared.pairs.length&&fans.ink>=shared.ink)continue;
+     }
      const checked=captions?separateSlideCaptions(proposed):null;
      if(checked&&(checked.remaining||!checked.routeReviewComplete))continue;
-     const placement=measurePlacement(checked?.document??proposed,frame,sharedRouting);
+     const measured=measurePlacement(checked?.document??proposed,frame,sharedRouting);
+     const placement=captionedFlat?refineCaptions(measured,frame):measured;
      if(placement.scale<best.scale||placement.gaps.some((gap,i)=>gap*placement.scale>Math.max(8,best.gaps[i]*best.scale)))continue;
      const next=visualScore(placement);
      if(!next||next.pairs>score.pairs||next.crossing>score.crossing||next.overlap>score.overlap||
@@ -565,6 +581,12 @@ function refineDenseAttachments(initial,frame,quality){
    changed||=start!==best;
   }
   return changed;
+ }
+ if(captionedFlat){
+  // Revisit a bounded subset of automatic attachments and reassociate their
+  // captions together. Initial proposals can already have generated ports.
+  search(6,true);
+  return best===initial?initial:{...best,document:trimUnusedReflowPorts(best.document)};
  }
  search(compound?12:18);
  // One repaired connector can expose a different crowded channel. Re-rank
@@ -862,7 +884,7 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
    }
   }
  }
- if(current&&!document.edges.some(authoredRoute))selected=refineDenseAttachments(selected,frame,current);
+ if(current&&!document.edges.some(authoredRoute))selected=refineDenseAttachments(selected,frame,current,document);
  return selected.document;
 }
 

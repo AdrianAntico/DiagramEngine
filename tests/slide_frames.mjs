@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 
-const compiled=await build({stdin:{contents:"export * from './js/model.js';export {arrangeForSlide} from './js/slide-layout.js';import ELK from 'elkjs/lib/elk.bundled.js';export const solver=()=>new ELK();",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const compiled=await build({stdin:{contents:"export * from './js/model.js';export {arrangeForSlide} from './js/slide-layout.js';export {reviewRoutes,routeOverlaps} from './js/route-review.js';export {captionGeometry} from './js/caption-review.js';import ELK from 'elkjs/lib/elk.bundled.js';export const solver=()=>new ELK();",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const path=join(tmpdir(),'diagramengine-slide-frames-'+process.pid+'.mjs');await writeFile(path,compiled.outputFiles[0].text);
 const m=await import(pathToFileURL(path));
 const ids=[1,'1','step2','step3','step4','step5'];
@@ -166,3 +166,77 @@ reconstructed.edges.forEach((edge,i)=>{
 });
 assert.deepEqual(reconstructed,independent);
 console.log(JSON.stringify({independentWorkflows:true,rigidTranslations:true,pinsAndCaptionsPreserved:true}));
+
+// Relationship order, geometry and labels from the frozen pprof layout case.
+const profileRecords=[
+ ['File: [stackcollapse]\n\nShowing nodes accounting for 380, 90.48% of 420 total\n'+
+  'Dropped 120 nodes (cum <= 2)\nShowing top 20 nodes out of 110\n\n'+
+  'See https://git.io/JfYMW for how to read the graph',485,159],
+ ['deflate\n62 (14.76%)\nof 384 (91.43%)',159,75],
+ ['gzip\n0 of 409 (97.38%)',176,54],
+ ['longest_match\n178 (42.38%)',141,54],
+ ['fill_window\n41 (9.76%)\nof 102 (24.29%)',159,75],
+ ['updcrc\n46 (10.95%)\nof 48 (11.43%)',150,75],
+ ['file_read\n0 of 62 (14.76%)',167,54],
+ ['entry_SYSCALL_64_after_hwframe\n0 of 34 (8.10%)',288,54],
+ ['compress_block\n14 (3.33%)\nof 25 (5.95%)',150,75],
+ ['send_bits\n13 (3.10%)\nof 16 (3.81%)',141,75],
+ ['ct_tally\n13 (3.10%)',116,54],
+ ['do_syscall_64\n0 of 33 (7.86%)',159,54],
+ ['_start\n0 of 393 (93.57%)',176,54],
+ ['zip\n0 of 386 (91.90%)',176,54],
+ ['native_write_msr\n9 (2.14%)',167,54],
+ ['treat_file\n0 of 389 (92.62%)',176,54],
+ ['[unknown]\n0 of 10 (2.38%)',159,54],
+ ['page_cache_ra_unbounded\n2 (0.48%)\nof 13 (3.10%)',227,75],
+ ['asm_exc_page_fault\n1 (0.24%)\nof 5 (1.19%)',184,75],
+ ['__x64_sys_read\n1 (0.24%)\nof 15 (3.57%)',150,75],
+ ['flush_block\n0 of 27 (6.43%)',159,54],
+];
+const profileLinks=[
+ [5,3,13,393],[18,13,16,389],[21,16,14,386],[19,14,2,384],[0,2,4,176],[1,2,5,102],[8,5,7,58],
+ [9,7,6,48],[11,8,12,33],[3,2,21,26],[27,21,9,23],[17,12,20,14],[10,7,8,14],[26,20,18,13],
+ [2,2,11,12],[13,9,10,11],[6,3,17,10],[16,12,15,9],[24,17,10,5],[4,3,8,4],[23,17,9,2],
+ [22,17,4,2],[7,3,19,2],[15,10,19,2],[25,17,11,1],[12,8,20,1],[14,10,8,1],[20,14,21,1],
+];
+const profile=m.validate({...m.clone(source),id:'profile-reflow',title:'Instruction samples by call path',
+ ThemeParams:{...m.defaults('ThemeParams'),mode:'paper',font_family:'Inter,system-ui,sans-serif'},
+ nodes:profileRecords.map(([label,width,height],i)=>{
+  const node=m.newNode('node-'+(i+1),label,i%3*220,Math.floor(i/3)*150);
+  Object.assign(node.NodeParams,{width,height});
+  Object.assign(node.NodeStyleParams,{font_size:15,font_family:'Arial',font_weight:600,radius:12,border_width:1.5});
+  return node;
+ }),
+ edges:profileLinks.map(([id,from,to,samples])=>{
+  const edge=m.newEdge(id,'node-'+from,'node-'+to);
+  edge.label=' '+samples;
+  Object.assign(edge.EdgeParams,{routing:'orthogonal',arrow_size:7});
+  Object.assign(edge.EdgeStyleParams,{font_size:12,font_family:'Arial',width:1.5});
+  return edge;
+ }),
+});
+const profileBefore=m.stringifyData(profile);
+const refined=await m.arrangeForSlide(profile,m.solver,{width:1440,height:900,reflow:true});
+const profileReview=m.reviewRoutes(refined);
+const fans=m.routeOverlaps(refined,profileReview.routes,{fans:true});
+assert.ok(profileReview.intersections.complete&&profileReview.overlaps.complete&&fans.complete);
+assert.ok(profileReview.intersections.pairs.length<=17);
+assert.ok(profileReview.intersections.pairs.reduce((count,pair)=>count+pair.points.length,0)<=19);
+assert.deepEqual(profileReview.overlaps.pairs,[]);
+assert.ok(fans.pairs.length<=1);
+assert.ok(profileReview.captions.complete&&profileReview.captions.problems.length===0);
+assert.ok(profileReview.routes.every(route=>route.collisions===0));
+const profileBoxes=[
+ ...refined.nodes.map(node=>node.NodeParams),
+ ...m.captionGeometry(refined).captions,
+ ...profileReview.routes.flatMap(route=>[...route.path.matchAll(/[ML]\s*([-+.\d]+),([-+.\d]+)/g)]
+  .map(([,x,y])=>({x:Number(x),y:Number(y),width:0,height:0}))),
+];
+const fittedProfileLabel=12*Math.min(1440/(Math.max(...profileBoxes.map(p=>p.x+p.width))-Math.min(...profileBoxes.map(p=>p.x))+80),
+ 900/(Math.max(...profileBoxes.map(p=>p.y+p.height))-Math.min(...profileBoxes.map(p=>p.y))+80));
+assert.ok(fittedProfileLabel>=10.27,'The retained viewport fits captions at the established scale');
+assert.deepEqual(refined.edges.map(({id,source,target,label,EdgeStyleParams})=>[id,source,target,label,EdgeStyleParams]),
+ profile.edges.map(({id,source,target,label,EdgeStyleParams})=>[id,source,target,label,EdgeStyleParams]));
+assert.equal(m.stringifyData(profile),profileBefore);
+assert.ok(Object.is(refined.metadata.zero,-0));
+console.log(JSON.stringify({profileReflow:true,clearCaptions:true,clearShapeRoutes:true,crossingPairs:profileReview.intersections.pairs.length,crowdedPairs:fans.pairs.length}));
