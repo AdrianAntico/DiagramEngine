@@ -978,9 +978,11 @@ def ReconstructRaster(path: str | Path, mode: str = "faithful", *, node: str = "
 
     Select normalize_lighting for dark ink photographed on light paper or a
     whiteboard. It corrects exposure without changing source coordinates.
+    The result includes a source-pixel scene alongside the native diagram.
     """
     from .raster_reconstruction import observe_image
     from .reconstruction import reconstruct
+    from .reconstruction_scene import build_source_scene
     from .vision import _image
 
     if mode not in ("faithful", "redesign"):
@@ -1001,7 +1003,8 @@ def ReconstructRaster(path: str | Path, mode: str = "faithful", *, node: str = "
     analysis = observations.get("analysis", {})
     if normalize_lighting or "native_units_per_pixel" in analysis:
         reconstruction["analysis"] = analysis
-    return {"document": Open(document), "observations": observations}
+    return {"document": Open(document), "observations": observations,
+            "source_scene": build_source_scene(observations, proposal)}
 
 
 from .composition import ComponentParams, SelectionBinding, CompositionParams, Composition, UpdateComponent, _open_composition, _render_composition

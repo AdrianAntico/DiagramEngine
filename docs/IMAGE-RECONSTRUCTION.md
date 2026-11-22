@@ -184,6 +184,23 @@ original file and candidate stay intact. The tested workload used a
 controlled projective JPEG with rectangular boxes and straight routes.
 [Rectified image qualification](qualification/RECTIFIED-IMAGE-EVIDENCE.md)
 
+## Inspect the retained source scene
+
+`ReconstructRaster` returns a `source_scene` alongside `document` and `observations`. The scene binds the original image SHA256 to its decoded dimensions. Its `coordinate_frame` gives the width, height, and scale of the source or rectified pixel frame. Coordinates start at the top left, with x increasing to the right and y increasing downward. When used, `rectification` records the four source-image corners and the working RGB hash.
+
+| Scene field | What it records |
+| --- | --- |
+| `observations.regions` | Stable region IDs, measured bounds, visible colors, containment candidates, and outline evidence such as vertices, rules, and interior marks. |
+| `observations.text` | OCR reading IDs, literal text, bounds, and the region that contains each reading. A provider score is kept when available. Windows OCR word records use `null` for confidence. |
+| `observations.strokes` | Stable stroke IDs, measured color and width, path samples where available, endpoint and arrowhead candidates, and method-specific evidence. |
+| `objects` | The compiler's proposed shape, parent, label, and display style, linked to its measured region and OCR readings. Classification and containment can need review. |
+| `relationships` | The compiler's endpoint and direction hypotheses, linked to the supporting stroke and proposed native connection. Unresolved strokes use `null` for source, target, and direction. A proposal without a supporting stroke is marked `unwitnessed`. |
+| `refinements` | Local updates to the interpretation, with references to the original observation and new witnesses. Initial observations and hypotheses remain available. |
+
+The identities link scene records to a draft within the same source frame. Different image bytes or a different rectification define a new frame. `supported` describes a hypothesis backed by an observed stroke. It carries no guarantee about what the original author meant.
+
+The incremental optimizer can append directional evidence for an unresolved stroke once both local resampling passes agree. The refinement identifies the original stroke and gives each witness's scale. Applying a connection still requires a validated native edit and rendered feedback, so an added witness may coexist with an unresolved native draft.
+
 ## Review a candidate against local image evidence
 
 Use `vision review` to compare a candidate JSON proposal against an image in the supported offline raster scope. The report includes the supplied candidate, its independent native validation result, and a separate raster-grounded proposal and preview. The candidate file stays intact. The command runs locally with the optional reconstruction dependencies.
