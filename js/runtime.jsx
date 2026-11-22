@@ -2136,18 +2136,27 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   store.select([node.id]);
   setActive({kind:'node',key:key(node.id)});
  };
+ const insertionGroup=navProjection&&navScope!==null?navIndex.nodes.get(navScope):null;
+ const canInsertHere=!navProjection||navLink===null&&
+  (!insertionGroup||canvasLayers?.nodes.get(navScope)?.editable!==false);
  const createNode=(type,screen=null,label=null,created=null)=>run(()=>{
   if(!editable)return;
   if(desktopWorkspace&&!insertionLayer)fail('Choose a visible, unlocked layer before adding shapes');
+  if(!canInsertHere)fail('Open an editable diagram level before adding shapes');
   const rect=api._canvas.getBoundingClientRect();
   const toFlow=point=>api.flow.screenToFlowPosition(point,{snapToGrid:false});
   const point=screen?api.flow.screenToFlowPosition(screen):toFlow({x:rect.left+rect.width/2,y:rect.top+rect.height/2});
   const next=clone(store.get()),world=positions(next);
-  const groups=next.nodes.filter(n=>{
+  const groups=navProjection?[]:next.nodes.filter(n=>{
    const p=world.get(key(n.id)),g=n.NodeParams;
-   return (!navProjection||navScope===key(n.id))&&canvasLayers?.nodes.get(key(n.id))?.editable!==false&&g.shape==='group'&&point.x>=p.x&&point.x<=p.x+g.width&&point.y>=p.y&&point.y<=p.y+g.height;
+   return canvasLayers?.nodes.get(key(n.id))?.editable!==false&&g.shape==='group'&&point.x>=p.x&&point.x<=p.x+g.width&&point.y>=p.y&&point.y<=p.y+g.height;
   }).sort((a,b)=>a.NodeParams.width*a.NodeParams.height-b.NodeParams.width*b.NodeParams.height);
-  const parent=groups[0],origin=parent?world.get(key(parent.id)):{x:0,y:0};
+  const parent=insertionGroup??groups[0],origin=parent?world.get(key(parent.id)):{x:0,y:0};
+  if(screen&&insertionGroup){
+   const {width,height}=insertionGroup.NodeParams;
+   if(point.x<origin.x||point.x>origin.x+width||point.y<origin.y||point.y>origin.y+height)
+    fail('Drop the shape inside the current group');
+  }
   const n=paletteNode(type,point.x-origin.x-90,point.y-origin.y-45);
   if(label!==null)n.label=label;
   const box=n.NodeParams,layout=next.LayoutParams;
@@ -2527,7 +2536,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const contextGroup=desktopWorkspace&&d.InteractionParams.selection&&contextMenu?.kind==='node'&&
   d.nodes.some(node=>node.id===contextMenu.id&&node.NodeParams.shape==='group');
  const contextItems=contextMenu?(contextMenu.kind==='diagram'?[
- {label:'Add '+elementName(shape),action:()=>contextRun(()=>createNode(shape,{x:contextMenu.x,y:contextMenu.y}))},
+ {label:'Add '+elementName(shape),disabled:!canInsertHere,action:()=>contextRun(()=>createNode(shape,{x:contextMenu.x,y:contextMenu.y}))},
  {label:'Paste copied nodes',disabled:!api._clipboard,action:()=>contextRun(()=>api.Paste(null,api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y})))},
  {label:'Insert component here',action:()=>contextRun(()=>chooseComponent(api.flow.screenToFlowPosition({x:contextMenu.x,y:contextMenu.y})))},
  {label:'Fit diagram',action:()=>run(()=>fitContent())}
@@ -2868,7 +2877,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const printControl=<button {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>;
  const startFromTemplate=editable&&!d.nodes.length&&<button type="button" ref={templateTrigger} {...named("Start from template")}
   onClick={()=>{templateRevision.current=store.getRevision();templateDialog.current?.showModal();}}>Start from template</button>;
- const creationTools=<>{!desktopWorkspace&&startFromTemplate}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{desktopAuthor?({roundrect:'Rounded rectangle',ellipse:'Ellipse',diamond:'Diamond',document:'Document',database:'Database',group:'Group',image:'Image',note:'Note',rectangle:'Rectangle'}[v]||elementName(v)):v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button data-studio-command="Diagram" {...named("Add node",!editable||desktopWorkspace&&!insertionLayer,{className:"de-primary"})} onClick={()=>createNode(shape)}>Add node</button>
+ const creationTools=<>{!desktopWorkspace&&startFromTemplate}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{desktopAuthor?({roundrect:'Rounded rectangle',ellipse:'Ellipse',diamond:'Diamond',document:'Document',database:'Database',group:'Group',image:'Image',note:'Note',rectangle:'Rectangle'}[v]||elementName(v)):v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button data-studio-command="Diagram" {...named("Add node",!editable||desktopWorkspace&&(!insertionLayer||!canInsertHere),{className:"de-primary",title:canInsertHere?undefined:"Open an editable diagram level before adding shapes"})} onClick={()=>createNode(shape)}>Add node</button>
 
  <button ref={connectionTrigger} data-studio-command="Diagram" {...named("Add connection",!editable||!d.InteractionParams.connectable||connectionNodes.length<1||desktopWorkspace&&!insertionLayer,{title:"Choose source and target, or drag a connection handle"})} onClick={beginConnection}>Add connection</button></>;
  const connectedTools=connectedSource&&<div className="de-connected-actions">

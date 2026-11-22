@@ -6,7 +6,7 @@ from pathlib import Path
 from diagramengine import Diagram, Edge, EdgeParams, Node, NodeParams, Port, Save, ViewportParams
 
 
-def build(size):
+def build(size, lock_region=False):
     tenants = ["North", "South", "East", "West", "Central"]
     roles = ["Collection", "Validation"]
     nodes, edges = [], []
@@ -50,7 +50,16 @@ def build(size):
             connect("regional-bridge", north, endpoints[0][0], "North to South relay")
 
     assert len(nodes) == size
-    return Diagram(nodes, edges, id=f"telemetry-navigation-{size}", title="Regional telemetry operations",
+    metadata = {}
+    if lock_region:
+        metadata["diagramStudioLayers"] = [
+            {"id": "base", "name": "Base", "visible": True, "locked": False},
+            {"id": "reviewed", "name": "Reviewed", "visible": True, "locked": True},
+        ]
+        next(node for node in nodes if node["id"] == "area-3")["metadata"]["diagramStudioLayer"] = "reviewed"
+    suffix = "-locked" if lock_region else ""
+    return Diagram(nodes, edges, id=f"telemetry-navigation-{size}{suffix}", title="Regional telemetry operations",
+                   metadata=metadata,
                    ViewportParams=ViewportParams(x=125, y=212, zoom=0.8))
 
 
@@ -61,3 +70,4 @@ if __name__ == "__main__":
     args.output.mkdir(parents=True, exist_ok=False)
     for size in (50, 100, 200, 500):
         Save(build(size), args.output / f"telemetry-{size}.diagram.json")
+    Save(build(50, lock_region=True), args.output / "telemetry-locked.diagram.json")

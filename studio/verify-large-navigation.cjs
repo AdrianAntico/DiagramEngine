@@ -32,7 +32,10 @@ async function hiddenSession(folder,profile,work){
    window.webContents.setBackgroundThrottling(false);
    dialog.showOpenDialog=async()=>({canceled:false,filePaths:[globalThis.navInput]});
    dialog.showSaveDialog=async()=>({canceled:false,filePath:globalThis.navOutput});
-   dialog.showMessageBox=async()=>{throw Error("Unexpected modal in navigation witness");};
+   dialog.showMessageBox=async(_window,options)=>{
+    if(options.message==="Save changes to this Studio project?")return {response:2};
+    throw Error("Unexpected modal in navigation witness");
+   };
   });
   const page=await app.firstWindow(),errors=[];
   page.setDefaultTimeout(12000);
@@ -92,7 +95,14 @@ async function verify(){
     }));
     minimumPixels=Math.min(...sizes);
     assert.ok(minimumPixels>=11.9);
-    if(size===500)await capture("500-overview.png");
+    if(size===500){
+     await capture("500-overview.png");
+     const priorZoom=(await camera(page)).zoom;
+     await canvas(page).getByRole("button",{name:/zoom in/i}).press("Enter");
+     await wait(page,zoom=>document.querySelector("#diagram").diagramEngine.flow.getZoom()>zoom,priorZoom);
+     assert.deepEqual((await read(page)).document.ViewportParams,original.ViewportParams);
+     await panel.getByRole("button",{name:"Fit this level",exact:true}).press("Enter");
+    }
     const startLocate=performance.now();
     await panel.getByRole("button",{name:"North region",exact:true}).press("Enter");
     await panel.getByRole("button",{name:"Validation",exact:true}).press("Enter");
@@ -113,6 +123,7 @@ async function verify(){
      document.querySelector("#diagram").diagramEngine.Inspect().selection.edges[0]==="regional-bridge");
     trace=performance.now()-traceStart;
     assert.deepEqual((await read(page)).selection.edges,["regional-bridge"]);
+    assert.ok(await button(page,"Add node").isDisabled());
     assert.equal(await page.locator("#diagram .react-flow__edge").count(),1);
     if(size===200)await capture("200-boundary-connection.png");
     await panel.getByRole("button",{name:"Back to level",exact:true}).press("Enter");
@@ -180,8 +191,37 @@ async function verify(){
   await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===500);
   assert.deepEqual((await read(page)).document,final.value);
   assert.equal(await page.locator("#diagram [data-navigation]").count(),0);
+  if(mode!=="current")return;
+  const importFixture=async leaf=>{
+   const path=resolve(fixtures,leaf),reference=JSON.parse(await readFile(path,"utf8"));
+   await files(path,final.saved);
+   await button(page,"File").press("Enter");
+   await button(page,/Import diagram as new project/).press("Enter");
+   await wait(page,id=>document.querySelector("#diagram").diagramEngine.Save().id===id,reference.id);
+   return reference;
+  };
+  const open=await importFixture("telemetry-50.diagram.json");
+  const panel=page.getByRole("region",{name:"Navigate diagram",exact:true});
+  await button(page,"Explore groups").press("Enter");
+  await panel.getByRole("button",{name:"North region",exact:true}).press("Enter");
+  await panel.getByRole("button",{name:"Validation",exact:true}).press("Enter");
+  await button(page,"Add node").press("Enter");
+  await wait(page,()=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===51);
+  const added=(await read(page)).document.nodes.find(node=>!open.nodes.some(prior=>prior.id===node.id));
+  assert.equal(added.NodeParams.parent,"area-0-1");
+  await button(page,"Undo project edit").press("Enter");
+  await wait(page,()=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===50);
+  assert.deepEqual((await read(page)).document,open);
+  const reference=await importFixture("telemetry-locked.diagram.json");
+  await button(page,"Explore groups").press("Enter");
+  await panel.getByRole("button",{name:"West region",exact:true}).press("Enter");
+  await panel.getByRole("button",{name:"Collection",exact:true}).press("Enter");
+  assert.ok(await button(page,"Add node").isDisabled());
+  assert.ok(await panel.getByRole("button",{name:"Edit Intake",exact:true}).isDisabled());
+  assert.deepEqual((await read(page)).document,reference);
  });
- await writeFile(join(folder,"results.json"),JSON.stringify({mode,freshExactReopen:true,results},null,2));
+ await writeFile(join(folder,"results.json"),JSON.stringify({mode,freshExactReopen:true,
+  scopedCreateAndUndo:mode==="current",lockedScopeReadOnly:mode==="current",results},null,2));
  process.stdout.write(JSON.stringify({folder,results})+"\n");
 }
 

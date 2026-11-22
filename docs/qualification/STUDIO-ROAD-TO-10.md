@@ -6,18 +6,18 @@ Evaluated against `7ff3603be4c6d9eefc96340a14dd1fa6adf3a792` on Windows. This re
 
 **Explore groups** projects the current level of the native diagram. It shows direct contents, descendant counts and dashed summaries of actual declared links between the visible groups. **Connections** can trace a specific cross-group link to its original typed endpoints and ports. Navigate keeps a camera for each visited level. Returning to the full diagram restores its saved camera and selection. The browser project uses ordinary native edit and history operations throughout. The summaries, filters and navigation cameras stay out of saved documents and exports.
 
-The installed Windows witness traversed five regional groups and their nested collection and validation responsibilities, focused one typed object, traced an external relay, edited a nested label, and used Undo, Redo and Save. The 500-object document survived a fresh-process reopen with identical native records. It retained integer and string identifiers with the same spelling, exact metadata, membership and named ports. The overview rendered five group boxes with at least 12 px fitted text. Real captures cover the overview, cross-boundary trace and nested Properties editor.
+The installed Windows witness traversed five regional groups and their nested collection and validation responsibilities, focused one typed object, traced an external relay, edited a nested label, and used Undo, Redo and Save. The 500-object document survived a fresh-process reopen with identical native records. It retained integer and string identifiers with the same spelling, exact metadata, membership and named ports. The overview rendered five group boxes with at least 12 px fitted text. Navigating and changing zoom preserved the stored camera. A separate nested creation test verified the exact parent and Undo. A visible locked group stayed browsable and read-only. Real captures cover the overview, cross-boundary trace and nested Properties editor.
 
 | Objects / links | Display overview | Locate from overview | Trace an external link | Edit label | Save | Matched linked pages |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 50 / 31 | 139 ms | 80 ms | 68 ms | 98 ms | 105 ms | 23 |
-| 100 / 81 | 145 ms | 65 ms | 58 ms | 104 ms | 161 ms | 23 |
-| 200 / 181 | 248 ms | 77 ms | 67 ms | 128 ms | 323 ms | 53 |
-| 500 / 481 | 558 ms | 112 ms | 83 ms | 221 ms | 664 ms | Refused at 64-page budget |
+| 50 / 31 | 142 ms | 67 ms | 59 ms | 84 ms | 99 ms | 23 |
+| 100 / 81 | 139 ms | 60 ms | 56 ms | 91 ms | 162 ms | 23 |
+| 200 / 181 | 239 ms | 72 ms | 63 ms | 123 ms | 303 ms | 53 |
+| 500 / 481 | 554 ms | 92 ms | 80 ms | 216 ms | 637 ms | Refused at 64-page budget |
 
 Each timing is one scripted observation, including the relevant input and DOM confirmation. Screenshot capture is measured separately from the tasks. Linked publications were composed against the same native records at 960 × 600 with a 16 px planning target. They took 0.61, 0.85 and 1.37 seconds for the first three documents and preserved an exact original appendix. The 500-object attempt refused in 0.52 seconds. These are different workflows. The navigation check measures active authoring while the publication check measures preparing a separate delivery artifact.
 
-The previous installed build completed the same 500-object edit using global Find. Looking up the already-known typed identity took 106 ms, tracing the named connection took 134 ms, and editing the label took 333 ms. The new route starts in an overview, follows the hierarchy, and restores the incoming camera. Global Find remains valuable when the user already knows an exact label or identity. The single observations do not establish statistical performance advantages.
+The previous installed build completed the same 500-object edit using global Find. Looking up the already-known typed identity took 106 ms, tracing the named connection took 134 ms, and editing the label took 333 ms. The new route starts in an overview, follows the hierarchy, and restores the incoming camera. One isolated sample during navigation showed 308 MiB resident for the renderer and 198 MiB for the main process. These timings and memory observations describe individual runs. Long-session stability and human lookup time need separate evaluation.
 
 The comparison is reproducible using `tests/fixtures/studio-navigation-fixture.py` with installed Python, then `studio/verify-large-navigation.cjs` with an isolated hidden Studio profile. The fixture is synthetic but describes ordinary nested telemetry responsibilities and proves precise editing and link tracking. It does not measure human navigation time or qualify similarly dense ungrouped graphs.
 
