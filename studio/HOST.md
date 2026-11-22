@@ -27,6 +27,7 @@ Use a unique nonempty string for `artifactId` and an opaque nonempty string for 
 | `open` | Artifact ID, host revision, native diagram object or lossless JSON text, optional author or reader mode |
 | `validate` | Native object or JSON text. Returns the diagram ID or a validation refusal |
 | `snapshot` | Returns a detached canonical document with its host and editor revisions |
+| `selection` | Reads selected typed node and connection IDs with the current editor revision |
 | `edit`, `undo`, `redo` | Artifact ID and expected editor revision. `edit` also takes a native retained `Update` patch |
 | `render` | Author or reader mode on the same mounted editor |
 | `export` | A native browser export format. SVG, PNG, interchange, JSON, and bilingual source use the same editor APIs |
@@ -37,3 +38,20 @@ To replace an already open artifact supply `expectedArtifactId` and `expectedRev
 The native **Save** control requests a host save and emits `diagramstudio:save-result` with the structured result. The native **Open** control emits `diagramstudio:open-request` so the host can choose which artifact to load. Changes arrive through `onChange`. Each command resolves to `{ok: true, ...}` or `{ok: false, code, message}`. Call `destroy()` when unmounting.
 
 The adapter handles one diagram. For multi-page native authoring use the existing `DiagramEngineRuntime.mountDocument` API. With externally loaded runtime assets, the host should generate self-contained HTML and editable PowerPoint through the R or Python package.
+
+## Inject local AI services
+
+Pass an optional `onAIRequest(request, context)` callback to `attachDiagramHost`. Forward the request to the host's trusted AWGenAI service and respect `context.signal`, an AbortSignal. The remaining context fields identify the artifact, its durable host revision, and its current native editor revision. Before opening an artifact, model discovery supplies just the signal.
+
+The callback receives the AWGenAI data contract. Model discovery sends `{operation:"models"}` and expects `{ok:true, provider, local:true, models:[{id, vision}]}`. Diagram proposals send `{operation:"generate", model, prompt, format:"json"}` and expect a complete local response with text, model, provider, and usage. The browser callback should send those data to a trusted same-origin host endpoint. Provider settings, authentication, and inference stay in the host service.
+
+| Command | Inputs and behavior |
+| --- | --- |
+| `ai_models` | Lists local model IDs and declared vision capability. Works before opening a diagram. |
+| `ai_preview` | Artifact ID, expected editor revision, selected model ID, and natural-language request. Uses the mounted selection as scope. Returns a question or `{status:"previewed", previewId, changes, receipt}` for review. The preview leaves the native diagram unchanged. |
+| `ai_apply` | Artifact ID, expected editor revision, and the reviewed `previewId`. Applies the exact native Operator proposal as one edit. |
+| `ai_cancel` | Cancels the active local model request. A late result cannot stage or apply a change. |
+
+Ordinary editing and publication work when the callback is absent. With an empty selection, a plan can create new native objects and their connections. Existing objects and endpoints must be in the selected scope. The same native Operator validates and stages proposals and owns Apply, Undo, and Redo. Opening another artifact, changing the editor, changing to reader mode, or acknowledging a new durable revision invalidates a pending edit or preview. A destroyed host cancels outstanding requests.
+
+The [headless browser witness](verify-ai-host.cjs) runs one real editor with fixture-local versioned storage. It checks supported and refused model proposals, cancellation, stale edits, undo/redo, native save/reopen, and SVG. Supply the installed runner through `AWGENAI_WITNESS_RSCRIPT` and `AWGENAI_WITNESS_CLI` to exercise AWGenAI against a deterministic loopback Ollama fixture. Without those paths the witness exercises only the response contract. The witness does not launch the full Analytics Workstation app or use live inference.

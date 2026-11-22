@@ -1,5 +1,7 @@
 import {parseData, validate} from "../js/model.js";
 import {makeTemplate} from "../js/templates.js";
+import {requestDiagramProposal} from "./diagram-ai.mjs";
+import {editingContext, proposeEdits} from "./operator-assist.mjs";
 
 export {stringifyData as encodeDiagram} from "../js/model.js";
 
@@ -10,11 +12,19 @@ const hasIdentity = value => typeof value === "string" && value.length > 0;
 
 // The host owns durable storage. The native editor owns the current document,
 // its editing revision, selection, and undo/redo.
-export function attachDiagramHost(root, {runtime = globalThis.DiagramEngineRuntime, onChange, onSaveRequest} = {}) {
-  let editor, identity, disposed = false, saving = false;
+export function attachDiagramHost(root, {
+  runtime = globalThis.DiagramEngineRuntime, onChange, onSaveRequest, onAIRequest,
+} = {}) {
+  let editor, identity, pendingAI, stagedAI, disposed = false, saving = false;
+  const invalidateAI = () => {
+    stagedAI = undefined;
+    if (pendingAI?.kind === "preview") pendingAI.controller.abort("stale_revision");
+  };
   const changed = event => {
-    if (event.target === root && identity)
+    if (event.target === root && identity) {
+      invalidateAI();
       onChange?.({...identity, diagramId: event.detail.id, revision: event.detail.revision, reason: event.detail.reason});
+    }
   };
   root.addEventListener("diagramengine:change", changed);
   const snapshot = () => {
@@ -38,6 +48,67 @@ export function attachDiagramHost(root, {runtime = globalThis.DiagramEngineRunti
   };
   root.addEventListener("click", fileAction, true);
 
+  async function requestAI(kind, operation) {
+    if (typeof onAIRequest !== "function") return refusal("ai_unavailable", "The host has no AI service.");
+    if (pendingAI) return refusal("ai_pending", "Wait for the current AI request or cancel it.");
+    const controller = new AbortController();
+    const {signal} = controller;
+    pendingAI = {controller, kind};
+    const context = identity && {...identity, revision:editor.Inspect().revision};
+    let stop;
+    const canceled = new Promise((_, reject) => {
+      stop = () => reject(signal.reason);
+      signal.addEventListener("abort", stop, {once:true});
+    });
+    const infer = request => {
+      signal.throwIfAborted();
+      return onAIRequest(request, {...context, signal});
+    };
+    try { return await Promise.race([operation(infer, signal), canceled]); }
+    catch {
+      if (disposed) return refusal("disposed", "This editor has been closed.");
+      if (signal.reason === "stale_revision")
+        return refusal("stale_revision", "The diagram changed during the AI request. Start a fresh request.");
+      if (signal.aborted) return refusal("ai_canceled", "Canceled the AI request.");
+      return refusal("ai_failed", "The AI service could not prepare this request.");
+    } finally {
+      signal.removeEventListener("abort", stop);
+      if (pendingAI?.controller === controller) pendingAI = undefined;
+    }
+  }
+
+  async function listModels(infer, signal) {
+    const result = await infer({operation:"models"});
+    signal.throwIfAborted();
+    if (!result?.ok || result.local !== true || !hasIdentity(result.provider) ||
+        !Array.isArray(result.models) || result.models.length > 250 ||
+        result.models.some(item => !hasIdentity(item?.id) || typeof item.vision !== "boolean" && item.vision !== null))
+      return refusal("ai_unavailable", "The host could not list local models.");
+    return success({provider:result.provider, local:true,
+      models:result.models.map(({id,vision}) => ({id,vision}))});
+  }
+
+  async function previewAI(command) {
+    const request = command.request, model = command.model;
+    if (typeof request !== "string" || !request.trim() || request.length > 2000 ||
+        typeof model !== "string" || !model.trim() || model.length > 120)
+      return refusal("invalid_ai_request", "Choose a model and enter a diagram request of at most 2,000 characters.");
+    return requestAI("preview", async (infer, signal) => {
+      stagedAI = undefined;
+      const intake = editingContext(editor, {allowEmpty:true});
+      const prepared = await proposeEdits(editor, intake, {request, model, guided:false, useReferences:true,
+        propose:payload => requestDiagramProposal(infer, payload, {signal})});
+      signal.throwIfAborted();
+      const receipt = prepared.attempts.at(-1)?.response.receipt;
+      if (prepared.status === "clarify") return success({status:"clarify", question:prepared.question, receipt});
+      if (prepared.status !== "previewed") return refusal("ai_preview_refused", prepared.feedback.message);
+      const {context, result} = prepared.preview;
+      stagedAI = {context, previewId:result.preview_id};
+      return success({...identity, revision:context.revision, status:"previewed",
+        previewId:result.preview_id, changes:result.changes, receipt});
+    });
+  }
+
   async function execute(command) {
     if (disposed) return refusal("disposed", "This editor has been closed.");
     if (!command || typeof command !== "object") return refusal("invalid_command", "Provide a diagram command.");
@@ -46,6 +117,11 @@ export function attachDiagramHost(root, {runtime = globalThis.DiagramEngineRunti
       if (type === "validate") {
         const document = read(command.document);
         return success({diagramId: document.id});
+      }
+      if (type === "ai_models") return requestAI("models", listModels);
+      if (type === "ai_cancel") {
+        if (pendingAI) pendingAI.controller.abort("canceled");
+        return success({status:pendingAI ? "canceled" : "idle"});
       }
       if (type === "open" || type === "create") {
         const {artifactId, hostRevision, mode = "author"} = command;
@@ -68,21 +144,37 @@ export function attachDiagramHost(root, {runtime = globalThis.DiagramEngineRunti
           catch (error) { identity = previous; throw error; }
         }
         identity = next;
+        invalidateAI();
         return success(snapshot());
       }
       if (!editor) return refusal("no_diagram", "Open or create a diagram first.");
       if (type === "snapshot") return success(snapshot());
+      if (type === "selection") {
+        const {revision, selection} = editor.Inspect();
+        return success({...identity, revision, selection});
+      }
       if (type === "export") return success({format: command.format, output: await editor.Export(command.format)});
-      if (type === "render") return success({...identity, ...editor.Mode(command.mode)});
-      if (!["edit", "undo", "redo", "save"].includes(type))
+      if (type === "render") {
+        const result = editor.Mode(command.mode);
+        if (result.mode === "reader") invalidateAI();
+        return success({...identity, ...result});
+      }
+      if (!["edit", "undo", "redo", "save", "ai_preview", "ai_apply"].includes(type))
         return refusal("unknown_command", "Unknown diagram command.");
       const inspected = editor.Inspect();
       if (command.artifactId !== identity.artifactId || command.expectedRevision !== inspected.revision)
         return refusal("stale_revision", "The current artifact or editor revision changed.");
-      if (type === "edit" || type === "undo" || type === "redo") {
+      if (type !== "save") {
         if (inspected.mode !== "author" || !inspected.document.EditorParams.editable)
           return refusal("read_only", "The diagram is read-only.");
-        if (type === "edit") editor.Update(command.patch, command.expectedRevision);
+        if (type === "ai_preview") return previewAI(command);
+        if (type === "ai_apply") {
+          if (!stagedAI || command.previewId !== stagedAI.previewId)
+            return refusal("stale_preview", "Prepare and review a current edit preview.");
+          const {context, previewId} = stagedAI;
+          stagedAI = undefined;
+          editor.Operator({operation:"apply", expected:context, preview_id:previewId});
+        } else if (type === "edit") editor.Update(command.patch, command.expectedRevision);
         else if (type === "undo") editor.Undo();
         else editor.Redo();
         return success({...identity, revision: editor.Inspect().revision});
@@ -99,6 +191,7 @@ export function attachDiagramHost(root, {runtime = globalThis.DiagramEngineRunti
           if (!result?.ok || !hasIdentity(result.hostRevision))
             return refusal("save_refused", result?.message ?? "The host did not confirm the save.");
           identity = {...identity, hostRevision: result.hostRevision};
+          invalidateAI();
           return success({...identity, savedRevision: request.revision,
             revision: disposed ? request.revision : editor.Inspect().revision});
         } finally {
@@ -112,6 +205,8 @@ export function attachDiagramHost(root, {runtime = globalThis.DiagramEngineRunti
   return {execute, destroy() {
     if (disposed) return;
     disposed = true;
+    stagedAI = undefined;
+    pendingAI?.controller.abort("disposed");
     root.removeEventListener("diagramengine:change", changed);
     root.removeEventListener("click", fileAction, true);
     editor?.Destroy();
