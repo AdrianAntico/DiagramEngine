@@ -8,7 +8,7 @@ The [bilingual gallery](#current-gallery) includes the source for this architect
 
 [Start in R or Python](#quick-start) · [Open Studio](studio/README.md) · [Reconstruct a reference](studio/README.md#reconstruct-from-a-reference) · [Editable PowerPoint](docs/POWERPOINT.md) · [API reference](docs/API.md) · [Verification and limits](studio/ACCEPTANCE.md)
 
-On Windows, double-click **Start Diagram Studio.cmd** at the checkout root to open an editable sample. You can start from a blank diagram or open a local repository from Studio. [Windows setup](studio/README.md#start-from-a-windows-checkout) · [Hands-on evaluation](studio/EVALUATION.md)
+On Windows, double-click **Start Diagram Studio.cmd** at the checkout root. Add a first shape, start from a template, or open a reference image from the blank canvas. An editable example is available under **File → New from sample**. [Windows setup](studio/README.md#start-from-a-windows-checkout) · [Hands-on evaluation](studio/EVALUATION.md)
 
 ## Work in Studio
 
@@ -28,7 +28,7 @@ Studio can publish grouped diagrams as an editable PowerPoint overview, group de
 
 ### Reconstruct a reference
 
-Paste an image in Studio or drop one into **Compare**, then choose **Convert image**. Studio shows an editable draft and checks local corrections against actual DiagramEngine renders. Use **Stop and edit draft** to keep the best result so far. Review the original image beside the draft, then choose **Use this diagram** to apply it as an undoable edit. [Reconstruction workflow and supported inputs](studio/README.md#reconstruct-from-a-reference)
+Paste an image in Studio or drop one into **Image**, then choose **Convert image**. Studio shows an editable draft and checks local corrections against actual DiagramEngine renders. Use **Stop and edit draft** to keep the best result so far. Review the original image beside the draft, then choose **Use this diagram** to apply it as an undoable edit. [Reconstruction workflow and supported inputs](studio/README.md#reconstruct-from-a-reference)
 
 ![Supplied ChatGPT architecture image beside its editable native DiagramEngine reconstruction](docs/images/chatgpt-to-native-80.png)
 

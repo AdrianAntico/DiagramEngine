@@ -776,6 +776,10 @@ function showCompare() {
   const compare = document.querySelector('button[data-mode="reference"]');
   if (compare.getAttribute("aria-pressed") !== "true") compare.click();
 }
+mount.addEventListener("diagramengine:open-image-workspace", () => {
+  showCompare();
+  byId("paste-reference").focus({preventScroll:true});
+});
 function referenceFeedback(message = "", error = "") {
   byId("conversion-status").textContent = message;
   byId("conversion-error").textContent = error;
@@ -2068,5 +2072,5 @@ Promise.all([window.studio.workspacePreferences(), window.studio.state()]).then(
     editor, initial: preferences, onModeChange:refreshWorkspaceActions,
     persist: value => window.studio.saveWorkspacePreferences(value).catch(diagnostic)});
   await receive(state);
-  if (fresh && !projectActionPending) await fitOpenedCanvas(true);
+  if (fresh && !projectActionPending && mount.diagramEngine.Save().nodes.length) await fitOpenedCanvas(true);
 }).catch(diagnostic);

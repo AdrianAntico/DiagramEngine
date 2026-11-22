@@ -592,7 +592,7 @@ function designPreviews(before, after, layers) {
 
 app.whenReady().then(async () => {
   await mkdir(app.getPath("userData"), {recursive: true});
-  current = {value: project("Approval workflow"), token: null};
+  current = {value: project(undefined, null), token: null};
   window = new BrowserWindow({show: !background, width: 1440, height: 940,
     title: "Diagram Studio", backgroundColor: "#edf3f8",
     webPreferences: {preload: join(directory, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false}});

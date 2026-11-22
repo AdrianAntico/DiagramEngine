@@ -32,6 +32,9 @@ if(!release||!evidence) throw Error("Use node studio/verify-navigation.cjs PORTA
   const native=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Inspect());
   await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine?.flow);
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1280,800));
+  await button("File").click();
+  await button("New from sample").click();
+  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===5);
   const beforeHeap=await page.evaluate(()=>performance.memory?.usedJSHeapSize??null);
   const prepareStart=performance.now();
   const count=await page.evaluate(zones=>{

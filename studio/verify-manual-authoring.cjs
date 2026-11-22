@@ -52,13 +52,8 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
       dialog.showMessageBox = async () => ({response:0});
     }, {project, native});
 
-    const sample = await state();
-    assert.equal(sample.nodes.length, 5);
-    await button("Code").click();
-    await button("New blank project").press("Enter");
     await button("Start from template").waitFor();
     const blank = await state();
-    assert.notEqual(blank.id, sample.id);
     assert.deepEqual([blank.nodes, blank.edges, blank.metadata], [[], [], {}]);
     await button("Start from template").press("Enter");
     const picker = page.getByRole("dialog", {name:"Start from template"});

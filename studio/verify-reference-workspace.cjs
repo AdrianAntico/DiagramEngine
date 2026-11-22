@@ -29,6 +29,9 @@ if (!candidate) throw Error("Use node studio/verify-reference-workspace.cjs PORT
       dialog.showMessageBox = async () => ({response:1});
     },requested);
     const button = name => page.getByRole("button",{name,exact:true});
+    await button("File").click();
+    await button("New from sample").click();
+    await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===5);
     await page.locator('.tabs [data-mode="reference"]').click();
     await button("Add files").click();
     await page.locator("#reference-preview img").waitFor();

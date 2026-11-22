@@ -33,6 +33,9 @@ if(!release||!evidence)throw Error("Use node studio/verify-connected.cjs PORTABL
    dialog.showOpenDialog=async()=>({canceled:false,filePaths:[paths.project]});
    dialog.showMessageBox=async()=>({response:0});
   },{project,native});
+  await button("File").click();
+  await button("New from sample").click();
+  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===5);
   await page.evaluate(()=>{
    const api=document.querySelector("#diagram").diagramEngine,seed=api.Save();
    const source={...seed.nodes[0],label:"Initial source"};

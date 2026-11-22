@@ -18,9 +18,9 @@ Sources for the workflows above. [Gadwin feature list](https://www.gadwin.com/ds
 
 ## Try it
 
-1. Choose **New**. Add a shape or choose **Start from template**. The launch sample remains available through **File → New from sample**.
+1. Choose **Add first shape** or **Start from template** on the blank canvas. Use **File → New from sample** for an editable example.
 2. Select one or more shapes. Open **Quick styles** and choose **Accent**, **Decision**, **Complete**, or **Outline**. These apply fill, outline, and text colors. The solid presets replace active fill gradients and patterns. Outline uses the theme's text and outline colors.
-3. To reuse existing formatting, select a single shape or connection and choose **Copy appearance**. Select one or more destinations of the same kind and choose **Apply appearance**. Labels, positions, corner radius, masks, label rotation, ports, connector endpoints, and metadata are excluded. Inherited style fields continue to inherit. Opening a project clears the sample. Use **Undo project edit** to undo an application.
+3. To reuse existing formatting, select a single shape or connection and choose **Copy appearance**. Select one or more destinations of the same kind and choose **Apply appearance**. Labels, positions, corner radius, masks, label rotation, ports, connector endpoints, and metadata are excluded. Inherited style fields continue to inherit. Opening a project clears the copied appearance. Use **Undo project edit** to undo an application.
 
 To edit shapes inside a group together, right-click its container or focus the container and press **Shift+F10**. Choose **Edit group contents**. Properties opens with the editable shapes inside nested groups and the editable connections between those shapes selected. Container shapes, connections to outside shapes, and hidden or locked items are excluded. Choose **Selected nodes** or **Selected connections**, then apply only the fields you want to change.
 

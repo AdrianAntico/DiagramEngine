@@ -2670,7 +2670,9 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    canSelectNode={id=>canvasLayers?.nodes.get(key(id))?.editable!==false}
    download={(report,filename='bpmn-scenario.json')=>download(filename,stringifyData(report,2),'application/json')}/>;
  const printControl=<button {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>;
- const creationTools=<>{editable&&!d.nodes.length&&<button type="button" ref={templateTrigger} {...named("Start from template")} onClick={()=>{templateRevision.current=store.getRevision();templateDialog.current?.showModal();}}>Start from template</button>}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{desktopAuthor?({roundrect:'Rounded rectangle',ellipse:'Ellipse',diamond:'Diamond',document:'Document',database:'Database',group:'Group',image:'Image',note:'Note',rectangle:'Rectangle'}[v]||elementName(v)):v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button data-studio-command="Diagram" {...named("Add node",!editable||desktopWorkspace&&!insertionLayer,{className:"de-primary"})} onClick={()=>createNode(shape)}>Add node</button>
+ const startFromTemplate=editable&&!d.nodes.length&&<button type="button" ref={templateTrigger} {...named("Start from template")}
+  onClick={()=>{templateRevision.current=store.getRevision();templateDialog.current?.showModal();}}>Start from template</button>;
+ const creationTools=<>{!desktopWorkspace&&startFromTemplate}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{desktopAuthor?({roundrect:'Rounded rectangle',ellipse:'Ellipse',diamond:'Diamond',document:'Document',database:'Database',group:'Group',image:'Image',note:'Note',rectangle:'Rectangle'}[v]||elementName(v)):v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button data-studio-command="Diagram" {...named("Add node",!editable||desktopWorkspace&&!insertionLayer,{className:"de-primary"})} onClick={()=>createNode(shape)}>Add node</button>
 
  <button ref={connectionTrigger} data-studio-command="Diagram" {...named("Add connection",!editable||!d.InteractionParams.connectable||connectionNodes.length<1||desktopWorkspace&&!insertionLayer,{title:"Choose source and target, or drag a connection handle"})} onClick={beginConnection}>Add connection</button></>;
  const connectedTools=connectedSource&&<div className="de-connected-actions">
@@ -2804,9 +2806,14 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   if(target!==event.currentTarget&&(!target.classList.contains('react-flow__node')||target.dataset.id!==key(connectedSource.id)))return;
   event.preventDefault();event.stopPropagation();addNamedConnectedShape();
  }} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
- {canStartDiagram&&<div className="de-empty-illustration">
-  <button type="button" className="de-primary" onClick={addFirstShape}>Add first shape</button>
-  <p>Give the shape a label, then use Shift + Enter to connect the next shape.</p>
+ {desktopWorkspace&&startFromTemplate&&<div className="de-empty-illustration">
+  <strong>Start a diagram</strong>
+  <div className="de-empty-actions">
+   {canStartDiagram&&<button type="button" className="de-primary" onClick={addFirstShape}>Add first shape</button>}
+   {startFromTemplate}
+   {desktopRoot?.hasAttribute('data-studio-image-entry')&&<button type="button"
+    onClick={()=>desktopRoot.dispatchEvent(new CustomEvent('diagramengine:open-image-workspace'))}>From image</button>}
+  </div>
  </div>}
 
  {/* Geometry changes refresh visible paths without reinstalling the full

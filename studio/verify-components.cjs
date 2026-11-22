@@ -21,6 +21,9 @@ if(!release||!evidence)throw Error("Use node studio/verify-components.cjs PORTAB
   const button=name=>page.getByRole("button",{name,exact:true});
   const dialog=page.getByRole("dialog",{name:"Reusable components"});
   await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine?.flow);
+  await button("File").click();
+  await button("New from sample").click();
+  await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===5);
   await app.evaluate(({dialog},file)=>{
    let canceled=false;
    dialog.showSaveDialog=async(_window,options)=>{

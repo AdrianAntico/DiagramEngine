@@ -216,6 +216,7 @@ main[data-mode=reference] #code-pane { display:none; }
 #reconstruction-edit-status:empty { display:none; }
 #reconstruction-edit-status[data-connection-review] { color:var(--ink); padding:4px 8px; border-inline-start:3px solid #b8792b; }
 #reconstruction-preview-diagram .de-header :is(button[aria-label="Open"],button[aria-label="Save"]) { display:none; }
+#workspace[data-mode="reference"] #diagram .de-empty-illustration { display:none; }
 .reference-controls select { max-width:220px; }
 #reference-preview { display:grid; place-items:center; margin:0 14px 12px; min-height:140px; background:var(--work-bg); border:1px solid var(--border); border-radius:8px; overflow:auto; }
 #reference-preview[data-empty] { border-style:dashed; color:var(--muted); text-align:center; }

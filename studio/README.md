@@ -28,7 +28,7 @@ Night mode is an editing-interface preference. To restyle the diagram itself, us
 
 ## Open, edit, and save
 
-1. [Start Studio from a Windows checkout](#start-from-a-windows-checkout) or launch `DiagramEngine Studio.exe` from its portable folder. Start editing the sample diagram, or choose **New**. An empty canvas offers **Start from template**. Use **File → New from sample** to return to an editable example.
+1. [Start Studio from a Windows checkout](#start-from-a-windows-checkout) or launch `DiagramEngine Studio.exe` from its portable folder. The blank canvas offers **Add first shape**, **Start from template**, and **From image**. Use **Open project** to resume existing work or **File → New from sample** for an editable example.
 2. On an empty canvas choose **Add first shape** and give it a label. With that shape focused, **Shift+Enter** adds the next named shape and its connection together. Use **Add connection** to choose endpoints and ports separately. Double-click a label to edit it or drag nodes to position them. **Properties**, **Arrange**, and **Fit** work on the same editable canvas.
 3. Select a shape or connection and open **Properties** to edit it. The label is first. Use **Quick styles** to format the selection. In **Canvas tools**, use **Copy appearance** on one shape or connection and **Apply appearance** on matching selections to reuse its styling.
 4. Use **Save project** to retain source, references, visual edits, and recent diagram and source history in a `.destudio` file. A new save suggests the diagram title as its filename. Choose **Open project** to resume. To start from a native DiagramEngine file, select it using **Open project**. Studio opens a new draft and preserves the original diagram file.
