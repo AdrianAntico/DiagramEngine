@@ -7,6 +7,8 @@ import pytest
 
 from diagramengine import Open
 from diagramengine.reconstruction import reconstruct
+from diagramengine.reconstruction_feedback import compare_region
+from diagramengine.reconstruction_optimizer import _affected_objects, _apply, _assess, _caption_alignment
 from diagramengine.reconstruction_optimizer import optimize_reconstruction
 
 pytest.importorskip("numpy")
@@ -161,3 +163,116 @@ def test_measured_arrow_size_changes_only_the_marker_extent(monkeypatch):
     assert {key: val for key, val in initial["EdgeParams"].items() if key != "arrow_size"} == {
         key: val for key, val in optimized["EdgeParams"].items() if key != "arrow_size"}
     assert result["initial"]["nodes"] == result["diagram"]["nodes"]
+
+
+def test_repeated_no_effect_renders_skip_reinspection_and_keep_issue_history(monkeypatch):
+    monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
+    from diagramengine.raster_reconstruction import observe_image
+
+    source = _png(_BOXES)
+    shifted = _png([(left + 4, top, right + 4, bottom) for left, top, right, bottom in _BOXES])
+    with patch("diagramengine.reconstruction_optimizer.observe_image", wraps=observe_image) as inspect:
+        result = optimize_reconstruction(source, lambda *_: shifted, max_trials=3)
+    assert inspect.call_count == 2
+    assert [row["reason"] for row in result["trajectory"]] == ["repeated_render"] * 3
+    assert {entry["id"] for entry in result["issue_history"]} == {entry["id"] for entry in result["ledger"]}
+    assert all(entry["open"] and entry["first_seen"] == 0 for entry in result["issue_history"])
+    assert sum(len(entry["attempts"]) for entry in result["issue_history"]) == 3
+    assert result["diagram"] == result["initial"]
+
+
+def test_compare_region_detects_local_contour_failure_despite_identical_global_error():
+    np = pytest.importorskip("numpy")
+    reference = np.full((96, 136, 3), 255, dtype=np.uint8)
+    reference[22:60, 24:34] = reference[22:60, 100:110] = 0
+    before, after = reference.copy(), reference.copy()
+    for pixels, left in ((before, 24), (after, 100)):
+        pixels[22:60, left:left + 10] = 255
+        pixels[22:60, left + 4:left + 14] = 0
+    assert np.abs(before.astype("int16") - reference).sum() == np.abs(after.astype("int16") - reference).sum()
+    bad = compare_region(reference, before, [20, 20, 20, 42], np)
+    good = compare_region(reference, after, [20, 20, 20, 42], np)
+    assert bad["edge_disagreement"] > good["edge_disagreement"] == 0
+    assert bad["pixel_error"] > good["pixel_error"] == 0
+
+
+def test_route_and_caption_edits_retain_ids_ports_and_literal_waypoints():
+    proposal = {"title": "Two measured endpoints", "nodes": [
+        {"id": 1, "label": "Entry", "x": 15, "y": 15, "width": 90, "height": 60},
+        {"id": "1", "label": "Exit", "x": 215, "y": 15, "width": 90, "height": 60},
+    ], "connections": [{"id": 1, "source": 1, "target": "1", "label": "Reads",
+                         "direction": "directed", "waypoints": [[140, 45], [180, 75]],
+                         "source_anchor": {"side": "right", "offset": .5},
+                         "target_anchor": {"side": "left", "offset": .5}}]}
+    value = reconstruct(proposal)
+    action = {"kind": "smooth_connector", "target": 1, "parameters": {"routing": "curve"}}
+    curved = _apply(value, action)
+    caption = _apply(curved, {"kind": "align_caption", "target": 1, "parameters": {"label_offset_x": 4}})
+    edge = value["edges"][0]
+    assert caption["edges"][0] == {**edge, "EdgeParams": {**edge["EdgeParams"],
+                                                          "routing": "curve", "label_offset_x": 4}}
+    assert caption["nodes"] == curved["nodes"] == value["nodes"]
+    assert _affected_objects(value, action) == [{"kind": "edge", "id": 1}]
+    assert _caption_alignment({"caption": {"text": "Reads", "plate": [10, 20, 30, 32]}},
+                              {"caption": {"text": "Reads", "plate": [8, 17, 28, 29]}},
+                              "Reads") == ((2, 3), [8, 17, 22, 15])
+    assert _caption_alignment(None, {}, "Reads") is None
+
+
+def test_group_frame_patch_keeps_children_in_world_space_and_refuses_displacement():
+    value = reconstruct({"title": "Frame", "connections": [], "nodes": [
+        {"id": 1, "label": "Outer", "x": 10, "y": 10, "width": 300, "height": 210, "shape": "group"},
+        {"id": "1", "label": "Inner", "x": 30, "y": 60, "width": 180, "height": 130, "shape": "group", "parent": 1},
+        {"id": "leaf", "label": "Leaf", "x": 60, "y": 100, "width": 82, "height": 64, "parent": "1"},
+    ]})
+    action = {"kind": "align_group_frame", "target": 1,
+              "parameters": {"x": 12, "y": 13, "width": 294, "height": 205}}
+    revised = _apply(value, action)
+    old, new = (diagram["nodes"][1]["NodeParams"] for diagram in (value, revised))
+    assert (new["x"], new["y"]) == (old["x"] - 2, old["y"] - 3)
+    assert revised["nodes"][2] == value["nodes"][2]
+    assert revised["edges"] == value["edges"]
+    assert _affected_objects(value, action) == [{"kind": "node", "id": 1}, {"kind": "node", "id": "1"}]
+    with pytest.raises(ValueError, match="displace a child"):
+        _apply(value, {**action, "parameters": {**action["parameters"], "width": 60}})
+
+
+def test_exact_antiparallel_match_reserves_the_observed_edge():
+    regions = [{"id": str(i), "bounds": [i * 100, 20, 70, 45]} for i in range(2)]
+    observations = {"regions": regions, "strokes": [], "text": []}
+    nodes = [{"id": region["id"], "label": "", "shape": "rectangle"} for region in regions]
+    forward = {"id": "a", "source": "0", "target": "1", "direction": "directed"}
+    reverse = {"id": "b", "source": "1", "target": "0", "direction": "directed"}
+    expected = {"nodes": nodes, "connections": [forward, reverse]}
+    actual = {"nodes": nodes, "connections": [{**reverse, "id": "render-first"}]}
+    result = _assess(observations, expected, observations, actual, 0.0, None, None)
+    assert result.issues == {("connection_unmatched", "edge", ("s", "a"))}
+
+
+def test_timeout_after_render_does_not_start_another_perception_pass(monkeypatch):
+    from diagramengine.raster_reconstruction import observe_image
+
+    clock = [10.0]
+    monkeypatch.setattr("diagramengine.reconstruction_optimizer.monotonic", lambda: clock[0])
+    monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
+    calls = []
+
+    def render(document, _):
+        calls.append(document)
+        if len(calls) == 2:
+            clock[0] += 6
+        return _png(_from_document(document, offset=3))
+
+    with patch("diagramengine.reconstruction_optimizer.observe_image", wraps=observe_image) as inspect:
+        result = optimize_reconstruction(_png(_BOXES), render, max_seconds=5)
+    assert inspect.call_count == 2 and len(calls) == 2
+    assert result["stop_reason"] == result["trajectory"][0]["reason"] == "time_budget"
+    assert result["initial"] == result["diagram"]
+
+
+def test_invalid_renderer_bytes_are_never_published_as_image_evidence(monkeypatch):
+    monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
+    result = optimize_reconstruction(_png(_BOXES), lambda *_: b"not a PNG")
+    assert result["stop_reason"] == "feedback_unavailable"
+    assert result["initial_png"] is None and result["png"] is None
+    assert result["initial"] == result["diagram"]

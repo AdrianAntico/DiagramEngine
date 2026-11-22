@@ -24,6 +24,8 @@ def _save_evidence(folder, result, report, final):
     (folder / "description.json").write_text(
         _json({"observations": result["observations"], "proposal": result["proposal"]}), encoding="utf-8",
     )
+    (folder / "source-scene.json").write_text(_json(result["source_scene"]), encoding="utf-8")
+    (folder / "issue-history.json").write_text(_json(result["issue_history"]), encoding="utf-8")
     if result["reinspection"]:
         (folder / "reinspection.json").write_text(_json(result["reinspection"]), encoding="utf-8")
     (folder / "report.json").write_text(_json(report), encoding="utf-8")
@@ -74,10 +76,16 @@ def deliver_reconstruction(image_bytes, *, output, progress=None, evidence=None,
             writer.write(_json(record) + "\n")
             writer.flush()
 
+        def record_accepted(iteration, diagram, png):
+            prefix = evidence_path / f"accepted-{iteration:02d}"
+            Save(diagram, prefix.with_suffix(".diagram.json"))
+            prefix.with_suffix(".png").write_bytes(png)
+
         try:
             result = optimize_reconstruction(image_bytes, render,
                                              max_trials=max_trials, max_seconds=max_seconds,
                                              on_progress=report_progress, interrupted=interrupted,
+                                             on_accept=record_accepted if evidence_path is not None else None,
                                              node=node, rectification=rectification,
                                              normalize_lighting=normalize_lighting)
         except (ValueError, OSError, RuntimeError, ImportError, RecursionError) as error:
@@ -98,7 +106,7 @@ def deliver_reconstruction(image_bytes, *, output, progress=None, evidence=None,
     final = {**final, "metadata": {**final["metadata"], "reconstruction": {
         **final["metadata"]["reconstruction"], "optimization": optimization,
     }}}
-    report = {**summary, "ledger": ledger, "trajectory": trajectory,
+    report = {**summary, "ledger": ledger, "trajectory": trajectory, "phase_seconds": result["phase_seconds"],
               "reference": result["observations"]["reference"], "elapsed_seconds": result["elapsed_seconds"]}
     if evidence_path is not None:
         _save_evidence(evidence_path, result, report, final)

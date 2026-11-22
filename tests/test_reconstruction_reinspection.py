@@ -96,3 +96,27 @@ def test_rechecks_leave_shafts_near_ocr_text_unresolved(monkeypatch):
     evidence["text"].append({"text": "approval", "bounds": [161, 47, 16, 10], "line": 0, "region": None})
     confirmed = reader.reinspect_faint_connections(pixels, evidence, proposal, lambda: False)
     assert [item["origin"]["id"] for item in confirmed] == ["stroke-2", "stroke-3"]
+
+
+def test_isolated_crops_confirm_thin_routes_in_a_larger_image(monkeypatch):
+    monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
+    small, _, _ = _faint_flowchart()
+    image = Image.new("RGB", (920, 690), "white")
+    image.paste(Image.fromarray(small), (100, 140))
+    output = BytesIO()
+    image.save(output, format="PNG")
+    evidence, proposal = observe_image(output.getvalue())
+    confirmed = reader.reinspect_faint_connections(np.asarray(image), evidence, proposal, lambda: False)
+    assert proposal["connections"] == [] and len(confirmed) == 3
+    assert all(item["connection"]["source"].startswith("node-") for item in confirmed)
+    for item in confirmed:
+        nearest, lanczos = (item["confirmations"][method] for method in ("nearest", "lanczos"))
+        assert nearest["working_crop"] == lanczos["working_crop"]
+        assert 100 < nearest["working_crop"]["x"] < image.width
+        assert item["origin"] in evidence["strokes"]
+
+
+def test_local_probe_refuses_a_partially_visible_third_region():
+    endpoints = [(30, 30, 50, 40), (150, 30, 50, 40)]
+    assert reader._isolated_crop([], endpoints, 340, 280) == {"x": 18, "y": 18, "width": 194, "height": 64}
+    assert reader._isolated_crop([(175, 66, 65, 40)], endpoints, 340, 280) is None

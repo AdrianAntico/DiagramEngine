@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from io import BytesIO
+from math import ceil, floor
 
 from .image_review import _overlap_fraction
 from .raster_reconstruction import _raster_dependencies, observe_image
@@ -122,41 +123,96 @@ def _confirm_scaled(pairs, originals, observed_strokes, proposal, source_region)
     return result
 
 
-def reinspect_faint_connections(rgb, observations, proposal, should_stop, *, max_width=1):
-    """Return confirmations separately from the immutable original description."""
-    height, width = rgb.shape[:2]
-    if width * height > 160_000 or max(width, height) > 650 or len(proposal["nodes"]) > 24:
-        return []
-    originals = _shafts(observations, proposal, max_width)
-    if not 1 <= len(originals) <= 8 or should_stop():
-        return []
+def _read_geometry_agreement(image, methods, originals, regions, should_stop, crop=None):
+    source_region = {region["id"]: region["bounds"] for region in regions}
+    results = {}
+    for method in methods:
+        if should_stop():
+            return {}
+        try:
+            enlarged, strokes, scaled = _read_scaled(image, method)
+        except (ValueError, OSError, RuntimeError):
+            return {}
+        if crop is not None:
+            for region in enlarged:
+                region["bounds"][0] += crop["x"]
+                region["bounds"][1] += crop["y"]
+        pairs = _region_pairs(regions, enlarged)
+        matches = _confirm_scaled(pairs, originals, strokes, scaled, source_region)
+        if crop is not None:
+            for witness in matches.values():
+                witness["working_crop"] = crop
+        results[method.name.lower()] = matches
+    return {identity: {"nearest": nearest, "lanczos": lanczos}
+            for identity, nearest in results["nearest"].items()
+            if (lanczos := results["lanczos"].get(identity)) is not None
+            and (nearest["source"], nearest["target"]) == (lanczos["source"], lanczos["target"])}
 
+
+def _isolated_crop(regions, endpoints, width, height):
+    left = max(0, floor(min(x for x, _, _, _ in endpoints)) - 12)
+    top = max(0, floor(min(y for _, y, _, _ in endpoints)) - 12)
+    right = min(width, ceil(max(x + w for x, _, w, _ in endpoints)) + 12)
+    bottom = min(height, ceil(max(y + h for _, y, _, h in endpoints)) + 12)
+    w, h = right - left, bottom - top
+    if max(w, h) > 480 or w * h > 80_000:
+        return None
+    for x, y, width, height in regions:
+        if x >= right or x + width <= left or y >= bottom or y + height <= top:
+            continue
+        if x <= left and y <= top and x + width >= right and y + height >= bottom:
+            continue
+        return None
+    return {"x": left, "y": top, "width": w, "height": h}
+
+
+def _local_agreement(image, methods, originals, regions, should_stop):
+    by_id = {region["id"]: region for region in regions}
+    candidates = []
+    for pair, shaft in originals.items():
+        # Use the already observed endpoints and retain their source coordinates.
+        # Any partially visible third region makes the crop unsafe to interpret.
+        crop = _isolated_crop((region["bounds"] for region in regions if region["id"] not in pair),
+                              [by_id[identity]["bounds"] for identity in pair], image.width, image.height)
+        if crop is not None:
+            candidates.append((crop["width"] * crop["height"], shaft["id"], pair, shaft, crop))
+    confirmed = {}
+    remaining = 160_000
+    for area, _, pair, shaft, crop in sorted(candidates)[:3]:
+        if should_stop() or area > remaining:
+            break
+        remaining -= area
+        x, y = crop["x"], crop["y"]
+        cropped = image.crop((x, y, x + crop["width"], y + crop["height"]))
+        confirmed.update(_read_geometry_agreement(cropped, methods, {pair: shaft},
+                                                  [by_id[identity] for identity in pair], should_stop, crop))
+    return confirmed
+
+
+def reinspect_faint_connections(rgb, observations, proposal, should_stop, *, max_width=1):
+    """Return corroborated whole-frame or isolated-crop measurements."""
+    originals = _shafts(observations, proposal, max_width)
+    if not originals or should_stop():
+        return []
     _, Image = _raster_dependencies()
     image = Image.fromarray(rgb)
-    source_region = {region["id"]: region["bounds"] for region in observations["regions"]}
-    results = {}
-    for method in (Image.Resampling.NEAREST, Image.Resampling.LANCZOS):
-        if should_stop():
-            return []
-        try:
-            regions, strokes, scaled = _read_scaled(image, method)
-        except (ValueError, OSError, RuntimeError):
-            return []
-        pairs = _region_pairs(observations["regions"], regions)
-        results[method.name.lower()] = _confirm_scaled(pairs, originals, strokes, scaled, source_region)
+    methods = (Image.Resampling.NEAREST, Image.Resampling.LANCZOS)
+    regions = observations["regions"]
+    if (image.width * image.height <= 160_000 and max(image.size) <= 650 and
+            len(proposal["nodes"]) <= 24 and len(originals) <= 8):
+        results = _read_geometry_agreement(image, methods, originals, regions, should_stop)
+    else:
+        results = _local_agreement(image, methods, originals, regions, should_stop)
 
     confirmed = []
     factor = observations.get("analysis", {}).get("native_units_per_pixel", 1)
     existing = {edge["id"] for edge in proposal["connections"]}
     for shaft in originals.values():
         identity = shaft["id"]
-        nearest = results["nearest"].get(identity)
-        lanczos = results["lanczos"].get(identity)
-        if nearest is None or lanczos is None:
+        witnesses = results.get(identity)
+        if witnesses is None:
             continue
-        source, target = nearest["source"], nearest["target"]
-        if (source, target) != (lanczos["source"], lanczos["target"]):
-            continue
+        source, target = (witnesses["nearest"][role] for role in ("source", "target"))
         native_id = "refined-" + identity
         if native_id in existing:
             continue
@@ -164,6 +220,5 @@ def reinspect_faint_connections(rgb, observations, proposal, should_stop, *, max
         connection = {"id": native_id, "source": source, "target": target, "direction": "directed",
                       "routing": "straight", "arrowhead": "triangle", "source_anchor": anchors[source],
                       "target_anchor": anchors[target], "width": factor * shaft["width"], "color": shaft["color"]}
-        confirmed.append({"connection": connection, "origin": shaft,
-                          "confirmations": {"nearest": nearest, "lanczos": lanczos}})
+        confirmed.append({"connection": connection, "origin": shaft, "confirmations": witnesses})
     return confirmed

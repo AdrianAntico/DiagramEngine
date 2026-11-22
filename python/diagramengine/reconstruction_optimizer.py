@@ -5,16 +5,18 @@ from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
-from math import ceil, isfinite
+from math import ceil, hypot, isfinite
 from statistics import median
 from time import monotonic
 
 from . import Edge, EdgeParams, EdgeStyleParams, NodeParams, NodeStyleParams, Open, Port, Update, _key
+from .reconstruction_feedback import IssueHistory, action_region, compare_region, issue_id, stable_digest
 from .raster_reconstruction import (
     _decode_raster, _paper_illumination, _raster_dependencies, _rectify, observe_image,
 )
 from .reconstruction import reconstruct
 from .reconstruction_reinspection import _region_pairs, reinspect_faint_connections
+from .reconstruction_scene import build_source_scene, enrich_source_scene
 
 
 # Perception includes OCR and several contour searches. Keep repeated full-frame
@@ -32,6 +34,8 @@ class _Assessment:
     label_metrics: dict
     arrow_metrics: dict
     unmatched_connections: dict
+    curved_routes: dict
+    caption_metrics: dict
     score: dict
 
 
@@ -137,6 +141,23 @@ def _arrow_span(stroke, regions, rgb):
     return None
 
 
+def _caption_alignment(expected, actual, label):
+    if not expected or not actual or not label:
+        return None
+    boxes = []
+    for stroke in (expected, actual):
+        caption = stroke.get("caption")
+        if caption is None or _normalized_text(caption["text"]) != label:
+            return None
+        left, top, right, bottom = caption["plate"]
+        boxes.append((left, top, right, bottom))
+    source, rendered = boxes
+    delta = tuple((source[axis] + source[axis + 2] - rendered[axis] - rendered[axis + 2]) / 2 for axis in (0, 1))
+    left, top = min(source[0], rendered[0]), min(source[1], rendered[1])
+    right, bottom = max(source[2], rendered[2]), max(source[3], rendered[3])
+    return delta, [left, top, right - left, bottom - top]
+
+
 def _assess(observations, proposal, rendered_observations, rendered_proposal, pixel_error, reference_rgb, rendered_rgb):
     source = {item["id"]: item for item in observations["regions"]}
     rendered = {item["id"]: item for item in rendered_observations["regions"]}
@@ -146,13 +167,15 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
     reversed_pairs = {render_id: source_id for source_id, render_id in pairs.items()}
     ledger, issues, matches = [], set(), {}
     source_text, rendered_text = _text_by_region(observations), _text_by_region(rendered_observations)
-    typography, arrows, unmatched_connections = {}, {}, {}
-    geometry = style = label_error = arrow_error = 0.0
+    typography, arrows, unmatched_connections, curved_routes, captions = {}, {}, {}, {}, {}
+    geometry = style = label_error = arrow_error = caption_error = 0.0
 
     def record(code, severity, kind=None, identity=None, source_evidence=None, rendered_evidence=None, *,
                structural_key=None):
         target = None if identity is None else {"kind": kind, "id": identity}
-        ledger.append({"code": code, "severity": severity, "target": target,
+        ledger.append({"id": issue_id(code, target, source_evidence, rendered_evidence, structural_key),
+                       "code": code, "severity": severity, "target": target,
+                       "confidence": "matched_evidence" if source_evidence and rendered_evidence else "unconfirmed",
                        "source_evidence": source_evidence, "rendered_evidence": rendered_evidence})
         if severity == "structure":
             issues.add((code, kind, _key(identity) if identity is not None else structural_key))
@@ -221,16 +244,27 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
     actual_strokes = {item["proposal_connection"]: item for item in rendered_observations["strokes"]
                       if item.get("proposal_connection") is not None}
     expected_relationships = Counter(_relationship(edge) for edge in proposal["connections"])
+    rendered_counts = {kind: len(edges) for kind, edges in rendered_relationships.items()}
+    exact_connections = {}
+    # Opposite direction is a residual disagreement. It cannot consume an exact
+    # occurrence belonging to another, possibly antiparallel, source edge.
+    for edge in proposal["connections"]:
+        peers = rendered_relationships[_relationship(edge)]
+        if peers:
+            exact_connections[edge["id"]] = peers.pop(0)
+    missing_pairs = Counter(frozenset(_relationship(edge)[1]) for edge in proposal["connections"]
+                            if edge["id"] not in exact_connections)
     for edge in proposal["connections"]:
         identity = edge["id"]
         relationship = _relationship(edge)
-        peers = rendered_relationships[relationship]
         evidence = {"connection": edge, "stroke": strokes.get(identity)}
-        if not peers:
+        actual = exact_connections.get(identity)
+        if actual is None:
             _, (a, b) = relationship
             counterparts = [key for key, values in rendered_relationships.items() if key is not None and values
                             and frozenset(key[1]) == frozenset((a, b))]
-            if len(counterparts) == 1 and len(rendered_relationships[counterparts[0]]) == 1:
+            if (missing_pairs[frozenset((a, b))] == 1 and len(counterparts) == 1 and
+                    len(rendered_relationships[counterparts[0]]) == 1):
                 counterpart = rendered_relationships[counterparts[0]].pop()
                 record("connection_direction_differs", "structure", "edge", identity, evidence,
                        {"connection": counterpart, "stroke": actual_strokes.get(counterpart["id"])})
@@ -239,9 +273,22 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
                 if edge["source"] in pairs and edge["target"] in pairs and strokes.get(identity):
                     unmatched_connections[identity] = evidence
             continue
-        unique = len(peers) == expected_relationships[relationship] == 1
-        actual = peers.pop(0)
+        unique = rendered_counts[relationship] == expected_relationships[relationship] == 1
         detected = {"connection": actual, "stroke": actual_strokes.get(actual["id"])}
+        stroke = evidence["stroke"]
+        if (unique and stroke and detected["stroke"] and stroke.get("axis") == "curved" and
+                len(stroke.get("path", ())) >= 4 and not any(
+                    tag in stroke for tag in ("dash_pattern", "color_crossing", "caption"))):
+            curved_routes[identity] = evidence
+        if unique:
+            alignment = _caption_alignment(stroke, detected["stroke"], _normalized_text(edge.get("label", "")))
+            if alignment is not None:
+                delta, bounds = alignment
+                caption_error += hypot(*delta)
+                captions[identity] = (delta, {**evidence, "bounds": bounds})
+                if hypot(*delta) >= 2:
+                    record("caption_position_differs", "geometry", "edge", identity,
+                           {**evidence, "bounds": bounds}, detected)
         if unique and edge.get("arrowhead") == actual.get("arrowhead") == "triangle":
             expected_span = _arrow_span(evidence["stroke"], source, reference_rgb)
             observed_span = _arrow_span(detected["stroke"], rendered, rendered_rgb)
@@ -256,21 +303,32 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
         if _normalized_text(edge.get("label", "")) != _normalized_text(actual.get("label", "")):
             record("connection_caption_differs", "review", "edge", identity, evidence, detected)
     for edges in rendered_relationships.values():
+        occurrences = Counter()
         for edge in edges:
+            endpoints = tuple(
+                ("matched", _key(reversed_pairs[identity])) if identity in reversed_pairs else
+                ("unmatched", tuple(rendered[identity]["bounds"]))
+                for identity in (edge["source"], edge["target"])
+            )
+            if edge["direction"] != "directed":
+                endpoints = tuple(sorted(endpoints))
+            topology = (edge["direction"], endpoints)
+            occurrences[topology] += 1
             record("extra_rendered_connection", "structure",
                    rendered_evidence={"connection": edge, "stroke": actual_strokes.get(edge["id"])},
-                   structural_key=edge["id"])
+                   structural_key=(*topology, occurrences[topology]))
     for stroke in observations["strokes"]:
         if stroke.get("proposal_connection") is None:
             record("source_stroke_unresolved", "review", source_evidence={"stroke": stroke})
 
     counts = Counter(item["severity"] for item in ledger)
     return _Assessment(
-        ledger, issues, matches, typography, arrows, unmatched_connections,
+        ledger, issues, matches, typography, arrows, unmatched_connections, curved_routes, captions,
         {"structural_issues": counts["structure"], "matched_regions": len(matches),
          "geometry_error_px": geometry / max(1, len(matches)), "style_error": style / max(1, len(matches)),
          "label_error_px": label_error / max(1, len(matches)), "pixel_error": pixel_error,
-         "arrow_error_px": arrow_error / max(1, len(arrows))},
+         "arrow_error_px": arrow_error / max(1, len(arrows)),
+         "caption_error_px": caption_error / max(1, len(captions))},
     )
 
 
@@ -279,16 +337,43 @@ def _adjust_color(native, source, rendered):
                          for i in (1, 3, 5))
 
 
+def _contains_geometry(outer, inner, *, top=0):
+    return (inner["x"] >= 0 and inner["y"] >= top and
+            inner["x"] + inner["width"] <= outer["width"] and inner["y"] + inner["height"] <= outer["height"])
+
+
+def _group_contents(document, identity, target):
+    group = next(item for item in document["nodes"] if _key(item["id"]) == _key(identity))
+    if group["NodeParams"]["shape"] != "group" or any(
+            _key(edge["source"]) == _key(identity) or _key(edge["target"]) == _key(identity)
+            for edge in document["edges"]):
+        return None
+    old = group["NodeParams"]
+    dx, dy = target["x"] - old["x"], target["y"] - old["y"]
+    proposed = {}
+    for item in document["nodes"]:
+        params = item["NodeParams"]
+        if _key(params["parent"]) != _key(identity):
+            continue
+        relative = {**params}
+        if dx:
+            relative["x"] = params["x"] - dx
+        if dy:
+            relative["y"] = params["y"] - dy
+        minimum_y = min(params["y"], document["LayoutParams"]["header"])
+        if not _contains_geometry(target, relative, top=minimum_y):
+            return None
+        proposed[item["id"]] = relative
+    return proposed
+
+
 def _candidates(document, assessment, factor, reinspections):
     model = {node["id"]: node for node in document["nodes"]}
     actions = []
     for identity, (expected, measured) in assessment.matches.items():
         node = model[identity]
         position, style = node["NodeParams"], node["NodeStyleParams"]
-        if position["shape"] == "group":
-            # Moving a container would also move all its descendants; it is
-            # outside the scope of an independent contour correction.
-            continue
+        group = position["shape"] == "group"
         evidence = _pixel_evidence(expected)
         correction = [a - b for a, b in zip(_corners(expected["bounds"]), _corners(measured["bounds"]))]
         outline_error = max(map(abs, correction))
@@ -303,16 +388,16 @@ def _candidates(document, assessment, factor, reinspections):
                 parent = model.get(position["parent"])
                 if parent:
                     container = parent["NodeParams"]
-                    was_inside = (position["x"] >= 0 and position["y"] >= 0 and
-                                  position["x"] + position["width"] <= container["width"] and
-                                  position["y"] + position["height"] <= container["height"])
-                    if was_inside and (target["x"] < 0 or target["y"] < 0 or
-                                       target["x"] + target["width"] > container["width"] or
-                                       target["y"] + target["height"] > container["height"]):
+                    if _contains_geometry(container, position) and not _contains_geometry(container, target):
                         continue
                 if any(position[key] != value for key, value in target.items()):
-                    actions.append((outline_error * ratio, {"kind": "align_outline", "target": identity,
+                    if group and _group_contents(document, identity, target) is None:
+                        continue
+                    kind = "align_group_frame" if group else "align_outline"
+                    actions.append((outline_error * ratio, {"kind": kind, "target": identity,
                                     "parameters": target, "evidence": evidence}))
+        if group:
+            continue
         for field, parameter in (("fill_color", "fill"), ("stroke_color", "border_color")):
             one, two, native = expected.get(field), measured.get(field), style.get(parameter)
             if one and two and isinstance(native, str) and len(native) == 7 and native.startswith("#"):
@@ -354,6 +439,20 @@ def _candidates(document, assessment, factor, reinspections):
                 if value != width:
                     actions.append((1000 - delta, {"kind": "clarify_connection", "target": identity,
                                     "parameters": {"width": value}, "evidence": evidence}))
+        if identity in assessment.curved_routes:
+            route = edge["EdgeParams"]
+            if route["routing"] == "straight" and len(route["waypoints"]) >= 2:
+                actions.append((50, {"kind": "smooth_connector", "target": identity,
+                                    "parameters": {"routing": "curve"},
+                                    "evidence": assessment.curved_routes[identity]}))
+        if identity in assessment.caption_metrics:
+            delta, evidence = assessment.caption_metrics[identity]
+            if hypot(*delta) >= 2:
+                position = edge["EdgeParams"]
+                offsets = {field: position[field] + max(-8, min(8, error)) * factor
+                           for field, error in zip(("label_offset_x", "label_offset_y"), delta)}
+                actions.append((min(30, hypot(*delta)), {"kind": "align_caption", "target": identity,
+                                "parameters": offsets, "evidence": evidence}))
         if identity in assessment.arrow_metrics:
             desired, actual, evidence = assessment.arrow_metrics[identity]
             if abs(desired - actual) >= 2:
@@ -374,7 +473,9 @@ def _restore_connection(document, connection, source_stroke):
     attachments = {}
     for role in ("source", "target"):
         node_id, anchor = connection[role], connection[role + "_anchor"]
-        node = next(item for item in working["nodes"] if _key(item["id"]) == _key(node_id))
+        node = next((item for item in working["nodes"] if _key(item["id"]) == _key(node_id)), None)
+        if node is None:
+            raise ValueError("A measured endpoint does not identify a retained native object")
         ports = node["ports"]
         reusable = next((port for port in ports if port["side"] == anchor["side"] and
                          port["offset"] == anchor["offset"] and port["direction"] == "both" and
@@ -390,46 +491,96 @@ def _restore_connection(document, connection, source_stroke):
             raise ValueError("A refinement port would conflict with an existing native port")
         attachments[role + "_port"] = identifier
         working = Update(working, target=node_id, ports=[*(Port(**item) for item in ports), Port(identifier, **anchor)])
-    added = Edge(identity, connection["source"], connection["target"],
-                 EdgeParams=EdgeParams(direction="directed", routing="straight", arrowhead="triangle", **attachments),
-                 EdgeStyleParams=EdgeStyleParams(width=connection["width"], color=connection["color"]),
+    added = Edge(identity, connection["source"], connection["target"], connection.get("label", ""),
+                 EdgeParams=EdgeParams(direction=connection["direction"], routing=connection["routing"],
+                                       arrowhead=connection["arrowhead"], waypoints=connection.get("waypoints", ()),
+                                       **attachments),
+                 EdgeStyleParams=EdgeStyleParams(width=connection["width"], color=connection["color"],
+                                                 dash=connection.get("dash", "solid")),
                  metadata={"reconstructionReinspection": {"stroke": source_stroke["id"], "scale": 2,
                                                            "methods": ["nearest", "lanczos"]}})
     return Update(working, edges=[added])
+
+
+_EDGE_PATCHES = {"restore_connection", "clarify_connection", "calibrate_arrow", "smooth_connector", "align_caption"}
+
+
+def _target_kind(action):
+    return "edge" if action["kind"] in _EDGE_PATCHES else "node"
 
 
 def _apply(document, action):
     if action["kind"] == "restore_connection":
         return _restore_connection(document, action["parameters"], action["evidence"]["origin"])
     identity = action["target"]
-    kind = "edge" if action["kind"] in ("clarify_connection", "calibrate_arrow") else "node"
+    kind = _target_kind(action)
     item = next(item for item in document[kind + "s"] if _key(item["id"]) == _key(identity))
-    constructors = {"align_outline": NodeParams, "clarify_connection": EdgeStyleParams, "calibrate_arrow": EdgeParams}
-    constructor = constructors.get(action["kind"], NodeStyleParams)
+    if action["kind"] == "align_group_frame":
+        geometry = action["parameters"]
+        contents = _group_contents(document, identity, geometry)
+        if contents is None:
+            raise ValueError("Group frame correction would displace a child or an attached connector")
+        changes = {identity: {**item["NodeParams"], **geometry}, **contents}
+        return Open({**document, "nodes": [
+            {**node, "NodeParams": changes[node["id"]]} if node["id"] in changes else node
+            for node in document["nodes"]
+        ]})
+    constructors = {"align_outline": NodeParams, "clarify_connection": EdgeStyleParams,
+                    "calibrate_arrow": EdgeParams, "smooth_connector": EdgeParams, "align_caption": EdgeParams,
+                    "calibrate_color": NodeStyleParams, "calibrate_label": NodeStyleParams}
+    constructor = constructors[action["kind"]]
     parameter = constructor.__name__
     value = constructor(**{**item[parameter], **action["parameters"]})
     return Update(document, target=identity, kind=kind, **{parameter: value})
 
 
-def _decision(previous, candidate, action):
+def _affected_objects(document, action):
+    targets = [{"kind": _target_kind(action), "id": action["target"]}]
+    if action["kind"] == "align_group_frame":
+        group_id = _key(action["target"])
+        targets += [{"kind": "node", "id": node["id"]} for node in document["nodes"]
+                    if _key(node["NodeParams"]["parent"]) == group_id]
+    elif action["kind"] == "restore_connection":
+        targets += [{"kind": "node", "id": action["parameters"][role]} for role in ("source", "target")]
+    return targets
+
+
+def _decision(previous, candidate, action, region_before, region_after):
     if candidate.issues - previous.issues:
         return "structural_regression"
-    if action["kind"] == "restore_connection":
+    if (previous.label_metrics.keys() - candidate.label_metrics.keys() or
+            previous.arrow_metrics.keys() - candidate.arrow_metrics.keys() or
+            previous.caption_metrics.keys() - candidate.caption_metrics.keys()):
+        return "lost_comparable_evidence"
+    if action["kind"] in ("restore_connection", "clarify_connection"):
         outstanding = ("connection_unmatched", "edge", _key(action["target"]))
         if outstanding in candidate.issues or outstanding not in previous.issues:
-            return "restored_link_still_unobserved"
-    if previous.issues - candidate.issues:
+            return "link_still_unobserved"
+    if previous.issues - candidate.issues and action["kind"] not in ("smooth_connector", "align_caption"):
         return "structural_improvement"
-    if action["kind"] == "clarify_connection":
-        return "link_still_unobserved"
-    if (previous.label_metrics.keys() - candidate.label_metrics.keys() or
-            previous.arrow_metrics.keys() - candidate.arrow_metrics.keys()):
-        return "lost_comparable_evidence"
     old, new = previous.score, candidate.score
     # Keep conservative, independent outline/material evidence as well as a
     # pixel veto. Smaller pixels alone cannot turn a trial into a successful edit.
     if new["pixel_error"] > old["pixel_error"] + 0.001:
         return "pixel_regression"
+    if region_before is not None and region_after is not None:
+        a, b = region_before["edge_disagreement"], region_after["edge_disagreement"]
+        if b is not None and a is not None and b > a + 0.015:
+            return "local_contour_regression"
+    if action["kind"] == "smooth_connector":
+        if action["target"] not in candidate.curved_routes:
+            return "lost_comparable_route"
+        if region_before is None or region_after is None:
+            return "route_evidence_unavailable"
+        if (region_after["pixel_error"] < region_before["pixel_error"] - 0.0001 and
+                region_after["rendered_edge_pixels"] >= 8):
+            return "route_improvement"
+        return "route_not_improved"
+    if action["kind"] == "align_caption":
+        identity = action["target"]
+        if hypot(*candidate.caption_metrics[identity][0]) < hypot(*previous.caption_metrics[identity][0]) - 0.5:
+            return "caption_improvement"
+        return "caption_not_improved"
     geometry_gain = old["geometry_error_px"] - new["geometry_error_px"]
     if geometry_gain > 0.0001:
         return "outline_improvement"
@@ -467,16 +618,20 @@ def _with_confirmed_connections(observations, proposal, confirmations):
     }
 
 
-def _assess_png(png, frame, reference_rgb, observations, proposal, *,
-                recheck_rendered=False, should_stop=lambda: False):
+def _capture_rgb(png, frame):
     np, Image = _raster_dependencies()
     if not isinstance(png, bytes) or len(png) > 8 * 1024 * 1024:
         raise ValueError("The candidate renderer must return bounded PNG bytes")
     rendered, image_format = _decode_raster(BytesIO(png), Image)
     if image_format != "PNG" or rendered.size != (frame["width"], frame["height"]):
         raise ValueError("The candidate must use the same pixel frame as the reference")
+    return np.asarray(rendered)
+
+
+def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
+                recheck_rendered=False, should_stop=lambda: False):
+    np, _ = _raster_dependencies()
     rendered_evidence, rendered_proposal = observe_image(png)
-    rendered_rgb = np.asarray(rendered)
     if recheck_rendered:
         # Browser antialiasing can distribute a one-pixel native stroke across
         # two rows. Apply the same agreement check to its measured footprint.
@@ -489,7 +644,8 @@ def _assess_png(png, frame, reference_rgb, observations, proposal, *,
 
 
 def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_seconds=20, node="node",
-                            on_progress=None, interrupted=None, normalize_lighting=False, rectification=None):
+                            on_progress=None, on_accept=None, interrupted=None,
+                            normalize_lighting=False, rectification=None):
     """Compile a local source once and measure bounded edits to one native diagram.
 
     The renderer receives the document and a frame with width, height, and
@@ -514,11 +670,14 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
 
     notify("observing", "Reading the reference image.")
     observations, proposal = observe_image(image_bytes, rectification=rectification, normalize_lighting=normalize_lighting)
+    source_scene = build_source_scene(observations, proposal)
+    timings = {"observe_source": elapsed()}
     initial = reconstruct(proposal, node=node)
     provenance = initial["metadata"]["reconstruction"]
     provenance.update({field: observations[field] for field in ("reference", "analysis", "rectification")
                        if field in observations})
     initial = Open(initial)
+    timings["compile"] = elapsed() - timings["observe_source"]
     notify("initial", "Found editable objects. Checking the rendered draft.", diagram=deepcopy(initial))
     dimensions = observations.get("rectification", observations["reference"])
     frame = {axis: dimensions[axis] for axis in ("width", "height")}
@@ -526,6 +685,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     frame["native_units_per_pixel"] = factor
 
     best = initial
+    best_rgb = None
     initial_png = best_png = None
     initial_assessment = assessment = None
     compared_observations, compared_proposal = observations, proposal
@@ -534,6 +694,8 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     limitation = None
     stop = "trial_budget"
     attempted = set()
+    evaluated_images = set()
+    history = IssueHistory()
 
     def should_stop():
         return canceled() or elapsed() >= max_seconds
@@ -547,27 +709,37 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     else:
         notify("rendering", "Rendering the initial editable draft.")
         try:
+            phase_started = monotonic()
             reference_rgb = _working_rgb(image_bytes, rectification, normalize_lighting)
-            initial_png = best_png = render_candidate(initial, frame)
+            first_png = render_candidate(initial, frame)
+            best_rgb = _capture_rgb(first_png, frame)
+            initial_png = best_png = first_png
+            evaluated_images.add(sha256(initial_png).hexdigest())
+            timings["initial_render"] = monotonic() - phase_started
+            phase_started = monotonic()
             reinspection = reinspect_faint_connections(reference_rgb, observations, proposal, should_stop)
+            source_scene = enrich_source_scene(source_scene, reinspection)
             compared_observations, compared_proposal = _with_confirmed_connections(observations, proposal, reinspection)
-            initial_assessment = assessment = _assess_png(initial_png, frame, reference_rgb, compared_observations,
-                                                           compared_proposal, recheck_rendered=bool(reinspection),
-                                                           should_stop=should_stop)
+            initial_assessment = assessment = _assess_png(
+                initial_png, best_rgb, reference_rgb, compared_observations, compared_proposal,
+                recheck_rendered=bool(reinspection), should_stop=should_stop,
+            )
+            history.observe(assessment.ledger, 0)
+            timings["initial_comparison"] = monotonic() - phase_started
         except (ValueError, RuntimeError, OSError, ImportError) as error:
             stop = "canceled" if canceled() else "feedback_unavailable"
             if stop != "canceled":
                 limitation = str(error)[:500]
 
     if assessment is not None:
+        np, _ = _raster_dependencies()
         for iteration in range(1, max_trials + 1):
             if should_stop():
                 stop = "canceled" if canceled() else "time_budget"
                 break
             action = None
             for candidate in _candidates(best, assessment, factor, reinspection):
-                fingerprint = (candidate["kind"], _key(candidate["target"]),
-                               () if candidate["kind"] == "restore_connection" else tuple(candidate["parameters"].items()))
+                fingerprint = stable_digest([candidate["kind"], candidate["target"], candidate["parameters"]])
                 if fingerprint not in attempted:
                     attempted.add(fingerprint)
                     action = candidate
@@ -580,19 +752,45 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
             trial_score = None
             output_digest = None
             accepted = False
+            region_before = region_after = None
+            current_issues = {item["id"] for item in assessment.ledger}
+            affected = _affected_objects(best, action)
+            affected_keys = {(item["kind"], _key(item["id"])) for item in affected}
+            related = [item["id"] for item in assessment.ledger if item["target"] is not None and
+                       (item["target"]["kind"], _key(item["target"]["id"])) in affected_keys]
+            added_issues = resolved_issues = []
             notify("rendering", "Checking a local correction.", iteration=iteration, action=action)
             try:
                 proposed = _apply(best, action)
                 png = render_candidate(proposed, frame)
-                trial = _assess_png(png, frame, reference_rgb, compared_observations, compared_proposal,
-                                    recheck_rendered=bool(reinspection), should_stop=should_stop)
-                trial_score = trial.score
+                rendered_rgb = _capture_rgb(png, frame)
                 output_digest = sha256(png).hexdigest()
-                reason = "canceled" if canceled() else _decision(assessment, trial, action)
-                accepted = reason in ("structural_improvement", "outline_improvement",
-                                      "typography_improvement", "marker_improvement", "material_improvement")
-                if accepted:
-                    best, best_png, assessment = proposed, png, trial
+                if canceled():
+                    reason = "canceled"
+                elif should_stop():
+                    reason = "time_budget"
+                elif output_digest in evaluated_images:
+                    reason = "repeated_render"
+                else:
+                    trial = _assess_png(png, rendered_rgb, reference_rgb, compared_observations, compared_proposal,
+                                        recheck_rendered=bool(reinspection), should_stop=should_stop)
+                    evaluated_images.add(output_digest)
+                    trial_score = trial.score
+                    bounds = action_region(action)
+                    region_before = compare_region(reference_rgb, best_rgb, bounds, np)
+                    region_after = compare_region(reference_rgb, rendered_rgb, bounds, np)
+                    reason = ("canceled" if canceled() else
+                              _decision(assessment, trial, action, region_before, region_after))
+                    accepted = reason in ("structural_improvement", "outline_improvement", "typography_improvement",
+                                          "marker_improvement", "material_improvement", "route_improvement",
+                                          "caption_improvement")
+                    trial_issues = {item["id"] for item in trial.ledger}
+                    added_issues = sorted(trial_issues - current_issues)
+                    resolved_issues = sorted(current_issues - trial_issues)
+                    if accepted:
+                        best, best_png, best_rgb, assessment = proposed, png, rendered_rgb, trial
+                        history.observe(assessment.ledger, iteration)
+                        history.changes(added_issues, resolved_issues, iteration)
             except (ValueError, RuntimeError, OSError, ImportError) as error:
                 reason = "canceled" if canceled() else "trial_unavailable"
                 limitation = str(error)[:500] if reason != "canceled" else None
@@ -604,14 +802,20 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
             }
             record = {"iteration": iteration, "action": action, "accepted": accepted, "reason": reason,
                       "prior_score": prior_score, "score": trial_score, "reward": reward,
+                      "affected_objects": affected,
+                      "region_before": region_before, "region_after": region_after, "addressed_issues": related,
+                      "candidate_opened_issues": added_issues, "candidate_resolved_issues": resolved_issues,
                       "rendered_sha256": output_digest, "elapsed_seconds": monotonic() - trial_started}
             trajectory.append(record)
+            history.attempted(related, iteration, action["kind"], reason, accepted)
             if accepted:
+                if on_accept is not None:
+                    on_accept(iteration, best, best_png)
                 notify("accepted", "An evidence-supported correction improved the draft.",
                        diagram=deepcopy(best), iteration=iteration, score=assessment.score)
             else:
                 notify("evaluated", "Kept the existing draft.", iteration=iteration, reason=reason)
-            if reason == "canceled":
+            if reason in ("canceled", "time_budget"):
                 stop = reason
                 break
 
@@ -619,15 +823,20 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
         stop = "canceled"
     ledger = list(assessment.ledger) if assessment is not None else []
     if limitation:
-        ledger.append({"code": stop if assessment is None else "trial_unavailable", "severity": "review",
-                       "target": None, "source_evidence": None, "rendered_evidence": {"detail": limitation}})
+        code = stop if assessment is None else "trial_unavailable"
+        detail = {"detail": limitation}
+        ledger.append({"id": issue_id(code, None, None, detail), "code": code, "severity": "review",
+                       "confidence": "unconfirmed", "target": None, "source_evidence": None,
+                       "rendered_evidence": detail})
+        history.observe(ledger, len(trajectory))
     # Keep source evidence, original compiler proposal, initial and best render
     # separately. None means no production render was available for that state.
     notify("finished", "The best editable draft is ready.", stop_reason=stop)
     return {
         "initial": initial, "diagram": best, "initial_png": initial_png, "png": best_png,
-        "observations": observations, "proposal": proposal, "reinspection": reinspection,
+        "observations": observations, "proposal": proposal, "reinspection": reinspection, "source_scene": source_scene,
         "ledger": ledger, "trajectory": trajectory,
+        "issue_history": history.report(), "phase_seconds": timings,
         "initial_score": initial_assessment.score if initial_assessment is not None else None,
         "score": assessment.score if assessment is not None else None, "stop_reason": stop,
         "elapsed_seconds": elapsed(), "frame": frame,

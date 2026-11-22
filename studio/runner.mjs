@@ -348,10 +348,9 @@ export async function optimizeReference({reference, normalizeLighting, signal, o
     const output = join(work, "result.json");
     const progress = join(work, "progress.ndjson");
     const cancel = join(work, "cancel");
-    const evidence = join(work, "evidence");
     await writeFile(input, Buffer.from(reference.content, "base64"), {flag:"wx"});
     const args = ["optimize", input, output, "--progress", progress, "--cancel-file", cancel,
-      "--evidence", evidence, "--max-trials", "6", "--max-seconds", "24"];
+      "--max-trials", "6", "--max-seconds", "24"];
     const runningElectron = Boolean(process.versions.electron);
     if (runningElectron) args.push("--node", process.execPath);
     if (normalizeLighting) args.push("--normalize-lighting");

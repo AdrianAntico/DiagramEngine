@@ -102,16 +102,21 @@ def reconstruction_renderer(*, channel=None, timeout=15, interrupted=None):
             remaining()
             viewport, scale = _frame(frame)
             _, native = _document(document)
+            from playwright.sync_api import Error as BrowserError
+
             if page is None:
                 browser = stack.enter_context(_browser(channel or _installed_channel(), remaining()))
                 page = stack.enter_context(_page(browser, viewport, remaining(), _capture_page()))
-            elif page.viewport_size != viewport:
-                page.set_viewport_size(viewport)
-            remaining()
-            page.evaluate(_CAPTURE_FRAME, {"native": native.decode("ascii"), **viewport,
-                                           "worldWidth": viewport["width"] * scale,
-                                           "worldHeight": viewport["height"] * scale})
-            image = page.screenshot(animations="disabled", timeout=remaining())
+            try:
+                if page.viewport_size != viewport:
+                    page.set_viewport_size(viewport)
+                remaining()
+                page.evaluate(_CAPTURE_FRAME, {"native": native.decode("ascii"), **viewport,
+                                               "worldWidth": viewport["width"] * scale,
+                                               "worldHeight": viewport["height"] * scale})
+                image = page.screenshot(animations="disabled", timeout=remaining())
+            except BrowserError as error:
+                raise RuntimeError("Native reconstruction capture failed: " + str(error)[:350]) from error
             remaining()
             return image
 
