@@ -34,7 +34,7 @@ A `roundrect` can also supply a measured corner `radius` in source pixels. Both 
 
 Use `caption_uncertainty` when the supplied edge label alone needs review. The observed connection still participates in Redesign. General `uncertainty` remains the field for a note that applies to the relationship as a whole. In Studio, **Review connection** edits the native endpoints, ports, direction, arrowhead, and caption in one undoable action. The original note and its disposition remain in the object's `reconstructionReviewHistory` metadata after the note leaves the review queue.
 
-A structured connection can set `dash` to `solid`, `dashed` or `dotted`. Both drafts retain the native line style. Use the separate `direction` field to describe a relationship.
+A structured connection can set `dash` to `solid`, `dashed` or `dotted`. Both drafts retain the native line style. Use `arrow_size` for a measured marker scale and the separate `direction` field to describe a relationship.
 
 Both variants preserve named ports, including unused ports, and retain literal technical text and polygon vertices. Redesign fits technical compartments before arranging the diagram. It can reface ports synthesized from positional anchors when the destination is clear of declared sockets. The [structured technical example](../tests/fixtures/structured-technical-proposal.json) shows a declared transfer between a service and a registry, with a separate observed connection to a custom polygon. Use explicit names and constraints only when the reference supplies them.
 
