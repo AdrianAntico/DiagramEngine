@@ -3,7 +3,7 @@ import {randomUUID, createHash} from "node:crypto";
 import {writeFile, rename, mkdir, open, unlink} from "node:fs/promises";
 import {basename, dirname, join, resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
-import {parseData, stringifyData, validate, code, record, key} from "../js/model.js";
+import {parseData, stringifyData, validate, code, equalNative, record, key} from "../js/model.js";
 import {applyOperations, change, compareRevisions, makeOperations, replayOperations, edgeRelationship, positionEdit, sameParentFrame, ensure, equal, object, own} from "../js/revisions.js";
 import {makeTemplate} from "../js/templates.js";
 import {exportInterchange} from "../js/interchange.js";
@@ -33,7 +33,7 @@ export function applyRevision(value, expected, replacement) {
   const active = projectSnapshot(value);
   const sameRetainedBase = active.base === expected.base &&
     active.language === expected.language && active.source === expected.source &&
-    equal(active.operations, expected.operations);
+    equalNative(active.operations, expected.operations);
   ensure(sameRetainedBase || revisionFingerprint(active, stringifyData) === revisionFingerprint(expected, stringifyData),
     "The project has changed since this history step.");
   const next = {...value, ...replacement};

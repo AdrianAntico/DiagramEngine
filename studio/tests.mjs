@@ -155,6 +155,10 @@ test("In-memory history keeps the camera and refuses a different native number",
   const changed = effective(current);
   changed.nodes[0].metadata.zero = 0;
   assert.throws(() => applyRevision(updateVisual(current, changed), step, projectSnapshot(before)), /has changed/);
+
+  const reordered = {...step, operations:step.operations.map(operation =>
+    Object.fromEntries(Object.entries(operation).reverse()))};
+  assert.throws(() => applyRevision(current, reordered, projectSnapshot(before)), /has changed/);
 });
 
 test("Explicit requests preserve typed targets and leave unsupported clauses for review", () => {

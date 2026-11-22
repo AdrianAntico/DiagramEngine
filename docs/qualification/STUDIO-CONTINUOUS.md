@@ -12,7 +12,7 @@ The baseline and candidate used the same Python interpreter, installed packages,
 | Specimen inventory scan surrogate | 3/6 → 6/6 | 1/6 → 4/6 | 0 | 20.34% → 40.17% |
 | Harbor resilience | 12/12 → 12/12 | 9/10 → 9/10 | 0 | 70.37% → 70.37% |
 
-Batch mixed-pigment wire cells had displaced real nodes. The resolver now uses measured boundary color and shaft continuation to separate those cases. Compact terminals near independently painted walls recover a short bent connection. Windows OCR word boxes are transformed from the deskewed coordinate frame back to source pixels. Batch exact labels rose from 4/8 to 8/8. Its visual edge precision fell from 84.97% to 79.73% while recall improved, and the rendered Released label still clips. The five remaining source-confirmed Batch links appear as hypotheses requiring review at same-paint crossings. They are absent from the independent precision calculation for saved native predictions.
+Batch mixed-pigment wire cells had displaced real nodes. The resolver now uses measured boundary color and shaft continuation to separate those cases. Compact terminals near independently painted walls recover a short bent connection. Windows OCR word boxes are transformed from the deskewed coordinate frame back to source pixels. Batch exact labels rose from 4/8 to 8/8. Visual edge precision fell from 84.97% to 79.73% in this comparison. Released still clipped in the first candidate. The five remaining source-confirmed Batch links appear as hypotheses requiring review at same-paint crossings. Precision counts only saved native predictions.
 
 A follow-up fixes that clipped ellipse. The original OCR envelope was 21 px tall after back-projection while measured glyph ink was 12 px. The reconstruction now uses observed glyph ink where it can corroborate the estimate, and constrains ellipse labels to the native padded curved outline. In matched Chrome, Released fits on a single line at 12.6 px with identical shape geometry and links. An independent narrow ellipse also renders Operational on one line. The larger Archive pending control retains its prior 19.5 px font. The fit is conservative when the exact source font is unknown.
 
@@ -20,11 +20,15 @@ Inventory now evaluates faint record frames alongside strict ones. All six first
 
 Against the annotations, the Batch lower bound on missing object, label and connection corrections dropped from 12 to 5. Inventory's lower bound on correcting table objects and adding links dropped from 8 to 2. This does not count actions for formatting, field transcription or reviewing ambiguous routes. No human correction time was measured. A changed Batch label preserved all connection attachments through native Save/Open and generated Python and bundled R reconstruction. Harbor remains a regression control and one known link remains missing.
 
+The separate first-draft Graphviz UML and state-machine holdouts kept all nine node anchors and shape classes in each case. The UML kept 4/11 links with zero false and 0/9 exact shorthand labels. The state graph kept 5/14 links with zero false and 8/9 exact labels. Both installed versions preserved exact native Save/Open. Curved paths, self-loops and semantic open heads remain under-recovered.
+
 ## Readability and reliability
 
 The [visual quality ledger](../../studio/QUALITY-LEDGER.md) preserves the paired joint-caption and fixed-frame pprof results, including the added layout time and small fitted labels that remain. A matched long-session harness can run keyboard selection, editing, Undo/Redo and save/reopen over 25–500 objects in a window held hidden. Rendering wait, model acknowledgment and process memory are reported separately.
 
 On a 500-object, 481-connector project, the baseline completed 12 label-edit, Undo/Redo and save/reopen cycles with exact retained geometry and connections. In 15 repeated host-only Undo/Redo pairs, reusing the retained base and comparing the exact edits reduced median time from 507 to 366 ms and the slowest observed pair from 518 to 397 ms. History saves also reuse the hashes of shared snapshots within each save. Independent saved-state checks include stale history refusal, amended camera state and signed zero. The baseline renderer private working memory grew from 129 to 295 MiB over the 12 cycles. This observation includes retained history, cached rendering state and unreclaimed allocations. A longer matched run is needed to distinguish them.
+
+The paired hidden Electron check also passed all 12 cycles and exact fresh-process reopening on each build. Median Undo/Redo acknowledgment fell from 769 to 694 ms and p95 fell from 852 to 763 ms. Edit acknowledgment was 193 to 203 ms median. The fresh open took 3.11 and 3.43 s. The renderer's final private memory was 306 and 391 MiB respectively in the paired runs. These endpoints do not identify retained state or a leak. The two-frame renderer wait was measured separately and depends on hidden Chromium scheduling.
 
 ## Live Assistant authoring
 
@@ -49,7 +53,9 @@ The Windows packager now includes the prepared-topology worker. A fresh candidat
 
 Orbit survey's single slide exceeds PowerPoint's 56-inch limit. Studio now offers to export linked editable slides after that specific refusal. The packaged Electron check exercised explicit multi-scale export, refusal to overwrite files, refusal while layers were hidden, cancellation with no output, and acceptance of the linked-slide fallback. The 13-slide result retained the unchanged native appendix. The PowerPoint, HTML reader and native companions were written together. [Installed publication witness](../../studio/verify-group-publication.cjs)
 
-Actual PowerPoint 16 opened the 13-slide native export with 186 attached connectors across views. A hidden installed Office session edited and bolded text, moved its shape and a group, reattached one native connector and rerouted it. Saving and reopening preserved those edits, native connector sites, every other slide and the exact native archive. This measured actual Office behavior through automation. Independent manual usability and slide-by-slide visual judgment remain open.
+Actual PowerPoint 16 opened both the explicit 13-slide export and the deck produced by the size-limit fallback. In the fallback deck, the test edited and bolded text on detail slide 11, moved its shape and a group, then reattached and rerouted a native connector. Saving and reopening preserved those edits, all 186 native attachments, the exact native archive, and the other slides. All 51 navigation hyperlinks still resolve. This measured actual Office behavior through automation. Independent manual usability and slide-by-slide visual judgment remain open.
+
+The isolated runtime checks caught a missing R `zip` dependency when a tested R authoring workflow tried to write an editable deck. The qualified package includes the existing Windows R 4.5.2-compatible `zip` 2.3.3 library. The packager now fails its runtime probe unless the isolated R library can write and read a native PowerPoint package.
 
 ## Linked Motion
 

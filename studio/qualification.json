@@ -383,7 +383,7 @@
       "id": "performance",
       "readiness": 7,
       "requiredBehavior": "Keep editing responsive with bounded latency and memory across realistic dense working sessions.",
-      "measuredShortcomings": "In 15 matched 500-object host Undo/Redo pairs the median fell from 507 to 366 ms. The baseline hidden Electron session grew from 129 to 295 MiB private memory across 12 mixed cycles. Retained state and unreclaimed allocations are not isolated.",
+      "measuredShortcomings": "The 500-object host Undo/Redo median fell from 507 to 366 ms. Paired installed Electron median acknowledgment fell from 769 to 694 ms. Final private memory was 306 and 391 MiB in the paired 12-cycle runs. Retained state and unreclaimed allocations are not isolated.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md"
       ],

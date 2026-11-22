@@ -75,6 +75,14 @@ const rProbe = String.raw`
 bundled <- normalizePath(.Library, winslash="/")
 stopifnot(identical(normalizePath(.libPaths(), winslash="/"), bundled))
 invisible(loadNamespace("DiagramEngine"))
+if (!requireNamespace("zip", quietly=TRUE)) {
+  stop("The bundled R runtime requires zip for native PowerPoint export.")
+}
+deck <- tempfile(fileext=".pptx")
+diagram <- DiagramEngine::Diagram(list(DiagramEngine::Node("runtime-probe", "Native export probe")))
+DiagramEngine::Export(diagram, deck)
+stopifnot("ppt/slides/slide1.xml" %in% zip::zip_list(deck)$filename)
+unlink(deck)
 if (nzchar(Sys.getenv("DIAGRAMENGINE_VERIFY_AW"))) {
   invisible(loadNamespace("AWGenAI"))
   cli <- system.file("exec", "aw-genai.R", package = "AWGenAI")

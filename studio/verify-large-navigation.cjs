@@ -257,6 +257,15 @@ async function verifyEndurance(){
   samples.save.push(performance.now()-start);
  };
  let freshOpenMs;
+ const memorySample=async(page,rendererMemory,cycle)=>{
+  const browser=await page.evaluate(()=>({
+   usedHeapBytes:performance.memory?.usedJSHeapSize??null,
+   committedHeapBytes:performance.memory?.totalJSHeapSize??null,
+   mountedNodes:document.querySelectorAll("#diagram .react-flow__node").length,
+   mountedEdges:document.querySelectorAll("#diagram .react-flow__edge").length,
+  }));
+  return {cycle,...await rendererMemory(),...browser};
+ };
  await hiddenSession(folder,"author",async(page,files,capture,rendererMemory)=>{
   await files(source,saved);
   await button(page,"File").press("Enter");
@@ -264,7 +273,7 @@ async function verifyEndurance(){
   await wait(page,id=>document.querySelector("#diagram").diagramEngine.Save().id===id,original.id);
   assert.deepEqual((await read(page)).document,original);
   await frames(page);
-  memory.push({cycle:0,...await rendererMemory()});
+  memory.push(await memorySample(page,rendererMemory,0));
   const find=page.getByRole("searchbox",{name:"Find diagram content"});
   const label=page.getByRole("complementary",{name:"Diagram inspector"}).getByRole("textbox",{name:"Label",exact:true});
   for(let cycle=0;cycle<cycles;cycle++){
@@ -300,7 +309,7 @@ async function verifyEndurance(){
     const actual=(await read(page)).document;
     expected.ViewportParams=actual.ViewportParams;
     assert.deepEqual(actual,expected);
-    memory.push({cycle:cycle+1,...await rendererMemory()});
+    memory.push(await memorySample(page,rendererMemory,cycle+1));
    }
   }
   await capture("edited-diagram.png");
