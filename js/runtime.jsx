@@ -570,7 +570,7 @@ const desktopPropertySections={
  ThemeParams:'Theme',LayoutParams:'Layout',EditorParams:'Editor settings',
  InteractionParams:'Interaction',ViewportParams:'Canvas view',NodeParams:'Shape and position',
  NodeStyleParams:'Shape appearance',ImageParams:'Image',NodeContentParams:'Technical content',
- EdgeParams:'Routing and arrowheads',EdgeStyleParams:'Connection appearance',
+ EdgeParams:'Routing and placement',EdgeStyleParams:'Connection appearance',
 };
 const desktopFieldNames={
  NodeParams:{x:'Horizontal position',y:'Vertical position',parent:'Parent group',z_index:'Stack order'},
@@ -2737,9 +2737,33 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  const flowEvents=useMemo(()=>Object.fromEntries(Object.keys(currentHandlers).map(name=>[name,(...args)=>eventHandlers.current?.[name](...args)])),[]);
  const snapGrid=useMemo(()=>[d.LayoutParams.grid,d.LayoutParams.grid],[d.LayoutParams.grid]);
 
- const properties=desktopWorkspace||inspectorVisible?(selectedNodes.length+selectedEdges.length>1&&active.kind!=='diagram'
-   ?<SelectionInspector key={selectedNodes.map(key).join(',')+'|'+selectedEdges.map(key).join(',')} store={store} setActive={setActive} desktopWorkspace={desktopWorkspace}/>
-   :<Inspector key={currentActive.kind+':'+currentActive.key} store={store} active={currentActive.kind==='selection'?{kind:'diagram',key:''}:currentActive} setActive={setActive} desktopWorkspace={desktopWorkspace} findEditFocus={findEditFocus}/>):null;
+ const multiProperties=selectedNodes.length+selectedEdges.length>1&&active.kind!=='diagram';
+ const propertiesKey=multiProperties?JSON.stringify([selectedNodes.map(key),selectedEdges.map(key)]):currentActive.kind+':'+currentActive.key;
+ const propertiesPane=useRef(null),lastPropertiesTarget=useRef(null);
+ useLayoutEffect(()=>{
+  if(!desktopWorkspace||shownDock!=='properties')return;
+  const target=state.openVersion+'|'+propertiesKey;
+  if(lastPropertiesTarget.current===target)return;
+  lastPropertiesTarget.current=target;
+  if(propertiesPane.current)propertiesPane.current.scrollTop=0;
+ },[desktopWorkspace,shownDock,state.openVersion,propertiesKey]);
+ const keepPropertyFocusVisible=({target,currentTarget:panel})=>{
+  if(target===panel||target.closest('.de-inspector-actions'))return;
+  requestAnimationFrame(()=>{
+   if(document.activeElement!==target||!panel.contains(target))return;
+   const footer=panel.querySelector('.de-inspector-actions');
+   if(!footer)return;
+   const panelBounds=panel.getBoundingClientRect(),footerTop=footer.getBoundingClientRect().top;
+   const field=target.getBoundingClientRect();
+   // Shift only when the sticky action bar actually overlaps the focused field.
+   if(footerTop>=panelBounds.bottom||field.bottom<=footerTop-6)return;
+   const offset=Math.min(field.bottom-footerTop+6,field.top-panelBounds.top-6);
+   if(offset>0)panel.scrollTop+=offset;
+  });
+ };
+ const properties=desktopWorkspace||inspectorVisible?(multiProperties
+   ?<SelectionInspector key={propertiesKey} store={store} setActive={setActive} desktopWorkspace={desktopWorkspace}/>
+   :<Inspector key={propertiesKey} store={store} active={currentActive.kind==='selection'?{kind:'diagram',key:''}:currentActive} setActive={setActive} desktopWorkspace={desktopWorkspace} findEditFocus={findEditFocus}/>):null;
  const named=(label,disabled=false,extra)=>({"aria-label":label,"aria-disabled":Boolean(disabled),disabled:Boolean(disabled),...(extra||{})});
  const playable=Boolean(d.metadata[motionField]);
  const desktopAuthor=desktopWorkspace&&!reader;
@@ -2981,7 +3005,9 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  </ReactFlow></RoutingContext.Provider>{guides.map((g,i)=>{const canvas=api._canvas?.getBoundingClientRect(),p=api.flow.flowToScreenPosition({x:g.axis==='x'?g.value:0,y:g.axis==='y'?g.value:0});return <div key={i} className={'de-guide de-guide-'+g.axis} style={g.axis==='x'?{left:p.x-(canvas?.left||0)}:{top:p.y-(canvas?.top||0)}}/>;})}<div className="de-fit-status" ref={fitStatus} role="status"/><div className="de-hint">{!canvasReady?(preparingRoutes?"Preparing full canvas and obstacle routes":"Preparing full canvas"):routingSource!==d?"Obstacle routes settle after the move":reader?"Drag background to pan | Scroll to zoom | Home restores authored view":desktopWorkspace?"F6 switches workspace areas | Shift+Enter adds a connected shape":"Double-click edits labels | Ctrl/Cmd C/V/D | Shift selects | Space/right-drag pans"}</div></div>{desktopWorkspace?<><div className="de-properties-divider" hidden={!inspectorVisible} role="separator" tabIndex={0}
   aria-label="Resize authoring panel" aria-orientation={bottomDock?'horizontal':'vertical'} aria-controls={scope+'-properties'}
   aria-valuemin={5} aria-valuemax={95}/><aside className="de-properties" id={scope+'-properties'} aria-label="Authoring panel" hidden={!inspectorVisible}>
-  <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-properties'} data-workspace-panel="properties" id={scope+'-pane-properties'} hidden={shownDock!=='properties'}>{properties}</div>
+  <div ref={propertiesPane} role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-properties'}
+   data-workspace-panel="properties" id={scope+'-pane-properties'} hidden={shownDock!=='properties'}
+   onFocus={keepPropertyFocusVisible}>{properties}</div>
   <div role="tabpanel" tabIndex={0} aria-labelledby={scope+'-tab-layers'} id={scope+'-pane-layers'} hidden={shownDock!=='layers'}>
    <LayerPanel document={d} view={canvasLayers} selected={state.selection}
     active={activeLayer} setActive={setActiveLayer} change={store.changeLayer} select={selectLayerObjects} focus={reveal} connectionLabel={edge=>connectionDisplayLabel(edge,rules.index)} editable={editable} open={shownDock==='layers'}/>

@@ -133,6 +133,37 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     for (const name of ["Width","Height"]) {
       assert.ok(await sizeControls.getByRole("spinbutton",{name,exact:true}).isVisible());
     }
+    const panel=page.locator('#diagram [data-workspace-panel="properties"]');
+    await properties.getByText("Shape appearance",{exact:true}).click();
+    const textSize=properties.getByRole("spinbutton",{name:"font_size",exact:true});
+    const typeface=properties.getByRole("textbox",{name:"font_family",exact:true});
+    await textSize.focus();
+    await panel.evaluate(element=>{
+      const field=element.querySelector('input[aria-label="font_family"]');
+      const footer=element.querySelector('.de-inspector-actions');
+      element.scrollTop+=field.getBoundingClientRect().top-footer.getBoundingClientRect().top-1;
+    });
+    await page.keyboard.press("Tab");
+    assert.ok(await typeface.evaluate(field=>document.activeElement===field));
+    await page.waitForFunction(()=>{
+      const panel=document.querySelector('#diagram [data-workspace-panel="properties"]');
+      const field=panel.querySelector('input[aria-label="font_family"]');
+      const footer=panel.querySelector('.de-inspector-actions');
+      return field.getBoundingClientRect().bottom<=footer.getBoundingClientRect().top+1;
+    });
+    const oldScroll=await panel.evaluate(element=>{
+      element.scrollTop=element.scrollHeight;
+      return element.scrollTop;
+    });
+    assert.ok(oldScroll>10);
+    await page.locator(".react-flow__node").getByText("Prepared observations",{exact:true}).click();
+    assert.equal(await panel.evaluate(element=>element.scrollTop),oldScroll);
+    await page.locator(".react-flow__node").getByText("Validate schema",{exact:true}).click();
+    await page.waitForFunction(()=>{
+      const panel=document.querySelector('#diagram [data-workspace-panel="properties"]');
+      return panel.scrollTop===0&&panel.querySelector('textarea[aria-label="Label"]')?.value==="Validate schema";
+    });
+    assert.ok(await sizeControls.getByRole("spinbutton",{name:"Width",exact:true}).isVisible());
     await button("Hide panel").click();
     await page.locator(".de-inspector").waitFor({state:"hidden"});
     await select(["1", before.nodes[2].id]);
@@ -235,7 +266,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     });
     assert.equal(pages,2);
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({folder, hidden:true, sizes:[1330,680], presets:4, template:true, inspectorReveal:true,
+    console.log(JSON.stringify({folder, hidden:true, sizes:[1330,680], presets:4, template:true, inspectorReveal:true,propertyScrollFollowsTarget:true,focusedFieldClearsStickyFooter:true,
       sampleProject:true, multiPageSmoke:true, typedSelection:true,
       signedZero:true, exactBinary64:true, attachedPorts:true, hostUndoRedo:true, reopened:true, export:true}, null, 2));
   } finally {
