@@ -67,7 +67,7 @@ def test_panel_routes_need_a_shaft_marked_direction_and_two_wall_contacts(dark, 
                for edge in draft["edges"])
 
 
-def _card_row():
+def _card_row(occluded):
     image = Image.new("RGB", (496, 258), "#050f1f")
     draw = ImageDraw.Draw(image)
     top, bottom, wide, center = 88, 163, 75, 125
@@ -80,6 +80,10 @@ def _card_row():
             # This siding is different from the aligned row. A shared
             # baseline cannot manufacture an unobserved wall.
             draw.rectangle((left + wide - 2, top + 5, left + wide, bottom - 4), fill="#050f1f")
+        if i == 1 and occluded:
+            middle = left + wide // 2
+            draw.rectangle((middle, top, left + wide - 2, top + 1), fill="#050f1f")
+            draw.line(((middle, top + 4), (left + wide, top + 4)), fill="#235584")
     paint = "#71e9fa"
     for i, left in enumerate(lefts[:-1]):
         a, b = left + wide, lefts[i + 1]
@@ -95,14 +99,16 @@ def _card_row():
     return payload.getvalue(), lefts
 
 
-def test_interrupted_card_rails_and_compact_heads_have_separate_evidence():
-    image, lefts = _card_row()
+@pytest.mark.parametrize("occluded", [False, True])
+def test_interrupted_card_rails_and_compact_heads_have_separate_evidence(occluded):
+    image, lefts = _card_row(occluded)
     observations, proposal = observe_image(image, read_text=False)
     nodes = sorted(proposal["nodes"], key=lambda item: item["x"])
     assert len(nodes) == 4
     assert all(abs(node["x"] - left) <= 2 for node, left in zip(nodes, lefts))
     regions = {region["id"]: region for region in observations["regions"]}
     assert all(regions[node["id"]]["outline_preparation"] == "peer_aligned_rails" for node in nodes[1:])
+    assert (regions[nodes[1]["id"]].get("top_rail_preparation") == "two_observed_levels") == occluded
     assert [(edge["source"], edge["target"]) for edge in proposal["connections"]] == [
         (nodes[0]["id"], nodes[1]["id"]), (nodes[2]["id"], nodes[1]["id"]),
     ]

@@ -13,16 +13,34 @@ def _peer_wall(mask, edge, top, bottom, np):
     return first + best if support[best] >= .76 else None
 
 
+def _visible_roof(roof, expected, np):
+    candidates = [i for i in range(len(roof) - 2) if roof[i:i + 3].any(axis=0).mean() >= .85]
+    if candidates:
+        best = max(candidates, key=lambda i: (roof[i:i + 3].mean(), -abs(i - expected)))
+        return best + int(np.argmax(roof[best:best + 3].mean(axis=1))), False
+    # A shallow occlusion can divide the top paint into two disjoint rails
+    # within a small band. Require substantial evidence from both fragments.
+    steps = []
+    for i in range(len(roof) - 4):
+        first, last = roof[i], roof[i + 4]
+        if min(first.mean(), last.mean()) < .30 or (first & last).mean() > .15:
+            continue
+        coverage = roof[i:i + 5].any(axis=0).mean()
+        if coverage >= .94:
+            steps.append((coverage, -abs(i - expected), i))
+    return (max(steps)[2], True) if steps else None
+
+
 def aligned_card_frames(mask, peers, known, np, runs, contains, overlap):
     """Recover faint rectangular tiles with independent evidence on four rails."""
     if len(known) > 150:
-        return []
+        return {}
     by_bottom = {}
     for left, top, right, bottom in peers:
         width, height = right - left, bottom - top
         if 43 <= width <= 240 and 30 <= height <= 130:
             by_bottom.setdefault(bottom, []).append((left, width, height))
-    frames = []
+    frames = {}
     for baseline, candidates in by_bottom.items():
         # Measure a row from its segmented bottom rails. A single long line
         # spanning the row cannot manufacture individually bounded cards.
@@ -30,7 +48,7 @@ def aligned_card_frames(mask, peers, known, np, runs, contains, overlap):
             rims = list(runs(mask[y]))
             if len(rims) < 4:
                 continue
-            batch = []
+            batch = {}
             for start, end in rims:
                 start, end = int(start), int(end)
                 width = end - start
@@ -44,11 +62,11 @@ def aligned_card_frames(mask, peers, known, np, runs, contains, overlap):
                 if high <= low or mask[y - 1:y + 2, start:end].sum() < 1.50 * width:
                     continue
                 roof = mask[low:high, start + 3:end - 3]
-                top_candidates = [i for i in range(len(roof) - 2) if roof[i:i + 3].any(axis=0).mean() >= .85]
-                if not top_candidates:
+                top_evidence = _visible_roof(roof, expected - low, np)
+                if top_evidence is None:
                     continue
-                offset = max(top_candidates, key=lambda t: (roof[t:t + 3].mean(), -abs(t + low - expected)))
-                top = low + offset + int(np.argmax(roof[offset:offset + 3].mean(axis=1)))
+                top_offset, two_level_roof = top_evidence
+                top = low + top_offset
                 left = _peer_wall(mask, start, top, y, np)
                 right = _peer_wall(mask, end - 1, top, y, np)
                 if left is None or right is None or right - left < 36:
@@ -61,9 +79,9 @@ def aligned_card_frames(mask, peers, known, np, runs, contains, overlap):
                 if any(overlap(box, existing) and not contains(existing, box, inset=5)
                        for existing in (*known, *frames, *batch)):
                     continue
-                batch.append(box)
+                batch[box] = two_level_roof
             if len(batch) >= 2:
-                frames.extend(batch)
+                frames.update(batch)
     return frames
 
 

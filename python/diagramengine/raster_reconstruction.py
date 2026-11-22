@@ -1461,7 +1461,7 @@ def _annotate_branches(branches, unassigned):
 
 
 def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stroke_observations=None,
-                 *, outlines=None, inverted=False, block_context=None, card_frames=frozenset()):
+                 *, outlines=None, inverted=False, block_context=None, card_frames=None):
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
     cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
     sketches = {i for i, model in (outlines or {}).items() if model.points is not None}
@@ -1632,8 +1632,13 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                    route.path, dashes=dashes, measured_head=(heads, shape))
 
     def record_boundary_routes():
-        cards = {i for i, box in enumerate(boxes) if box in card_frames}
-        for route, heads, shape, evidence in boundary_routes(boxes, outlines or {}, containers, rgb, np, runs, color, cards):
+        frames = card_frames or {}
+        cards = {i for i, box in enumerate(boxes) if box in frames}
+        late = {i for i in cards if frames[boxes[i]]}
+        routes = boundary_routes(boxes, outlines or {}, containers, rgb, np, runs, color, cards)
+        # Additional partly occluded cards append their relationships after
+        # the continuously observed walls. Keep earlier connection IDs stable.
+        for route, heads, shape, evidence in sorted(routes, key=lambda item: bool(late.intersection(item[0].layers))):
             axis = "horizontal" if route.anchors[0]["side"] == "right" else "vertical"
             record(axis, route.layers, route.anchors, route.heads, route.color, route.width, route.path,
                    measured_head=(heads, shape), wall_contact=evidence)
@@ -1906,7 +1911,7 @@ def _supplement_dark_outlines(image, rgb, original, known, np):
     from PIL import ImageFilter
 
     if original.size > 4_000_000 or len(known) >= 250:
-        return {}, original, set()
+        return {}, original, {}
     local = np.asarray(image.filter(ImageFilter.BoxBlur(6)), dtype=np.int16)
     difference = np.max(local - rgb, axis=2)
     chroma = (np.ptp(rgb, axis=2) >= 28) & (rgb.min(axis=2) <= 210)
@@ -1916,7 +1921,7 @@ def _supplement_dark_outlines(image, rgb, original, known, np):
         loose_outlines = _enclosed_outlines(permissive, (), np, compact=True)
         tight_outlines = _enclosed_outlines(strict, (), np, compact=True)
     except ValueError:
-        return {}, original, set()
+        return {}, original, {}
 
     recovered = {}
     for box, contour in tight_outlines.items():
@@ -1940,9 +1945,9 @@ def _supplement_dark_outlines(image, rgb, original, known, np):
     aligned = aligned_card_frames(chroma & (difference >= 12), peer_rectangles,
                                   (*known, *recovered), np, lambda row: _runs(row, np), _contains, _overlap)
     if len(known) + len(recovered) + len(aligned) > 250:
-        aligned = []
+        aligned = {}
     recovered.update(dict.fromkeys(aligned, _RECTANGLE))
-    return recovered, strict if recovered else original, set(aligned)
+    return recovered, strict if recovered else original, aligned
 
 
 def _paper_illumination(image, np, Image):
@@ -2062,7 +2067,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         record_rules.update(faint_records)
         boxes.extend(faint_records)
     repaired, local, polygons = {}, {}, {}
-    color_frames, dark_outlines, dark_containers, card_frames = [], {}, set(), set()
+    color_frames, dark_outlines, dark_containers, card_frames = [], {}, set(), {}
     node_ink = ink
     native_scale = 1
     if backdrop is not None:
@@ -2211,6 +2216,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             **({"outline_preparation": "chromatic_frame_rails"} if boxes[i] in color_frames else {}),
             **({"outline_preparation": "local_chromatic_rim"} if boxes[i] in dark_outlines else {}),
             **({"outline_preparation": "peer_aligned_rails"} if boxes[i] in card_frames else {}),
+            **({"top_rail_preparation": "two_observed_levels"} if card_frames.get(boxes[i]) else {}),
             **({"container_preparation": "axis_aligned_rails_and_enclosed_regions"}
                if boxes[i] in dark_containers else {}),
             **({"group_title": group_titles[node["id"]]} if node["id"] in group_titles else {}),
