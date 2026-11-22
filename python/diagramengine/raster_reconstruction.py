@@ -1640,6 +1640,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     recorded = set()
     recorded_paths = {}
     compact_paths = []
+    compact_loops = []
     straight_measurements = {}
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
@@ -1649,7 +1650,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
         markerless = measured_head is not None and measured_head[1] == "markerless"
-        compact = head_preparation == "compact_terminal_taper"
+        compact = head_preparation in ("compact_terminal_taper", "compact_self_loop")
         if (markerless or caption is not None or hollow is not None or block is not None or dashes is not None) and key in recorded:
             return
         regions = frozenset(layers)
@@ -1762,6 +1763,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                     edge["uncertainty"] = "Review the dashed shaft and hollow head. The draft uses an editable open arrowhead."
                 else:
                     edge["uncertainty"] = f"Review the {name}, approximated by an editable open arrowhead."
+            elif head_preparation == "compact_self_loop":
+                edge["uncertainty"] = "Review the measured loop and both ports on the same shape."
             else:
                 edge["uncertainty"] = "Review the measured arrowhead and both attachments."
         if wall_contact is not None or compact:
@@ -1797,7 +1800,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                                                      or i in ovals or i in flat_sketches)]
 
     def record_measured_routes(free):
-        open_routes = open_head_routes(boxes, measured_contacts, ovals, free, ink, rgb, np, runs, color)
+        open_routes = open_head_routes(boxes, measured_contacts, ovals, free, ink, rgb, np, runs, color,
+                                      deferred_loops=compact_loops)
         if supplemental_records:
             # Keep existing measured links ahead of links that need a supplemental frame.
             open_routes = sorted(open_routes, key=lambda item: any(
@@ -1944,6 +1948,10 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         record(axis, route.layers, route.anchors, route.heads, route.color, route.width, route.path,
                route.crossing, additional_crossings=route.additional_crossings, measured_head=measured,
                head_preparation="compact_terminal_taper" if measured is not None else None)
+    # Loops supplement existing links without renumbering their edges or ports.
+    for route, lengths in compact_loops:
+        record("curved", route.layers, route.anchors, route.heads, route.color, route.width, route.path,
+               measured_head=(lengths, "filled_triangle"), head_preparation="compact_self_loop")
     return _merge_straight_measurements(connections, straight_measurements, stroke_observations)
 
 

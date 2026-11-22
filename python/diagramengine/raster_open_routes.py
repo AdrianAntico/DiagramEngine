@@ -3,6 +3,7 @@
 import math
 
 from .raster_diagonals import _contact_painted, _oval_intersection, _surface_anchor
+from .raster_loop_routes import compact_oval_loop
 from .raster_obscured_head import recover_obscured_head
 from .raster_routes import _Route, _components
 from .raster_small_heads import terminal_shape as _head_shape
@@ -257,9 +258,9 @@ def _fit(points, boxes, leaves, ovals, ink, np):
     )
 
 
-def open_head_routes(boxes, leaves, ovals, free, ink, rgb, np, runs, color):
+def open_head_routes(boxes, leaves, ovals, free, ink, rgb, np, runs, color, *, deferred_loops=None):
     """Yield measured strokes with unique contacts and supported terminal geometry."""
-    if len(leaves) < 2:
+    if len(leaves) < 2 and not (ovals and deferred_loops is not None):
         return
     for component in _components((runs(line) for line in free), diagonal=True):
         area = sum(stop - start for _, start, stop in component)
@@ -268,15 +269,20 @@ def open_head_routes(boxes, leaves, ovals, free, ink, rgb, np, runs, color):
         points = np.array([(x, y) for y, start, stop in component for x in range(start, stop)])
         if np.ptp(points, axis=0).max() < 17:
             continue
-        result = _fit(points, boxes, leaves, ovals, ink, np)
+        result = _fit(points, boxes, leaves, ovals, ink, np) if len(leaves) > 1 else None
         if result is not None:
             layers, anchors, heads, shaft, path, shape = result
             yield _Route(layers, anchors, tuple(bool(length) for length in heads),
                          color(rgb[points[:, 1], points[:, 0]]), max(1, round(shaft)), path), heads, shape, None
         else:
-            recovered = recover_obscured_head(points, boxes, leaves, ovals, ink, np, runs)
+            recovered = (recover_obscured_head(points, boxes, leaves, ovals, ink, np, runs)
+                         if len(leaves) > 1 else None)
             if recovered is not None:
                 layers, anchors, heads, path, stroke = recovered
                 route = _Route(layers, anchors, tuple(bool(length) for length in heads),
                                color(rgb[stroke[:, 1], stroke[:, 0]]), 1, path)
                 yield route, heads, "hollow_triangle", "sealed_cavity_and_narrow_shaft"
+            elif ovals and deferred_loops is not None:
+                loop = compact_oval_loop(points, boxes, leaves, ovals, ink, rgb, np, runs, color, _contact)
+                if loop is not None:
+                    deferred_loops.append(loop)
