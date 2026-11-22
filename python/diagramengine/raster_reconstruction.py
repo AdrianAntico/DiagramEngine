@@ -1472,6 +1472,45 @@ def _annotate_branches(branches, unassigned):
                                           "bounds": [label[key] for key in ("x", "y", "w", "h")]}
 
 
+def _straight_contact(box, anchor):
+    left, top, right, bottom = box
+    side, offset = anchor["side"], anchor["offset"]
+    if side in ("left", "right"):
+        return (left if side == "left" else right, top + offset * (bottom - top))
+    return (left + offset * (right - left), top if side == "top" else bottom)
+
+
+def _merge_straight_measurements(connections, measurements, stroke_observations):
+    # Axis traces round to a pixel row while the fitted reader measures
+    # fractional contacts. Half a pixel plus fit tolerance keeps these
+    # sightings together without merging neighboring raster rows.
+    retained = {}
+    duplicates = set()
+    unique = []
+    for edge in connections:
+        measurement = measurements.get(edge["id"])
+        if measurement is not None and "label" not in edge:
+            axis_aligned, points, stroke = measurement
+            key = (edge["source"], edge["target"], edge["source_anchor"]["side"],
+                   edge["target_anchor"]["side"], edge["color"], edge["width"])
+            peers = retained.setdefault(key, [])
+            matching = next((peer for peer in peers
+                             if axis_aligned != peer[0] and all(math.dist(a, b) <= .55
+                                                               for a, b in zip(points, peer[1]))), None)
+            if matching is not None:
+                if stroke is not None:
+                    duplicates.add(stroke["id"])
+                    alternate = dict(stroke)
+                    alternate["superseded_proposal_connection"] = alternate.pop("proposal_connection")
+                    matching[2].setdefault("alternate_measurements", []).append(alternate)
+                continue
+            peers.append(measurement)
+        unique.append(edge)
+    if duplicates:
+        stroke_observations[:] = [stroke for stroke in stroke_observations if stroke["id"] not in duplicates]
+    return unique
+
+
 def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stroke_observations=None,
                  *, outlines=None, inverted=False, block_context=None, card_frames=None):
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
@@ -1491,6 +1530,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     recorded = set()
     recorded_paths = {}
     compact_paths = []
+    straight_measurements = {}
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
                head_lengths=None, contact=None, hollow=None, head_preparation=None, block=None, dashes=None,
@@ -1619,6 +1659,13 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             # observed head length in proportion to the measured core.
             lengths = [length for length in measured_head[0] if length]
             edge["arrow_size"] = round(max(3, min(30, float(np.median(lengths)) / width)), 3)
+        if edge["direction"] == "directed" and not (dashes or wall_contact or block or compact):
+            if axis in ("horizontal", "vertical") and path is None:
+                attachment_layers = layers[::-1] if heads[0] else layers
+                points = tuple(_straight_contact(boxes[i], anchor) for i, anchor in zip(attachment_layers, anchors))
+                straight_measurements[connection_id] = (True, points, stroke)
+            elif axis == "curved" and path is not None and len(path) == 2 and measured_head is not None:
+                straight_measurements[connection_id] = (False, path, stroke)
         connections.append(edge)
         recorded.add(key)
         if path is not None:
@@ -1673,7 +1720,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         if len(measured_contacts) >= 2:
             record_measured_routes(outside_shapes(ink, boxes, containers, np, cardinal=radial))
         record_boundary_routes()
-        return connections
+        return _merge_straight_measurements(connections, straight_measurements, stroke_observations)
 
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers and i not in sketches]
     free = outside_shapes(ink, boxes, containers, np, cardinal=radial)
@@ -1753,7 +1800,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     for axis, indices, anchors, heads, stroke_color, width, path, lengths in compact_paths:
         record(axis, indices, anchors, heads, stroke_color, width, path,
                measured_head=(lengths, "filled_triangle"), head_preparation="compact_terminal_taper")
-    return connections
+    return _merge_straight_measurements(connections, straight_measurements, stroke_observations)
 
 
 def _rectify(image, spec, np, Image):
