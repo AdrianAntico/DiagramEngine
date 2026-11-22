@@ -43,20 +43,21 @@ function requestAW(packet, base, signal) {
   const args = ["--vanilla", bridge];
   return new Promise((resolve, reject) => {
     const child = spawn(rscript, args, {
-      stdio:["pipe","pipe","ignore"], windowsHide:true, signal,
+      stdio:["pipe","pipe","pipe"], windowsHide:true, signal,
       env:{...process.env, AWGENAI_LOCAL_BASE_URL:base},
     });
     const limit = setTimeout(() => child.kill(), 15000);
-    let output = "";
+    let output = "", errorOutput = "";
     child.stdout.setEncoding("utf8").on("data", chunk => {
       output += chunk;
       if (output.length > 65536) child.kill();
     });
     child.on("error", reject);
+    child.stderr.setEncoding("utf8").on("data", chunk => { errorOutput = (errorOutput + chunk).slice(-1000); });
     child.stdin.on("error", reject);
     child.on("close", code => {
       clearTimeout(limit);
-      if (code !== 0) reject(Error("AWGenAI witness request failed."));
+      if (code !== 0) reject(Error("AWGenAI witness request failed. " + errorOutput.trim()));
       else {
         try { resolve(JSON.parse(output)); }
         catch (error) { reject(error); }
@@ -73,14 +74,17 @@ const shell = `<!doctype html><html><head><meta charset="utf-8"><title>AW-compat
  h1 { margin: 0 0 16px; } #actions { display: flex; gap: 10px; align-items: center; }
  label { display: flex; align-items: center; gap: 8px; } input { width: 365px; } #diagram { background: white; }
  input, select, button { font: inherit; } #status { min-height: 28px; }
+ #proposal { padding: 10px 14px; background: white; border: 1px solid #c2d2dc; }
 </style></head><body><h1>AW-compatible diagram host</h1><div id="actions">
 <label>Model <select id="model"></select></label>
 <label>Diagram request <input id="request"></label><button id="preview">Preview</button>
 <button id="apply" disabled>Apply</button><button id="save">Save</button></div>
-<p id="status" role="status"></p><main id="diagram"></main></body></html>`;
+<p id="status" role="status"></p><ul id="proposal" aria-label="Proposed native edits" hidden></ul>
+<main id="diagram"></main></body></html>`;
 const moduleSource = `import {attachDiagramHost,encodeDiagram} from "/diagram-host.js";
 const root = document.querySelector("#diagram");
 const status = document.querySelector("#status");
+const review = document.querySelector("#proposal");
 const changes = [];
 const host = attachDiagramHost(root,{
   onChange: change => changes.push(change),
@@ -108,11 +112,19 @@ handle("preview",async () => {
   });
   previewId = response.previewId;
   document.querySelector("#apply").disabled = !previewId;
+  review.hidden = !previewId;
+  review.replaceChildren(...(response.changes || []).map(change => {
+    const item = document.createElement("li");
+    const after = change.after.label;
+    item.textContent = [change.kind, change.id, after].filter(value => value != null).join(" · ");
+    return item;
+  }));
   return response;
 });
 handle("apply",async () => {
   document.querySelector("#apply").disabled = true;
   const result = await invoke("ai_apply",{previewId});
+  if (result.ok) review.hidden = true;
   return result.ok ? {...result,status:"Applied"} : result;
 });
 handle("save",async () => {
@@ -121,10 +133,11 @@ handle("save",async () => {
 });
 window.demo = {host,invoke,changes,root};
 const models = await host.execute({type:"ai_models"});
-if (!models.ok) throw Error(models.code);
-document.querySelector("#model").replaceChildren(...models.models.map(item => new Option(item.id)));
-await host.execute({type:"create",artifactId:"artifact-1",hostRevision:"r1"});
-window.demo.ready = true;`;
+if (models.ok) {
+  document.querySelector("#model").replaceChildren(...models.models.map(item => new Option(item.id)));
+  await host.execute({type:"create",artifactId:"artifact-1",hostRevision:"r1"});
+  window.demo.ready = true;
+} else window.demo.error = models.code;`;
 
 async function verify() {
   await mkdir(evidence, {recursive:true});
@@ -134,7 +147,8 @@ async function verify() {
   const provider = createServer(async (request,response) => {
     try {
       providerCalls.push(request.url);
-      if (request.url === "/api/tags") return send(response, {models:[{name:model, capabilities:["completion"]}]});
+      if (request.url === "/api/tags")
+        return send(response, {models:[{name:model, size:12345678, capabilities:["completion"]}]});
       if (request.url === "/api/generate") {
         const packet = await body(request);
         assert.equal(packet.model, model);
@@ -181,7 +195,12 @@ async function verify() {
         hostRevision:durableRevision, document:await readFile(file,"utf8"),
       });
       response.writeHead(404).end();
-    } catch { if (!response.destroyed) response.writeHead(500).end(); }
+    } catch (error) {
+      if (!response.destroyed) {
+        console.error(error.message);
+        response.writeHead(500).end();
+      }
+    }
   });
   let browser;
   try {
@@ -193,7 +212,8 @@ async function verify() {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(loopback(server));
-    await page.waitForFunction(() => window.demo?.ready);
+    await page.waitForFunction(() => window.demo?.ready || window.demo?.error);
+    assert.equal(await page.evaluate(() => window.demo.error),undefined,"Model discovery failed");
     await page.locator("#model").selectOption(model);
     await page.locator("#diagram .react-flow__node").filter({hasText:"Submit request"}).click();
     const selected = await page.evaluate(() => demo.host.execute({type:"selection"}));
@@ -204,6 +224,7 @@ async function verify() {
     await page.getByRole("button",{name:"Preview",exact:true}).click();
     await page.getByRole("status").filter({hasText:/^previewed$/}).waitFor();
     assert.deepEqual(await snapshot(), before);
+    await page.screenshot({path:join(folder,"preview.png"),animations:"disabled"});
     await page.getByRole("button",{name:"Apply",exact:true}).click();
     await page.getByRole("status").filter({hasText:/^Applied$/}).waitFor();
     const applied = await snapshot();
@@ -254,14 +275,16 @@ async function verify() {
       const current = await host.execute({type:"snapshot"});
       await host.execute({type:"open",artifactId:"artifact-blank",hostRevision:"r1",
         expectedArtifactId:current.artifactId,expectedRevision:current.revision,
-        document:{...current.document,id:"blank-authoring",nodes:[],edges:[]}});
+        document:{...current.document,id:"blank-authoring",title:"Intake workflow",nodes:[],edges:[]}});
       const proposal = await invoke("ai_preview",{model,request:creation});
       if (proposal.status !== "previewed") throw Error(JSON.stringify(proposal));
       const apply = await invoke("ai_apply",{previewId:proposal.previewId});
       if (!apply.ok) throw Error(JSON.stringify(apply));
-      const {document} = await host.execute({type:"snapshot"});
-      return {nodes:document.nodes.map(n=>n.id),
-        edges:document.edges.map(e=>[e.id,e.source,e.target,e.EdgeParams.direction]),Receipt:proposal.receipt};
+      document.querySelector("#request").value = creation;
+      document.querySelector("#status").textContent = "New native workflow applied";
+      const {document:generatedDiagram} = await host.execute({type:"snapshot"});
+      return {nodes:generatedDiagram.nodes.map(n=>n.id),
+        edges:generatedDiagram.edges.map(e=>[e.id,e.source,e.target,e.EdgeParams.direction]),receipt:proposal.receipt};
     },{model,creation});
     assert.deepEqual(generated.nodes,["intake","review"]);
     assert.deepEqual(generated.edges,[["intake-review","intake","review","directed"]]);

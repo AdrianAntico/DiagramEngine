@@ -53,6 +53,7 @@ export function attachDiagramHost(root, {
     if (pendingAI) return refusal("ai_pending", "Wait for the current AI request or cancel it.");
     const controller = new AbortController();
     const {signal} = controller;
+    const deadline = setTimeout(() => controller.abort("timeout"), kind === "models" ? 10000 : 120000);
     pendingAI = {controller, kind};
     const context = identity && {...identity, revision:editor.Inspect().revision};
     let stop;
@@ -69,9 +70,11 @@ export function attachDiagramHost(root, {
       if (disposed) return refusal("disposed", "This editor has been closed.");
       if (signal.reason === "stale_revision")
         return refusal("stale_revision", "The diagram changed during the AI request. Start a fresh request.");
+      if (signal.reason === "timeout") return refusal("ai_timeout", "The local AI request timed out.");
       if (signal.aborted) return refusal("ai_canceled", "Canceled the AI request.");
       return refusal("ai_failed", "The AI service could not prepare this request.");
     } finally {
+      clearTimeout(deadline);
       signal.removeEventListener("abort", stop);
       if (pendingAI?.controller === controller) pendingAI = undefined;
     }

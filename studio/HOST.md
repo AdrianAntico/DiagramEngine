@@ -54,4 +54,6 @@ The callback receives the AWGenAI data contract. Model discovery sends `{operati
 
 Ordinary editing and publication work when the callback is absent. With an empty selection, a plan can create new native objects and their connections. Existing objects and endpoints must be in the selected scope. The same native Operator validates and stages proposals and owns Apply, Undo, and Redo. Opening another artifact, changing the editor, changing to reader mode, or acknowledging a new durable revision invalidates a pending edit or preview. A destroyed host cancels outstanding requests.
 
+The browser signals timeout after 10 seconds for model discovery and 120 seconds for inference. The provider can impose a tighter limit. A service that ignores the signal still cannot stage a late result.
+
 The [headless browser witness](verify-ai-host.cjs) runs one real editor with fixture-local versioned storage. It checks supported and refused model proposals, cancellation, stale edits, undo/redo, native save/reopen, and SVG. Supply the installed runner through `AWGENAI_WITNESS_RSCRIPT` and `AWGENAI_WITNESS_CLI` to exercise AWGenAI against a deterministic loopback Ollama fixture. Without those paths the witness exercises only the response contract. The witness does not launch the full Analytics Workstation app or use live inference.
