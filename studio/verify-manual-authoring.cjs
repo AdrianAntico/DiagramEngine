@@ -127,12 +127,35 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     await button("Copy appearance").press("Enter");
     assert.equal((await snapshot()).revision, priorCopy);
     await page.getByRole("tab", {name:"Properties",exact:true}).click();
-    assert.equal(await page.locator(".de-inspector").getByLabel("Label",{exact:true}).inputValue(),"Prepared observations");
+    const properties = page.getByRole("complementary", {name:"Diagram inspector",exact:true});
+    assert.equal(await properties.getByLabel("Label",{exact:true}).inputValue(),"Prepared observations");
+    const sizeControls = properties.getByRole("group",{name:"Size",exact:true});
+    for (const name of ["Width","Height"]) {
+      assert.ok(await sizeControls.getByRole("spinbutton",{name,exact:true}).isVisible());
+    }
     await button("Hide panel").click();
     await page.locator(".de-inspector").waitFor({state:"hidden"});
     await select(["1", before.nodes[2].id]);
     await button("Edit selection").press("Enter");
-    await page.locator(".de-inspector").getByText("Edit selection",{exact:true}).waitFor();
+    const priorMultiEdit=await state();
+    const multi = page.getByRole("complementary",{name:"Selection inspector",exact:true});
+    await multi.getByText("2 shapes selected",{exact:true}).waitFor();
+    assert.equal(await multi.getByRole("combobox",{name:"Selection kind",exact:true}).count(),0);
+    await multi.getByText("Shape appearance",{exact:true}).waitFor();
+    assert.ok(await multi.evaluate(inspector => {
+      const panel=inspector.closest('[role=tabpanel]');
+      return panel.scrollWidth <= panel.clientWidth+1;
+    }));
+    await button("Organize selection").press("Enter");
+    const organization = page.locator(".de-desktop-tools:popover-open [data-de-align-tools]");
+    await organization.getByRole("group",{name:"Grouping",exact:true}).waitFor();
+    assert.ok(await organization.getByRole("button",{name:"Group",exact:true}).isEnabled());
+    assert.ok(await organization.getByRole("button",{name:"Align left",exact:true}).isEnabled());
+    assert.ok(await organization.getByRole("button",{name:"Bring selection to front",exact:true}).isEnabled());
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.locator(".de-desktop-tools:popover-open").waitFor({state:"hidden"});
+    assert.deepEqual(await state(),priorMultiEdit);
     await openCanvasTools();
     await button("Apply appearance").press("Enter");
     const copied = await state();
@@ -150,6 +173,9 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     await capture("styled-pipeline");
 
     await select([], [before.edges[0].id]);
+    const arrows=properties.getByRole("group",{name:"Arrows",exact:true});
+    assert.ok(await arrows.getByRole("combobox",{name:"Arrow direction",exact:true}).isVisible());
+    assert.ok(await arrows.getByRole("combobox",{name:"Arrowhead",exact:true}).isVisible());
     await openCanvasTools();
     await button("Copy appearance").press("Enter");
     await select([], [before.edges[1].id]);
