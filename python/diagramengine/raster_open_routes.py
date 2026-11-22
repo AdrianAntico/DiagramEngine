@@ -5,6 +5,7 @@ import math
 from .raster_diagonals import _contact_painted, _oval_intersection, _surface_anchor
 from .raster_obscured_head import recover_obscured_head
 from .raster_routes import _Route, _components
+from .raster_small_heads import terminal_shape as _head_shape
 
 
 def _profile(points, origin, direction, np, *, allow_rounding_gaps=False):
@@ -40,40 +41,6 @@ def _project(points, np, *, allow_rounding_gaps=False):
         direction = -direction
     profile = _profile(points, origin, direction, np, allow_rounding_gaps=allow_rounding_gaps)
     return (origin, direction, *profile) if profile is not None else None
-
-
-def _head_shape(widths, centers, counts, shaft, np):
-    """Classify a pair of diverging, roughly symmetric terminal wings."""
-    limit = min(32, len(widths))
-    peak = int(np.argmax(widths[:limit]))
-    span = widths[peak]
-    if peak < 3 or peak >= limit - 1 or span < shaft + 3.5:
-        return None
-    if widths[0] > max(shaft + 1.0, .65 * span):
-        return None
-    fitted = np.linspace(widths[0], span, peak + 1)
-    if np.quantile(np.abs(widths[:peak + 1] - fitted), .9) > max(1.8, .18 * span):
-        return None
-    line = np.linspace(centers[0], centers[peak], peak + 1)
-    if np.max(np.abs(centers[:peak + 1] - line)) > max(1.75, .15 * span):
-        return None
-    fall = widths[peak + 1:min(len(widths), peak + 2 + max(2, peak // 4))]
-    if len(fall) == 0 or fall.min() > .55 * span:
-        return None  # A second taper, as in an aggregation diamond, is not an arrow.
-    sample = slice(max(2, peak // 2), peak + 1)
-    density = counts / widths
-    if np.quantile(density[sample], .2) >= .64:
-        return "filled_triangle", peak
-    if np.median(density[sample]) <= .67:
-        broad_base = (widths[max(2, peak - 1):peak + 2] >= .75 * span)
-        base_paint = density[max(2, peak - 1):peak + 2][broad_base]
-        symbol = "hollow_triangle" if base_paint.max() >= .78 else "open_v"
-        return symbol, peak
-    late = slice(max(3, round(peak * .75)), peak + 1)
-    early = slice(max(2, peak // 4), max(3, peak // 2))
-    if np.median(density[early]) >= .82 and np.median(density[late]) <= .54:
-        return "notched_arrow", peak
-    return None
 
 
 def _terminal(points, bands, widths, line, shaft, np):

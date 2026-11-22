@@ -112,6 +112,27 @@ class RasterCrossings(unittest.TestCase):
                 self.assertEqual(proposal["connections"], [])
                 self.assertEqual(observations["strokes"], [])
 
+    def test_routes_can_share_a_color_without_sharing_a_strand(self):
+        boxes = ((34, 310, 180, 370), (720, 310, 864, 370),
+                 (220, 30, 340, 91), (220, 620, 340, 681),
+                 (530, 30, 650, 91), (530, 620, 650, 681))
+        paths = (((180, 340), (720, 340)), ((280, 91), (280, 620)), ((590, 91), (590, 620)))
+        colors = ("#3a707b", "#2a4679", "#2a4679")
+        observations, proposal = observe_image(fixture(paths=paths, boxes=boxes, colors=colors, bidirectional=False))
+        expected = {(f"node-{a[0]}-{a[1]}", f"node-{b[0]}-{b[1]}", "directed")
+                    for a, b in zip(boxes[::2], boxes[1::2])}
+        self.assertEqual({(edge["source"], edge["target"], edge["direction"])
+                          for edge in proposal["connections"]}, expected)
+        self.assertEqual(len(proposal["connections"]), len(expected))
+        crossing = next(stroke for stroke in observations["strokes"] if stroke.get("additional_color_crossings"))
+        self.assertEqual(crossing["color_crossing"], [280, 340])
+        self.assertEqual(crossing["additional_color_crossings"], [[590, 340]])
+        for options in ({"junction": (280, 340)}, {"colors": (colors[0],) * 3}):
+            with self.subTest(options=options):
+                disputed = {"colors": colors, **options}
+                _, unresolved = observe_image(fixture(paths=paths, boxes=boxes, bidirectional=False, **disputed))
+                self.assertEqual(unresolved["connections"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

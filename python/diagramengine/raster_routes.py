@@ -4,7 +4,7 @@ from collections import defaultdict
 from itertools import combinations
 from typing import NamedTuple
 
-from .raster_small_heads import small_filled_head
+from .raster_small_heads import small_filled_head, small_painted_head
 
 
 class _Segment(NamedTuple):
@@ -25,6 +25,7 @@ class _Route(NamedTuple):
     crossing: tuple | None = None
     compact_heads: tuple | None = None
     additional_crossings: tuple = ()
+    terminal_shape: str | None = None
 
 
 def _components(rows, *, diagonal=False):
@@ -201,7 +202,7 @@ def _follow_head(mask, endpoint, adjacent, np, head):
     return head(area, 7)
 
 
-def _compact_terminal(mask, colors, point, adjacent, box, np):
+def _compact_terminal(mask, colors, point, adjacent, box, np, *, painted=False):
     x, y = point
     nx, ny = adjacent
     vertical = x == nx
@@ -211,15 +212,18 @@ def _compact_terminal(mask, colors, point, adjacent, box, np):
     view = mask.T if vertical else mask
     pixels = colors.transpose(1, 0, 2) if vertical else colors
     if not 7 <= cross < view.shape[0] - 7:
-        return False, 0
+        return False, None
     bridge = direction * (start - wall)
     if not 1 <= bridge <= 4 or not view[cross, min(wall, start):max(wall, start) + 1].all():
-        return False, 0
+        return False, None
     columns = start + direction * np.arange(19)
     if columns.min() < 0 or columns.max() >= view.shape[1]:
-        return False, 0
+        return False, None
     rows = slice(cross - 7, cross + 8)
-    return True, small_filled_head(view[rows, columns], pixels[rows, columns], 7, np)
+    if painted:
+        return True, small_painted_head(view[rows, columns], pixels[rows, columns], np)
+    length = small_filled_head(view[rows, columns], pixels[rows, columns], 7, np)
+    return True, ("filled_triangle", length) if length else None
 
 
 def _clear_tube(mask, first, second, radius):
@@ -229,7 +233,7 @@ def _clear_tube(mask, first, second, radius):
          max(0, min(x, nx) - radius):max(x, nx) + radius + 1] = False
 
 
-def _route(segments, mask, pixels, origin, leaves, np, head, color, source=None):
+def _route(segments, mask, pixels, origin, leaves, np, head, color, source=None, *, painted=False):
     local = _trace(segments)
     if local is None:
         return None
@@ -240,16 +244,19 @@ def _route(segments, mask, pixels, origin, leaves, np, head, color, source=None)
         return None
     tips = ((local[0], local[1]), (local[-1], local[-2]))
     heads = tuple(_follow_head(mask, end, adjacent, np, head) for end, adjacent in tips)
-    compact = None
+    compact = shape = None
     if source is not None and not any(heads) and all(segment.width <= 3 for segment in segments):
         boxes = dict(leaves)
         ends = (
-            _compact_terminal(*source, path[0], path[1], boxes[first[0]], np),
-            _compact_terminal(*source, path[-1], path[-2], boxes[last[0]], np),
+            _compact_terminal(*source, path[0], path[1], boxes[first[0]], np, painted=painted),
+            _compact_terminal(*source, path[-1], path[-2], boxes[last[0]], np, painted=painted),
         )
-        if all(wall for wall, _ in ends) and any(length for _, length in ends):
-            compact = tuple(length for _, length in ends)
+        shapes = {marker[0] for _, marker in ends if marker}
+        if all(wall for wall, _ in ends) and len(shapes) == 1:
+            compact = tuple(marker[1] if marker else None for _, marker in ends)
             heads = tuple(map(bool, compact))
+            if painted:
+                shape = next(iter(shapes))
     residual = mask.copy()
     for a, b in zip(local, local[1:]):
         _clear_tube(residual, a, b, 3)
@@ -263,7 +270,7 @@ def _route(segments, mask, pixels, origin, leaves, np, head, color, source=None)
         return None
     width = int(np.median([segment.width for segment in segments]))
     return _Route((first[0], last[0]), (first[1], last[1]), heads, color(pixels[mask]), width, path,
-                  compact_heads=compact)
+                  compact_heads=compact, terminal_shape=shape)
 
 
 def _join_occluded(segments, other):
@@ -388,8 +395,8 @@ def _separate_crossing(mask, pixels, origin, leaves, np, runs, head, color):
                  for route in routes)
 
 
-def _crossing_paths(segments):
-    """Separate two straight-through strands linked only at one interior cross."""
+def _crossing_paths(segments, limit=1):
+    """Separate bends from interior crossings on a bounded stroke component."""
     if not 2 <= len(segments) <= 12:
         return None
     bonds = [set() for _ in segments]
@@ -409,9 +416,8 @@ def _crossing_paths(segments):
             crossings.append((a, b, horizontal, vertical))
         else:
             return None
-    if len(crossings) != 1:
+    if not 1 <= len(crossings) <= limit:
         return None
-    a, b, horizontal, vertical = crossings[0]
 
     def connected(start):
         pending, seen = [start], set()
@@ -422,42 +428,125 @@ def _crossing_paths(segments):
                 pending.extend(bonds[index] - seen)
         return seen
 
-    first, second = connected(a), connected(b)
-    if first & second or len(first | second) != len(segments):
+    membership = {}
+    strands = []
+    for index in range(len(segments)):
+        if index in membership:
+            continue
+        component = sorted(connected(index))
+        membership.update((entry, len(strands)) for entry in component)
+        strands.append([segments[entry] for entry in component])
+    if not 2 <= len(strands) <= limit + 1:
         return None
-    return [[segments[index] for index in sorted(indices)] for indices in (first, second)], horizontal, vertical
+    contacts = [(membership[a], membership[b], h, v) for a, b, h, v in crossings]
+    if any(a == b for a, b, _, _ in contacts) or len({part for a, b, _, _ in contacts for part in (a, b)}) != len(strands):
+        return None
+    return strands, contacts
+
+
+def _narrow_crossing(mask, horizontal, vertical, np, *, antialias=False):
+    x, y = vertical.fixed, horizontal.fixed
+    if not (13 <= x < mask.shape[1] - 13 and 13 <= y < mask.shape[0] - 13):
+        return False
+    y_band = y - (horizontal.width - 1) // 2
+    x_band = x - (vertical.width - 1) // 2
+    rows, columns = np.ogrid[y - 9:y + 10, x - 9:x + 10]
+    tubes = ((rows >= y_band) & (rows < y_band + horizontal.width) |
+             (columns >= x_band) & (columns < x_band + vertical.width))
+    if antialias:
+        # Pixel mixing can put faint samples beside a one-pixel crossing.
+        # Only the immediately adjacent pixels are eligible for paint checks.
+        tubes |= (np.abs(rows - y) <= 1) & (np.abs(columns - x) <= 1)
+    return bool(not (mask[y - 9:y + 10, x - 9:x + 10] & ~tubes).any())
+
+
+def _distinct_crossing_paint(mask, pixels, h, v, np):
+    if not _narrow_crossing(mask, h, v, np, antialias=True):
+        return False
+    x, y = v.fixed, h.fixed
+    arms = (pixels[y, x - 12:x - 5], pixels[y, x + 6:x + 13],
+            pixels[y - 12:y - 5, x], pixels[y + 6:y + 13, x])
+    if not all(present.all() for present in (mask[y, x - 12:x - 5], mask[y, x + 6:x + 13],
+                                             mask[y - 12:y - 5, x], mask[y + 6:y + 13, x])):
+        return False
+    colors = np.asarray(arms, dtype=np.float32)
+    medians = np.median(colors, axis=1)
+    if np.abs(colors - medians[:, None]).max() > 12:
+        return False
+    if max(np.abs(medians[0] - medians[1]).sum(), np.abs(medians[2] - medians[3]).sum()) > 22:
+        return False
+    palette = np.array(((medians[0] + medians[1]) * .5, (medians[2] + medians[3]) * .5))
+    backdrop = np.median(pixels[np.ix_([y - 10, y + 10], [x - 10, x + 10])], axis=(0, 1))
+    if min(np.linalg.norm(palette - backdrop, axis=1)) < 55:
+        return False
+    # Test difference in paint direction as well as intensity. Light and dark
+    # parts of the same anti-aliased pen do not separate two connectors.
+    distance = _ink_distance(palette, palette, backdrop, np, 1)
+    if min(distance[0, 1], distance[1, 0]) <= 27:
+        return False
+    junction = pixels[y - 1:y + 2, x - 1:x + 2][mask[y - 1:y + 2, x - 1:x + 2]].astype(np.float32)
+    unexplained = _ink_distance(junction, palette, backdrop, np, 1).min(axis=1) > 12
+    return _blend_at_crossing(junction[unexplained], palette, backdrop, np)
+
+
+def _strand_mask(mask, path, np):
+    outside = np.ones_like(mask)
+    for a, b in zip(path, path[1:]):
+        _clear_tube(outside, a, b, 3)
+    for pos, nxt in ((path[0], path[1]), (path[-1], path[-2])):
+        cap = tuple(coord + max(-18, min(18, other - coord)) for coord, other in zip(pos, nxt))
+        _clear_tube(outside, pos, cap, 9)
+    return ~outside
+
+
+def _separate_strands(mask, pixels, origin, leaves, segments, np, head, color, source):
+    interpretation = _crossing_paths(segments, limit=3)
+    if interpretation is None:
+        return ()
+    strands, contacts = interpretation
+    if not all(_distinct_crossing_paint(mask, pixels, h, v, np) for _, _, h, v in contacts):
+        return ()
+    points = defaultdict(list)
+    for a, b, h, v in contacts:
+        point = (v.fixed + origin[0], h.fixed + origin[1])
+        points[a].append(point)
+        points[b].append(point)
+    routes, explained = [], np.zeros_like(mask)
+    for index, strand in enumerate(strands):
+        path = _trace(strand)
+        if path is None:
+            return ()
+        coverage = _strand_mask(mask, path, np)
+        explained |= coverage
+        route = _route(strand, mask & coverage, pixels, origin, leaves, np, head, color, source, painted=True)
+        if route is None or not any(route.heads):
+            return ()
+        crossing, *additional = sorted(points[index])
+        routes.append(route._replace(crossing=crossing, additional_crossings=tuple(additional)))
+    if (mask & ~explained).any() or len({layer for route in routes for layer in route.layers}) != 2 * len(routes):
+        return ()
+    return tuple(routes)
 
 
 def _unmarked_crossing(mask, pixels, origin, leaves, segments, np, head, color):
     interpretation = _crossing_paths(segments)
     if interpretation is None:
         return ()
-    strands, horizontal, vertical = interpretation
-    x, y = vertical.fixed, horizontal.fixed
-    y_band = horizontal.fixed - (horizontal.width - 1) // 2
-    x_band = vertical.fixed - (vertical.width - 1) // 2
-    rows, columns = np.ogrid[y - 9:y + 10, x - 9:x + 10]
-    crossing_ink = ((rows >= y_band) & (rows < y_band + horizontal.width) |
-                    (columns >= x_band) & (columns < x_band + vertical.width))
-    measured = mask[y - 9:y + 10, x - 9:x + 10]
+    strands, contacts = interpretation
+    _, _, horizontal, vertical = contacts[0]
     # A junction dot or another wire must account for ink outside the narrow
     # overlapping shafts. Neither the known paint nor absence of a dot alone
     # establishes which of four terminals this author intended to join.
-    if (measured & ~crossing_ink).any():
+    if not _narrow_crossing(mask, horizontal, vertical, np):
         return ()
     routes, explained = [], np.zeros_like(mask)
     for strand in strands:
         path = _trace(strand)
         if path is None:
             return ()
-        outside = np.ones_like(mask)
-        for a, b in zip(path, path[1:]):
-            _clear_tube(outside, a, b, 3)
-        for pos, nxt in ((path[0], path[1]), (path[-1], path[-2])):
-            cap = tuple(coord + max(-18, min(18, other - coord)) for coord, other in zip(pos, nxt))
-            _clear_tube(outside, pos, cap, 9)
-        explained |= ~outside
-        route = _route(strand, mask & ~outside, pixels, origin, leaves, np, head, color)
+        coverage = _strand_mask(mask, path, np)
+        explained |= coverage
+        route = _route(strand, mask & coverage, pixels, origin, leaves, np, head, color)
         if route is None or not any(route.heads):
             return ()
         routes.append(route)
@@ -497,10 +586,15 @@ def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color, 
         segments = _segments(mask, runs)
         route = (_route(segments, mask, pixels, origin, leaves, np, head, color, (ink, rgb))
                  if len(segments) > 1 else None)
+        if len(segments) > 1 and (route is None or not any(route.heads)):
+            route = (_route(segments, mask, pixels, origin, leaves, np, head, color, (ink, rgb), painted=True)
+                     or route)
         if route is not None:
             yield route
         else:
             colored = _separate_crossing(mask, pixels, origin, leaves, np, runs, head, color)
+            if not colored:
+                colored = _separate_strands(mask, pixels, origin, leaves, segments, np, head, color, (ink, rgb))
             if colored:
                 yield from colored
             elif unresolved is not None:

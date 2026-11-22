@@ -1788,13 +1788,13 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             ],
         })
 
-    multiple_crossings = []
+    measured_orthogonal = []
     for route in orthogonal_routes(boxes, excluded, free, rgb, ink, np, runs, head, color,
                                    unresolved=keep_ambiguous if topology_ambiguities is not None else None):
         path = route.path
         axis = "orthogonal" if len(path) > 2 else "horizontal" if path[0][1] == path[1][1] else "vertical"
-        if route.additional_crossings:
-            multiple_crossings.append((axis, route))
+        if route.additional_crossings or route.terminal_shape is not None:
+            measured_orthogonal.append((axis, route))
         elif route.compact_heads:
             compact_paths.append((axis, route.layers, route.anchors, route.heads, route.color, route.width,
                                   path, route.compact_heads))
@@ -1824,9 +1824,12 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     for axis, indices, anchors, heads, stroke_color, width, path, lengths in compact_paths:
         record(axis, indices, anchors, heads, stroke_color, width, path,
                measured_head=(lengths, "filled_triangle"), head_preparation="compact_terminal_taper")
-    for axis, route in multiple_crossings:
+    for axis, route in measured_orthogonal:
+        measured = ((route.compact_heads, route.terminal_shape or "filled_triangle")
+                    if route.compact_heads else None)
         record(axis, route.layers, route.anchors, route.heads, route.color, route.width, route.path,
-               route.crossing, additional_crossings=route.additional_crossings)
+               route.crossing, additional_crossings=route.additional_crossings, measured_head=measured,
+               head_preparation="compact_terminal_taper" if measured is not None else None)
     return _merge_straight_measurements(connections, straight_measurements, stroke_observations)
 
 
