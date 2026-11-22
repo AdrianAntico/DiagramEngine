@@ -9,6 +9,11 @@
       "commit": "e5d8eec810fa3e0ff2fa64efae1afc7260c4895e",
       "tree": "aab7b63972c11e620ee149ce7126f93ef47dba7d",
       "scope": "Joint captions, fixed-frame routing, and raster reconstruction with explicit crossing review"
+    },
+    {
+      "commit": "a701e70c5ad5a93ddc1586c28615090601b7b184",
+      "tree": "27cc81f1a2c8489aef5a6b4cccaa6e0bdc841c24",
+      "scope": "Live prose grounding, retained history, reconstructed label fit, linked PowerPoint fallback, and verified Windows runtime"
     }
   ],
   "qualificationPolicy": {
@@ -30,6 +35,24 @@
     ],
     "requireIndependentEvidenceForCompletion": true
   },
+  "priorityQueue": [
+    {
+      "capability": "ai-authoring",
+      "next": "Use the qualified 100-object draft inspector in a first-time manual workflow. Continue explicit held-out inference scoring and preserve valid partial evidence independently of model claims."
+    },
+    {
+      "capability": "image-reconstruction",
+      "next": "Help reviewers explicitly confirm a measured route in a detached native draft. Preserve touching-caption and junction ambiguity, stable IDs, and one-step Undo."
+    },
+    {
+      "capability": "performance",
+      "next": "Measure mounted objects, JavaScript heap and private memory independently in the 48-object and 500-object editing schedules. Isolate page lifetime and router allocations before changing product behavior."
+    },
+    {
+      "capability": "competitive-standing",
+      "next": "Repeat the published editor workflow with an accessible independent counterpart. Preserve raw completion and artifact validation, and keep human acceptance separate from automation."
+    }
+  ],
   "activeExperiments": [
     {
       "capability": "image-reconstruction",
@@ -493,6 +516,6 @@
       "fresh-machine Windows installation",
       "independent blind artifact review"
     ],
-    "nextAction": "Qualify live 50- and 100-object authoring, verify the candidate in actual packaged Studio, and continue against clipped reconstructed labels and ambiguous routes."
+    "nextAction": "Finish manual confirmation of a measured ambiguous route in the detached draft. Its normalized evidence must retain exact typed anchors and native frame. Verify one route addition and one Undo without changing the open project."
   }
 }

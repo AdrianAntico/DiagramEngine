@@ -19,10 +19,12 @@ const waitCamera=(page,expected)=>wait(page,value=>{
 },expected);
 const closeEnough=(first,second)=>Object.keys(first).every(k=>Math.abs(first[k]-second[k])<0.01);
 const format=s=>Math.round(s*10)/10;
+const profileMemory=mode==="endurance"&&process.env.DIAGRAMENGINE_ENDURANCE_HEAP==="1";
 
 async function hiddenSession(folder,profile,work){
  const app=await _electron.launch({executablePath:resolve(release),cwd:folder,timeout:15000,
-  args:["--studio-background","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"],
+  args:["--studio-background","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows",
+   ...(profileMemory?["--enable-precise-memory-info","--js-flags=--expose-gc"]:[])],
   env:{...process.env,DIAGRAMENGINE_STUDIO_PROFILE:join(folder,profile)}});
  const limit=setTimeout(()=>app.process().kill(),115000);
  limit.unref();
@@ -256,15 +258,19 @@ async function verifyEndurance(){
   await page.getByText("Saved",{exact:true}).waitFor();
   samples.save.push(performance.now()-start);
  };
- let freshOpenMs;
- const memorySample=async(page,rendererMemory,cycle)=>{
+ let freshOpenMs,wire;
+ const memorySample=async(page,rendererMemory,cycle,collect=false)=>{
+  if(collect)await page.evaluate(()=>{
+   if(typeof globalThis.gc!=="function")throw Error("Chrome did not expose its diagnostic garbage collector");
+   globalThis.gc();
+  });
   const browser=await page.evaluate(()=>({
    usedHeapBytes:performance.memory?.usedJSHeapSize??null,
    committedHeapBytes:performance.memory?.totalJSHeapSize??null,
    mountedNodes:document.querySelectorAll("#diagram .react-flow__node").length,
    mountedEdges:document.querySelectorAll("#diagram .react-flow__edge").length,
   }));
-  return {cycle,...await rendererMemory(),...browser};
+  return {cycle,afterExplicitCollection:collect,...await rendererMemory(),...browser};
  };
  await hiddenSession(folder,"author",async(page,files,capture,rendererMemory)=>{
   await files(source,saved);
@@ -272,8 +278,12 @@ async function verifyEndurance(){
   await button(page,/Import diagram as new project/).press("Enter");
   await wait(page,id=>document.querySelector("#diagram").diagramEngine.Save().id===id,original.id);
   assert.deepEqual((await read(page)).document,original);
+  const host=await page.evaluate(()=>window.studio.state());
+  wire={projectBytes:Buffer.byteLength(host.project),effectiveDiagramBytes:Buffer.byteLength(host.diagram),
+   includesRetainedBase:Object.hasOwn(JSON.parse(host.project),"base")};
+  assert.deepEqual(JSON.parse(host.diagram),original);
   await frames(page);
-  memory.push(await memorySample(page,rendererMemory,0));
+  memory.push(await memorySample(page,rendererMemory,0,profileMemory));
   const find=page.getByRole("searchbox",{name:"Find diagram content"});
   const label=page.getByRole("complementary",{name:"Diagram inspector"}).getByRole("textbox",{name:"Label",exact:true});
   for(let cycle=0;cycle<cycles;cycle++){
@@ -312,6 +322,7 @@ async function verifyEndurance(){
     memory.push(await memorySample(page,rendererMemory,cycle+1));
    }
   }
+  if(profileMemory) memory.push(await memorySample(page,rendererMemory,cycles,true));
   await capture("edited-diagram.png");
  });
  await hiddenSession(folder,"fresh",async(page,files)=>{
@@ -324,7 +335,7 @@ async function verifyEndurance(){
   assert.deepEqual((await read(page)).document,expected);
  });
  const result={mode,source,nodes:original.nodes.length,edges:original.edges.length,cycles,
-  linkedGeometryPreserved:true,freshExactReopen:true,freshOpenMs,memory,
+  linkedGeometryPreserved:true,freshExactReopen:true,freshOpenMs,memory,wire,
   milliseconds:Object.fromEntries(Object.entries(samples).map(([name,values])=>[name,latency(values)])),
   rawMilliseconds:samples};
  await writeFile(join(folder,"results.json"),JSON.stringify(result,null,2));

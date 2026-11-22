@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld("studio", {
   operatorPropose: invoke("operatorPropose"),
   operatorCancel: invoke("operatorCancel"),
   agentProviders: invoke("agentProviders"), agentModels: invoke("agentModels"),
-  runAgent: invoke("runAgent"), applyAgent: invoke("applyAgent"), onAgentProgress: on("agent-progress"),
+  runAgent: invoke("runAgent"), inspectAgent: invoke("inspectAgent"), applyAgent: invoke("applyAgent"), onAgentProgress: on("agent-progress"),
   exportAgent: invoke("exportAgent"),
   operatorCheckIntent: invoke("operatorCheckIntent"),
   operatorSelectStrategy: invoke("operatorSelectStrategy"),

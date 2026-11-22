@@ -107,6 +107,12 @@ let hasManifestSource = false;
 function manifestRefreshAvailability() {
   byId("refreshManifest").hidden = !hasManifestSource || Boolean(sourceText().trim());
 }
+function acknowledgeProjectEdit(changed, message) {
+  if (!changed) return;
+  invalidateAgentDraft();
+  showSaveState(true);
+  if (message) status(message);
+}
 function flushSource() {
   const text = sourceText().replaceAll("\n", sourceEnding), lang = language.value, expected = token;
   manifestRefreshAvailability();
@@ -115,7 +121,7 @@ function flushSource() {
     const changed = await window.studio.source(lang, text, expected);
     lastSource = text;
     lastLanguage = lang;
-    if (changed) { showSaveState(true); status("Source saved to recovery"); }
+    acknowledgeProjectEdit(changed, "Source saved to recovery");
   });
 }
 function flushVisual() {
@@ -125,7 +131,7 @@ function flushVisual() {
   const raw = nativeJSON(nativeDiagram), expected = token;
   return queue(async () => {
     const changed = await window.studio.visual(raw, expected);
-    if (changed) { showSaveState(true); status("Visual changes saved to recovery"); }
+    acknowledgeProjectEdit(changed, "Visual changes saved to recovery");
   });
 }
 function showOverrides(operations) {
@@ -216,7 +222,7 @@ mount.addEventListener("diagramengine:change", ({detail}) => {
       (!initial.viewport || sameCamera(initial.viewport, detail.viewport)) ? initial.revision : undefined;
     fittingStarter = undefined;
     queue(async () => {
-      if (await window.studio.viewport(detail.viewport, expected, starterRevision)) showSaveState(true);
+      acknowledgeProjectEdit(await window.studio.viewport(detail.viewport, expected, starterRevision));
     }).catch(diagnostic);
   } else {
     if (!previewDiagram.diagramEngine && byId("workspace").dataset.mode === "reference") refreshReconstructionNotes();
@@ -511,10 +517,7 @@ function flushContext() {
     if (lastContext === value) return;
     const changed = await window.studio.referenceContext(value, expected);
     lastContext = value;
-    if (changed) {
-      showSaveState(true);
-      status("Reference context saved to recovery");
-    }
+    acknowledgeProjectEdit(changed, "Reference context saved to recovery");
   });
 }
 context.addEventListener("change", () => flushContext().catch(diagnostic));
@@ -536,11 +539,19 @@ const agentRun = byId("agent-run");
 const agentVision = byId("agent-vision");
 const agentCritic = byId("agent-critic");
 const agentExport = byId("agent-export");
+const agentInspect = byId("agent-inspect");
+const agentDraftDialog = byId("agent-draft-dialog");
+const agentDraftView = byId("agent-draft-view");
 let agentPublication;
 let agentRunning = false;
 let operatorContext, operatorDraft, operatorGoal, operatorPending = false;
+function focusAssistantAction() {
+  (operatorPanel.open && !agentRun.disabled ? agentRun : byId("assistant")).focus();
+}
 function clearOperatorPreview(message = "") {
   operatorDraft = undefined;
+  agentInspect.hidden = true;
+  if (agentDraftDialog.open) agentDraftDialog.close();
   operatorApply.disabled = true;
   operatorPreview.hidden = true;
   operatorPreview.replaceChildren();
@@ -554,6 +565,70 @@ function clearOperatorPreview(message = "") {
   }
   operatorStatus.textContent = message;
 }
+function invalidateAgentDraft(message = "The project changed. Run Assistant again to review a new draft.") {
+  if (!operatorDraft?.agentId) return;
+  const wasInspecting = agentDraftDialog.open || document.activeElement === agentInspect;
+  clearOperatorPreview(message);
+  if (wasInspecting) focusAssistantAction();
+}
+agentDraftDialog.addEventListener("close", () => {
+  if (agentDraftDialog.open) return;
+  agentDraftView.diagramEngine?.Destroy();
+  if (!agentInspect.hidden && !agentInspect.disabled) agentInspect.focus();
+});
+agentDraftDialog.addEventListener("keydown", event => {
+  if (event.defaultPrevented || event.isComposing || !(event.ctrlKey || event.metaKey) ||
+      event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
+  const explorer = agentDraftView.querySelector("details.de-reader-content");
+  if (!explorer) return;
+  event.preventDefault();
+  event.stopPropagation();
+  explorer.open = true;
+  // The native explorer mounts its search after the details toggle.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (agentDraftDialog.open && explorer.isConnected)
+      explorer.querySelector('input[type="search"]')?.focus();
+  }));
+});
+agentInspect.onclick = async () => {
+  const draft = operatorDraft;
+  if (!draft?.agentId || operatorPending || agentInspect.disabled || document.querySelector("dialog[open]")) return;
+  agentInspect.disabled = true;
+  try {
+    await flushSource();
+    await flushVisual();
+    await flushContext();
+    if (draft !== operatorDraft) return;
+    let raw;
+    try { raw = await window.studio.inspectAgent(draft.agentId, token); }
+    catch (error) {
+      const message = operatorMessage(error);
+      if (draft === operatorDraft && /^(The preview changed or is stale|The manifest review was replaced)\./.test(message)) {
+        invalidateAgentDraft(message);
+        focusAssistantAction();
+        return;
+      }
+      throw error;
+    }
+    if (draft !== operatorDraft || operatorPending || document.querySelector("dialog[open]")) return;
+    agentDraftView.diagramEngine?.Destroy();
+    agentDraftDialog.showModal();
+    const reader = DiagramEngineRuntime.mount(agentDraftView, raw, {mode: "reader", desktopWorkspace: true});
+    byId("agent-draft-heading").focus();
+    for (let frame = 0; frame < 12; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (!agentDraftDialog.open || agentDraftView.diagramEngine !== reader) break;
+      const surface = agentDraftView.querySelector(".react-flow");
+      if (reader.flow?.viewportInitialized && surface?.clientWidth && surface.clientHeight && await reader.Fit()) break;
+    }
+  } catch (error) {
+    if (agentDraftDialog.open) agentDraftDialog.close();
+    if (draft === operatorDraft) operatorStatus.textContent = operatorMessage(error);
+  } finally {
+    agentInspect.disabled = false;
+    if (!agentDraftDialog.open && !agentInspect.hidden && draft === operatorDraft) agentInspect.focus();
+  }
+};
 function operatorMessage(error) {
   return (error.message || String(error)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
 }
@@ -712,11 +787,12 @@ agentRun.onclick = async () => {
     }
     if (result.changed) {
       operatorDraft = {agentId:result.id};
+      agentInspect.hidden = false;
       operatorApply.disabled=false;
       operatorStatus.textContent=["provider_refused","followup_unavailable"].includes(result.receipt.reason)
         ? "Follow-up inference stopped. Review the last validated draft before applying."
         : result.motionChanged ? "Review the draft and its native Motion changes before applying."
-        : result.receipt.warnings?.[0] ?? "Agent draft ready. Review the rendered diagram before applying.";
+        : result.receipt.warnings?.[0] ?? "Agent draft ready. Inspect it before applying.";
     } else {
       const last=result.receipt.trace.at(-1);
       const layoutStatus={
@@ -929,6 +1005,7 @@ operatorApply.onclick = async () => {
       await flushSource();
       await flushVisual();
       await flushContext();
+      if (draft !== operatorDraft) return;
       const publication=agentPublication;
       await window.studio.applyAgent(draft.agentId);
       agentSource=undefined;
@@ -2324,6 +2401,7 @@ async function restoreHistory(direction) {
     const expected = token;
     await pending;
     const result = await window.studio.projectHistory(direction, expected);
+    invalidateAgentDraft();
     await receive(result);
     status(direction === "undo" ? "Project edit undone." : "Project edit redone.");
   } catch (error) { diagnostic(error); }
@@ -2354,6 +2432,7 @@ theme.onclick = () => {
   localStorage.setItem("studio-appearance", dark ? "dark" : "light");
 };
 window.studio.onSaved(saved => {
+  invalidateAgentDraft();
   const previous = file;
   file = saved.file;
   token = saved.token;
@@ -2370,6 +2449,7 @@ mount.addEventListener("diagramengine:save-component", ({detail}) => {
   detail.respond(window.studio.saveComponent(detail.raw));
 });
 window.studio.onProject(state => {
+  invalidateAgentDraft();
   invalidateCommands();
   receive(state).catch(diagnostic);
 });

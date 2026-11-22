@@ -473,4 +473,21 @@ main[data-mode=reference] #code-pane { display:none; }
   border: 1px solid var(--border, #c8d6e3);
   border-radius: 8px;
 }
+#agent-draft-dialog {
+  width:min(1220px,calc(100vw - 24px)); height:min(880px,calc(100dvh - 24px));
+  max-height:calc(100dvh - 24px); padding:12px; border:1px solid var(--border);
+  border-radius:12px; color:var(--ink); background:var(--panel);
+}
+#agent-draft-dialog[open] { display:grid; grid-template-rows:auto auto minmax(0,1fr); gap:8px; }
+#agent-draft-dialog::backdrop { background:#132639a6; }
+#agent-draft-dialog > header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#agent-draft-heading { margin:0; font-size:1.15rem; }
+#agent-draft-help { margin:0; color:var(--muted); font-size:.875rem; }
+#agent-draft-view { min-width:0; min-height:0; }
+#agent-draft-view .de-print-control { display:none; }
+#agent-draft-view > .de-app { height:100% !important; min-height:0; max-height:none; }
+:root[data-appearance=dark] #agent-draft-view :is(.de-header,.de-reader-content,.de-status) {
+  --de-bg:var(--work-bg); --de-node:var(--panel); --de-ink:var(--ink); --de-muted:var(--muted); --de-line:var(--border);
+  color:var(--ink); background:var(--panel); border-color:var(--border);
+}
 .source-review-body #design-views img { display:block; width:100%; height:auto; object-fit:contain; }

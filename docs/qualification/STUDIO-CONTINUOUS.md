@@ -22,6 +22,8 @@ Against the annotations, the Batch lower bound on missing object, label and conn
 
 The separate first-draft Graphviz UML and state-machine holdouts kept all nine node anchors and shape classes in each case. The UML kept 4/11 links with zero false and 0/9 exact shorthand labels. The state graph kept 5/14 links with zero false and 8/9 exact labels. Both installed versions preserved exact native Save/Open. Curved paths, self-loops and semantic open heads remain under-recovered.
 
+Compact isolated U-shaped self-loops can now retain two measured ports on the same oval and their explicit editable path. An independent antialiased witness added one directed native loop and left its previous connector byte-exact. Save/Open and generated R and Python reconstructed the same document. Thirteen other frozen editable documents and three existing refusals were unchanged. The caption strokes touching both crowns in the original Graphviz state machine still prevent automatic promotion.
+
 ## Readability and reliability
 
 The [visual quality ledger](../../studio/QUALITY-LEDGER.md) preserves the paired joint-caption and fixed-frame pprof results, including the added layout time and small fitted labels that remain. A matched long-session harness can run keyboard selection, editing, Undo/Redo and save/reopen over 25–500 objects in a window held hidden. Rendering wait, model acknowledgment and process memory are reported separately.
@@ -29,6 +31,12 @@ The [visual quality ledger](../../studio/QUALITY-LEDGER.md) preserves the paired
 On a 500-object, 481-connector project, the baseline completed 12 label-edit, Undo/Redo and save/reopen cycles with exact retained geometry and connections. In 15 repeated host-only Undo/Redo pairs, reusing the retained base and comparing the exact edits reduced median time from 507 to 366 ms and the slowest observed pair from 518 to 397 ms. History saves also reuse the hashes of shared snapshots within each save. Independent saved-state checks include stale history refusal, amended camera state and signed zero. The baseline renderer private working memory grew from 129 to 295 MiB over the 12 cycles. This observation includes retained history, cached rendering state and unreclaimed allocations. A longer matched run is needed to distinguish them.
 
 The paired hidden Electron check also passed all 12 cycles and exact fresh-process reopening on each build. Median Undo/Redo acknowledgment fell from 769 to 694 ms and p95 fell from 852 to 763 ms. Edit acknowledgment was 193 to 203 ms median. The fresh open took 3.11 and 3.43 s. The renderer's final private memory was 306 and 391 MiB respectively in the paired runs. These endpoints do not identify retained state or a leak. The two-frame renderer wait was measured separately and depends on hidden Chromium scheduling.
+
+The installed candidate completed eight comparable edit and history cycles on an ungrouped 48-object, 69-connector diagram and retained exact geometry, relationships and saved state through fresh reopen. Median edit acknowledgment was 51 ms and the Undo/Redo pair was 164 ms. The observed mounted counts stayed at 15 nodes and 38 edges. The private memory sample rose from 69 to 171 MiB while the coarse JavaScript heap observation did not change. Attribution requires a separate precise heap and renderer lifetime check.
+
+The separate precise-heap run repeated the same 48-object schedule in a hidden process. After explicit collection, live JavaScript heap was 16.5 MB at the beginning and 21.1 MB after cycle eight. Committed JavaScript heap grew from 27.7 MB to 92.9 MB. The renderer process's private memory was 69 to 154 MiB and the mounted counts again stayed unchanged. This identifies committed heap capacity as a contributor. It does not establish a long-session allocation leak.
+
+The editor now receives its effective diagram once per host response. The authoritative base and history stay in the host. On the exact saved 500-node workload, serializing the former and new response shapes with the same lossless encoder reduced the combined project and diagram wire material from 1,821,012 to 911,348 bytes, excluding IPC headers.
 
 ## Live Assistant authoring
 
@@ -47,6 +55,10 @@ The [live authoring verifier](../../tools/verify_studio_live_authoring.mjs) keep
 
 A separate held-out 27-object maintenance brief omitted the connection count and used different relationship language. The local model twice returned real component names as groups and copied three prompt examples. Studio refused at inventory after 36.698 seconds and accepted no changes. This case keeps broader live semantic authoring open.
 
+The external follow-up repaired all 23 component names and four groups in one actual model call. The best of two relationship proposals contained 19 of 24 directions, five missing and one wrong. The controller refused the proposal. That experimental follow-up stays outside the shipped controller.
+
+**Inspect draft** opens the accepted native draft in an isolated reader before Apply. On a prepared 100-shape, 103-connection graph, keyboard Find selected a specific shape and zoomed from 0.15× to 1×. The active project stayed exact and Apply and project Undo preserved native data. A layered witness excluded hidden shapes and incident links from both its canvas and Find. Ordinary project Undo cleared stale controls. A stale host refusal moved focus to Run agent. [Packaged inspection witness](../../studio/verify-agent-inspection.cjs)
+
 ## Packaged Studio and Office
 
 The Windows packager now includes the prepared-topology worker. A fresh candidate compiled a four-object, two-link prepared draft through that installed worker. The worker runs beside the actual Studio runner. The bundled Python, R, and AWGenAI checks passed.
@@ -57,9 +69,15 @@ Actual PowerPoint 16 opened both the explicit 13-slide export and the deck produ
 
 The isolated runtime checks caught a missing R `zip` dependency when a tested R authoring workflow tried to write an editable deck. The qualified package includes the existing Windows R 4.5.2-compatible `zip` 2.3.3 library. The packager now fails its runtime probe unless the isolated R library can write and read a native PowerPoint package.
 
+The actual fallback HTML reader opened the Support detail and downloaded its vector SVG. Chrome printed all 13 pages with extractable titles, vector drawing operators and 51 valid internal PDF destinations. In the actual edited PowerPoint render, the Office reroute crosses a neighboring box. The attachment and edited shape remained native.
+
 ## Linked Motion
 
 The installed V8 witness exercises 381 editable shapes and 167 tracks across eight linked cylinder mechanisms. Independent rod, piston and valve checks passed at eight times across the configured RPM and timing range. Generated R and Python reconstructed the exact editable document, with binary64 values compared from persisted data. Three Chrome reader poses retained all 381 native SVG objects and 319 paths. The installed exporter produced a vector pose at 495°. Continuous authoring usability and MP4 export remain open. An FFmpeg encoder was unavailable in the tested installation.
+
+## Matched layout comparison
+
+The same 28-connector pprof call graph was rendered in a 1440 × 900 Chrome frame with DiagramEngine's fixed-frame reflow and the original DOT source through Graphviz 16.1.0. A common 3-unit path sampling pass found 19 unrelated crossing points in DiagramEngine and two in Graphviz. Minimum fitted type was 10.28 px and 5.60 px respectively. Native reflow fills the wider page and keeps larger text. The original Graphviz profile keeps sparser connectors and preserves its variable edge styling. Its installed solver reported fallback font metrics. These are measured output tradeoffs for this graph and source styling. Comparative authoring speed and independent human acceptance require separate evidence.
 
 ```powershell
 $env:DIAGRAMENGINE_PREVIEW_CHANNEL = 'chrome'

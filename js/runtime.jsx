@@ -1035,15 +1035,18 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
  const open=docked?shown:expanded;
  const names=useMemo(()=>docked&&open?new Map(layersOf(doc).map(layer=>[layer.id,layer.name])):null,[docked,open,doc.metadata]);
  const location=(kind,id)=>names?.get(layers?.[kind+'s'].get(key(id))?.layer??baseLayer);
- const nodes=useMemo(()=>open?new Map(doc.nodes.map(value=>[key(value.id),value])):null,[open,doc.nodes]);
+ const readerLayers=reader?layers:null;
+ const visibleNodes=useMemo(()=>readerLayers?doc.nodes.filter(node=>readerLayers.nodes.get(key(node.id)).visible):doc.nodes,[readerLayers,doc.nodes]);
+ const visibleEdges=useMemo(()=>readerLayers?doc.edges.filter(edge=>readerLayers.edges.get(key(edge.id)).visible):doc.edges,[readerLayers,doc.edges]);
+ const nodes=useMemo(()=>open?new Map(visibleNodes.map(value=>[key(value.id),value])):null,[open,visibleNodes]);
  const group=groupKey===null?null:nodes?.get(groupKey);
  const scope=group?.NodeParams.shape==='group'&&layers?.nodes.get(groupKey)?.editable!==false?group:null;
  const items=useMemo(()=>{
   if(!open)return [];
-  if(!scope)return [...doc.nodes.map(value=>({kind:'node',value})),...doc.edges.map(value=>({kind:'edge',value}))];
+  if(!scope)return [...visibleNodes.map(value=>({kind:'node',value})),...visibleEdges.map(value=>({kind:'edge',value}))];
 
   const children=new Map();
-  for(const node of doc.nodes){
+  for(const node of visibleNodes){
    if(node.NodeParams.parent===null)continue;
    const parent=key(node.NodeParams.parent);
    if(!children.has(parent))children.set(parent,[]);
@@ -1055,9 +1058,9 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
    members.add(id);
    for(const child of children.get(id)??[])pending.push(child);
   }
-  return [...doc.nodes.filter(node=>members.has(key(node.id))).map(value=>({kind:'node',value})),
-   ...doc.edges.filter(edge=>members.has(key(edge.source))&&members.has(key(edge.target))).map(value=>({kind:'edge',value}))];
- },[open,scope,doc.nodes,doc.edges]);
+  return [...visibleNodes.filter(node=>members.has(key(node.id))).map(value=>({kind:'node',value})),
+   ...visibleEdges.filter(edge=>members.has(key(edge.source))&&members.has(key(edge.target))).map(value=>({kind:'edge',value}))];
+ },[open,scope,visibleNodes,visibleEdges]);
  const matches=useMemo(()=>{
   const typed=docked&&query.trimStart().match(/^(?:(node|edge)\s+)?(number|string)\s+(.+)$/is);
   if(typed){
@@ -1152,7 +1155,7 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
    </div>
    <div ref={results} className="de-reader-list">{visible.map(({kind,value,compartment})=>{
     const label=kind==='edge'?connectionDisplayLabel(value,nodes):value.label||String(value.id);
-    const unavailable=docked&&layers?.[kind+'s'].get(key(value.id))?.editable===false;
+    const unavailable=(docked||reader)&&layers?.[kind+'s'].get(key(value.id))?.editable===false;
     return <article key={kind+key(value.id)}>
     <div className="de-find-result-actions">
      <button data-find-result title="Select and focus this object"
@@ -1175,13 +1178,13 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
       <span>{endpoint}: {label||typed}</span>{label&&<small>{typed}</small>}
      </button>;
     })}</div>}
-    {kind==='node'&&<IncidentConnections node={value} edges={doc.edges} nodes={nodes} reveal={reveal}/>}
+    {kind==='node'&&<IncidentConnections node={value} edges={visibleEdges} nodes={nodes} reveal={reveal}/>}
     <SuppliedProperties value={value} edge={kind==='edge'}/>
    </article>;})}</div>
   </div>;
  if(docked)return <section className="de-docked-explorer" aria-label="Find objects">{content}</section>;
  return <details className="de-reader-content" onToggle={event=>{if(event.target===event.currentTarget)setExpanded(event.currentTarget.open);}}>
-  <summary>{reader?'Explore diagram content':'Find in diagram'} - {doc.nodes.length} nodes, {doc.edges.length} connections</summary>
+  <summary>{reader?'Explore diagram content':'Find in diagram'} - {visibleNodes.length} nodes, {visibleEdges.length} connections</summary>
   {content}
  </details>;
 });
@@ -2874,7 +2877,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    selectNode={id=>{api.Select([id]);setActive({kind:'node',key:key(id)});}}
    canSelectNode={id=>canvasLayers?.nodes.get(key(id))?.editable!==false}
    download={(report,filename='bpmn-scenario.json')=>download(filename,stringifyData(report,2),'application/json')}/>;
- const printControl=<button {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>;
+ const printControl=<button className="de-print-control" {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>;
  const startFromTemplate=editable&&!d.nodes.length&&<button type="button" ref={templateTrigger} {...named("Start from template")}
   onClick={()=>{templateRevision.current=store.getRevision();templateDialog.current?.showModal();}}>Start from template</button>;
  const creationTools=<>{!desktopWorkspace&&startFromTemplate}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{desktopAuthor?({roundrect:'Rounded rectangle',ellipse:'Ellipse',diamond:'Diamond',document:'Document',database:'Database',group:'Group',image:'Image',note:'Note',rectangle:'Rectangle'}[v]||elementName(v)):v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button data-studio-command="Diagram" {...named("Add node",!editable||desktopWorkspace&&(!insertionLayer||!canInsertHere),{className:"de-primary",title:canInsertHere?undefined:"Open an editable diagram level before adding shapes"})} onClick={()=>createNode(shape)}>Add node</button>
@@ -3133,7 +3136,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   </div>
  </aside></>:properties}</div>
 
- {!desktopWorkspace&&<DiagramExplorer doc={d} reveal={reveal} reader={reader}/>}
+ {(!desktopWorkspace||reader)&&<DiagramExplorer doc={d} reveal={reveal} reader={reader} layers={canvasLayers}/>}
 
  {hubNodes&&<div className="de-context" aria-label="Connection detail"><span>{focusConnections?edges.length+' of '+d.edges.length+' connections shown. Search includes all connections.':d.edges.length+' connections available to the canvas.'}</span><button aria-pressed={showAllConnections} onClick={()=>setShowAllConnections(value=>!value)}>{showAllConnections?'Focus high-degree connections':'Show all connections'}</button></div>}
  <div className="de-status" role="status" aria-live="polite">{state.status}<span>{d.nodes.length} nodes | {d.edges.length} connections | revision {state.revision}</span></div>

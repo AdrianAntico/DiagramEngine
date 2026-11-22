@@ -53,10 +53,12 @@ const recent = async () => {
   return Array.isArray(paths) ? paths.filter(path => typeof path === "string" && path).slice(0, 8) : [];
 };
 function response() {
-  const {history, ...summary} = current.value;
+  // The editor gets the effective native document separately. Only the host
+  // needs the retained source base and journal to replay or persist revisions.
+  const {history, base, ...summary} = current.value;
   return {file, token: current.token, project: stringifyData(summary),
     diagram: stringifyData(effective(current.value)), dirty: changed,
-    hasManifestSource: Boolean(technicalSourceIdentity(summary.base)), ...historyStatus()};
+    hasManifestSource: Boolean(technicalSourceIdentity(base)), ...historyStatus()};
 }
 function emit(opened = false) { window.webContents.send("studio:project", {...response(), opened}); }
 function projectProgress(message) { window.webContents.send("studio:project-progress", message); }
@@ -115,6 +117,15 @@ async function retainEdit(value) {
 }
 function historyStatus() {
   return {undo: historyCursor > 0, redo: historyCursor < historyEntries.length};
+}
+
+function requireChangedAgentDraft(id) {
+  const draft = stagedAgent;
+  if (!draft || draft.id !== id || draft.snapshot !== current.value || draft.expected !== current.token || !draft.changed)
+    throw Error("The preview changed or is stale. Start a new run.");
+  if (draft.source && draft.source !== stagedBuild)
+    throw Error("The manifest review was replaced. Start a new run.");
+  return draft;
 }
 
 async function retainRevision(value, origin) {
@@ -886,14 +897,15 @@ app.whenReady().then(async () => {
       pendingOperator = false;
     }
   }, false);
+  request("inspectAgent", (id, expected) => {
+    if (expected !== current.token) throw Error("The preview changed or is stale. Start a new run.");
+    const {document} = requireChangedAgentDraft(id);
+    return stringifyData({...document, EditorParams: {...document.EditorParams, editable: false}});
+  });
   request("applyAgent", async id => {
-    const draft=stagedAgent;
-    if (!draft || draft.id!==id || draft.snapshot!==current.value || draft.expected!==current.token || !draft.changed)
-      throw Error("The preview changed or is stale. Start a new run.");
-    if (draft.source) {
-      if (draft.source!==stagedBuild) throw Error("The manifest review was replaced. Start a new run.");
+    const draft = requireChangedAgentDraft(id);
+    if (draft.source)
       await verifyReviewRevision(draft.source.start,draft.source.expected,draft.source.path,"manifest agent apply");
-    }
     const document = validate(draft.document);
     assertLayerEdit(effective(current.value),document);
     const next = updateVisual(draft.source?.result.proposal??current.value,document);

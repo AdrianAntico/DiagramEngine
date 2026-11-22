@@ -106,6 +106,7 @@
         </details>
       </details>
       <p id="operator-status" role="status"></p>
+      <button id="agent-inspect" type="button" aria-haspopup="dialog" aria-controls="agent-draft-dialog" hidden>Inspect draft</button>
       <button id="operator-apply" type="button" disabled>Apply edits</button>
       <button id="agent-export" type="button" hidden>Export prepared slides</button>
       <ul id="operator-preview" aria-label="Proposed changes" hidden></ul>
@@ -289,6 +290,14 @@
     </div>
   </section>
 </main>
+<dialog id="agent-draft-dialog" aria-labelledby="agent-draft-heading" aria-describedby="agent-draft-help">
+  <header>
+    <h2 id="agent-draft-heading" tabindex="-1">Inspect Assistant draft</h2>
+    <form method="dialog"><button type="submit">Close draft</button></form>
+  </header>
+  <p id="agent-draft-help">Read-only. Use Explore diagram content or Ctrl+F to find objects.</p>
+  <div id="agent-draft-view"></div>
+</dialog>
 <dialog id="reconstruction-label-dialog" aria-labelledby="reconstruction-label-heading">
     <h2 id="reconstruction-label-heading">Correct reconstruction label</h2>
     <p id="reconstruction-label-evidence"></p>
