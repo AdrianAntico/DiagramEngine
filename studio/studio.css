@@ -443,3 +443,33 @@ main[data-mode=reference] #code-pane { display:none; }
 #reconstruction-show-deferred { justify-self:start; }
 #reconstruction-review[hidden], #reconstruction-note-pages[hidden], #conversion-findings[hidden] { display:none; }
 #reconstruction-review-breakdown { flex-basis:100%; font-size:.85rem; font-weight:400; line-height:1.4; color:var(--muted); }
+.agent-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-block: 8px;
+}
+#operator-panel .agent-fields label { margin-top: 0; }
+.agent-renders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 12px;
+}
+.agent-renders figure {
+  flex: 1 1 min(100%, 22rem);
+  min-width: 0;
+  max-width: 32rem;
+  margin: 0;
+}
+.agent-renders figure:has(img[hidden]) { display: none; }
+.agent-renders figcaption { margin-bottom: 4px; }
+.agent-renders img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  border: 1px solid var(--border, #c8d6e3);
+  border-radius: 8px;
+}

@@ -178,9 +178,13 @@ This controlled Chrome comparison uses the [maintained Enterprise AI example](..
 
 In **Code** or **Split**, open **Assistant edits**, select the relevant objects, then open **Describe an edit**. Write what should change and choose **Preview request**. Review the proposed changes before selecting **Apply edits**. An exact quoted rename, declared fill, connection, or supported placement can use native operations without invoking a model.
 
-Choose **Assistant** from the toolbar to open the request editor. Start from a blank project to request new nodes and connections, or select the records an edit may touch. Choose an installed model in **Local model settings**. Studio uses AWGenAI to send this context to the chosen Ollama model on this computer. Review the native changes before choosing **Apply edits**. **Cancel inference** stops the active request. **Execution receipt** distinguishes native validation, goal checks, and observed results. Exact goal checks require the optional ReasoningIntelligence package. [AW provider and standalone runtime](../docs/architecture/AW-DUAL-HOST.md)
+Choose **Assistant** in the toolbar. Start with a blank project or select the objects the agent may change. In **Local model settings**, list available models and choose one. Describe the result you want, then choose **Run agent**. For a whole-diagram revision or a layout-only review, open **Agent task options**. For a supported vision model, enable **Let the local model inspect rendered images** to include a production render of the entire draft in its request.
 
-For a structured edit, copy the current editing context or paste an action or array from the [operator contract](../docs/OPERATOR.md). Choose **Preview edits** and review the changes. Apply records one undoable edit. A changed diagram requires a fresh editing context. [Integration and verification](../docs/architecture/INTELLIGENCE-INTEGRATION.md)
+Open **Compare rendered diagrams** to inspect the draft and **Execution receipt** to check the validation and quality measurements. **Apply edits** adds one undoable revision to the project. **Cancel inference** keeps the active diagram and stops the run. If a run prepared a publication, **Export prepared slides** opens a save dialog for the editable deck and its companion files.
+
+For a changed technical manifest, choose **Review updated manifest**, resolve any conflicts, then choose **Continue in Assistant**. Run a layout review of the prepared update and apply it when ready. The declarations and compatible canvas edits stay in the same undoable revision. [Standalone agent guide](AGENT.md)
+
+For a structured edit, open **Review a JSON edit plan**. Copy the current editing context or paste an action or array from the [operator contract](../docs/OPERATOR.md). Choose **Preview edits** and review the changes. Apply records one undoable edit. A changed diagram requires a fresh editing context. [Integration and verification](../docs/architecture/INTELLIGENCE-INTEGRATION.md)
 
 ## Build the portable folder
 

@@ -72,32 +72,58 @@
         <label for="operator-request">What should change?</label>
         <textarea id="operator-request" rows="3" maxlength="2000" placeholder='Rename "Review" to "Final review".'></textarea>
         <button id="operator-propose" type="button" disabled>Preview request</button>
+        <button id="agent-run" type="button" class="accent" disabled>Run agent</button>
         <button id="operator-cancel" type="button" hidden>Cancel inference</button>
         <p id="operator-strategy" role="status"></p>
+        <div id="agent-source-note" hidden>
+          <span>Prepared manifest update is included in the agent draft.</span>
+          <button id="agent-source-clear" type="button">Remove source update</button>
+        </div>
+        <details>
+          <summary>Agent task options</summary>
+          <div class="agent-fields">
+            <label>Task <select id="agent-task"><option value="author">Build or edit</option><option value="polish">Improve layout</option></select></label>
+            <label><input id="agent-whole" type="checkbox"> Whole diagram</label>
+            <label><input id="agent-vision" type="checkbox" disabled> Let the local model inspect rendered images</label>
+          </div>
+        </details>
         <details>
           <summary>Local model settings</summary>
-          <p>The Analytics Workstation provider service sends the request and selected records to Ollama on this computer. Choose an installed model to enable interpretation.</p>
-          <button id="operator-models" type="button">List local operator models</button>
-          <label>Operator model <select id="operator-model" disabled></select></label>
-          <label><input id="operator-advanced" type="checkbox"> Request advanced interpretation</label>
+          <p>Choose a local provider and installed model. When allowed, the selected vision model also receives the rendered diagram.</p>
+          <div class="agent-fields">
+            <label>Provider <select id="agent-provider"><option value="ollama">Ollama</option></select></label>
+            <label>Operator model <select id="operator-model" disabled></select></label>
+            <button id="operator-models" type="button">List local operator models</button>
+            <label><input id="operator-advanced" type="checkbox"> Request advanced interpretation</label>
+          </div>
         </details>
         <details id="operator-attempts-panel" hidden>
           <summary>Inspect model attempts</summary>
           <ol id="operator-attempts"></ol>
         </details>
       </details>
-      <p>Copy the current editing context or review a plan as JSON.</p>
-      <button id="operator-copy" type="button">Copy editing context</button>
-      <label for="operator-plan">Plan actions (JSON)</label>
-      <textarea id="operator-plan" rows="5" maxlength="65536" spellcheck="false"></textarea>
-      <button id="operator-review" type="button">Preview edits</button>
-      <button id="operator-apply" type="button" disabled>Apply edits</button>
       <p id="operator-status" role="status"></p>
+      <button id="operator-apply" type="button" disabled>Apply edits</button>
+      <button id="agent-export" type="button" hidden>Export prepared slides</button>
       <ul id="operator-preview" aria-label="Proposed changes" hidden></ul>
+      <details id="agent-comparison" hidden>
+        <summary>Compare rendered diagrams</summary>
+        <div class="agent-renders">
+          <figure><figcaption>Current diagram</figcaption><img id="agent-before" alt="Production render before the agent task" hidden></figure>
+          <figure><figcaption>Agent draft</figcaption><img id="agent-after" alt="Production render of the editable draft" hidden></figure>
+        </div>
+      </details>
       <p id="operator-goal-status" role="status"></p>
       <details id="operator-receipt" hidden>
         <summary>Execution receipt</summary>
         <pre id="operator-receipt-data"></pre>
+      </details>
+      <details id="operator-json">
+        <summary>Review a JSON edit plan</summary>
+        <button id="operator-copy" type="button">Copy editing context</button>
+        <label for="operator-plan">Plan actions (JSON)</label>
+        <textarea id="operator-plan" rows="5" maxlength="65536" spellcheck="false"></textarea>
+        <button id="operator-review" type="button">Preview edits</button>
       </details>
     </details>
     <div id="source"></div>
@@ -359,6 +385,7 @@
   </div>
   <footer class="source-review-choices">
     <button type="button" data-build-choice="cancel">Cancel review</button>
+    <button type="button" data-build-choice="assistant" hidden>Continue in Assistant</button>
     <button type="button" class="accent" data-build-choice="apply">Apply build as one edit</button>
   </footer>
   <div id="source-review-error" role="alert"></div>

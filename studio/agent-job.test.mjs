@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {build} from "esbuild";
+import {mkdtemp,rmdir,unlink,writeFile} from "node:fs/promises";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {fileURLToPath,pathToFileURL} from "node:url";
+
+const module = await build({stdin:{contents:`
+  export {evidencedRepairs,runStudioAgent} from "./studio/agent-job.mjs";
+  export {makeTemplate} from "./js/templates.js";
+  export {planOperatorActions} from "./js/operator.js";
+`,resolveDir:fileURLToPath(new URL("../",import.meta.url))},
+  platform:"node",format:"esm",bundle:true,write:false});
+const work=await mkdtemp(join(tmpdir(),"diagramengine-agent-test-"));
+const bundle=join(work,"agent.mjs");
+await writeFile(bundle,module.outputFiles[0].text);
+const {evidencedRepairs,runStudioAgent,makeTemplate,planOperatorActions}=await import(pathToFileURL(bundle));
+await unlink(bundle);
+await rmdir(work);
+
+const model = "fixture:1";
+const packet=(value,provider="ollama")=>({ok:true,provider,local:true,model,text:JSON.stringify(value),
+  finish_reason:"stop",usage:{input_tokens:1,output_tokens:2,total_duration_ns:3}});
+const call=(tool,args={})=>({tool,arguments:args});
+const png="iVBORw0KGgoAAAAAAAAAAA";
+
+function overlapping() {
+  const doc=makeTemplate("approval");
+  const [left,right]=doc.nodes;
+  right.NodeParams={...right.NodeParams,x:left.NodeParams.x,y:left.NodeParams.y};
+  return {doc,left,right,scope:{nodes:[right.id],edges:[]}};
+}
+
+test("a vision model sees production bytes and a measured native correction survives a refused edit",async()=>{
+  const {doc,left,right,scope}=overlapping(), original=structuredClone(doc);
+  const far=Math.max(...doc.nodes.map(node=>node.NodeParams.x+node.NodeParams.width))+100;
+  const responses=[
+    call("patch",{actions:[{action_type:"set_geometry",id:left.id,geometry:{x:999}}]}),
+    call("patch",{actions:[{action_type:"set_geometry",id:right.id,geometry:{x:far}}]}),
+    call("patch",{actions:[{action_type:"set_geometry",id:right.id,geometry:{x:left.NodeParams.x}}]}),
+    call("finish"),
+  ];
+  const phases=[], rendered=[];
+  const result=await runStudioAgent({document:doc,request:"Separate the overlapping selected node.",
+    model,provider:"ollama",selection:scope,whole:false,vision:true,refineOnly:true,
+    infer:async request=>{assert.deepEqual(request.images,[png]); return packet(responses.shift());},
+    capture:async ({document})=>{rendered.push(document.nodes[1].NodeParams.x);return {image:png,receipt:{image_sha256:String(rendered.length)}};},
+    onProgress:({phase})=>phases.push(phase)});
+  assert.deepEqual(doc,original);
+  assert.equal(result.receipt.initial.overlaps>=1,true);
+  assert.ok(result.receipt.final.overlaps < result.receipt.initial.overlaps);
+  assert.deepEqual(result.document.edges,doc.edges);
+  assert.deepEqual(result.document.nodes[0],left);
+  assert.equal(result.document.nodes[1].NodeParams.x,far);
+  assert.deepEqual(result.receipt.trace.map(item=>item.status),["refused","accepted","refused"]);
+  assert.equal(result.receipt.reason,"finished");
+  assert.equal(rendered.length,3);
+  assert.ok(phases.includes("inspect") && phases.includes("accepted"));
+});
+
+test("text construction and publication are native while the host alone owns export",async()=>{
+  const doc={...makeTemplate("approval","Intake"),nodes:[],edges:[]};
+  const replies=[{nodes:["Intake","Review"],connections:[[1,2]]},call("prepare_publication"),call("finish")];
+  const result=await runStudioAgent({document:doc,request:"Create an intake and review flow and prepare slides.",
+    model,provider:"lm_studio",selection:{nodes:[],edges:[]},whole:true,vision:false,
+    infer:async request=>{assert.equal(request.provider,"lm_studio");assert.equal(request.images,undefined);
+      return packet(replies.shift(),"lm_studio");},
+    capture:async ()=>({image:png,receipt:{image_sha256:"native"}})});
+  assert.equal(doc.nodes.length,0);
+  assert.equal(result.document.nodes.length,2);
+  assert.equal(result.document.edges.length,1);
+  assert.ok(result.publication.pages.length>=2);
+  assert.deepEqual(result.publication.pages.at(-1).nodes,result.document.nodes);
+});
+
+test("repeated invalid calls, wrong-provider receipts, and cancellation cannot replace the incumbent",async()=>{
+  const {doc,scope}=overlapping();
+  const args={document:doc,request:"Review this diagram.",model,provider:"ollama",selection:scope,whole:false,
+    vision:false,capture:async ()=>({image:png,receipt:{image_sha256:"baseline"}})};
+  const repeated=await runStudioAgent({...args,infer:async()=>packet(call("execute",{code:"forbidden"}))});
+  assert.equal(repeated.changed,false);
+  assert.equal(repeated.receipt.reason,"repeated_tool");
+  const wrong=await runStudioAgent({...args,maxTurns:1,infer:async()=>packet(call("finish"),"lm_studio")});
+  assert.equal(wrong.receipt.trace[0].status,"refused");
+  const signal=new AbortController();
+  await assert.rejects(runStudioAgent({...args,signal:signal.signal,
+    infer:async()=>{signal.abort(Error("canceled"));return packet(call("finish"));}}),/canceled/);
+});
+
+test("the retained native Operator geometry and scope also govern the agent",()=>{
+  const {doc,left,right,scope}=overlapping();
+  assert.throws(()=>planOperatorActions(doc,[{action_type:"set_geometry",id:right.id,geometry:{shape:"note"}}],
+    {scope}),/Unsupported operator field/);
+  assert.throws(()=>planOperatorActions(doc,[{action_type:"set_geometry",id:left.id,geometry:{x:12}}],{scope}),
+    /unselected/);
+});
+
+test("the repair menu addresses measured overlap without moving another node",()=>{
+  const {doc,left,right,scope}=overlapping();
+  const [repair]=evidencedRepairs(doc,scope);
+  assert.equal(repair.action.id,right.id);
+  const {document}=planOperatorActions(doc,[repair.action],{scope});
+  assert.deepEqual(document.nodes[0],left);
+  assert.deepEqual(document.edges,doc.edges);
+  assert.ok(document.nodes[1].NodeParams.x!==left.NodeParams.x||document.nodes[1].NodeParams.y!==left.NodeParams.y);
+});
+
+test("a locally prepared source revision enters detached refinement and remains optional until Apply",async()=>{
+  const {doc}=overlapping(), incoming=structuredClone(doc);
+  incoming.nodes[0].label="Updated from manifest";
+  const result=await runStudioAgent({document:doc,preparedDocument:incoming,request:"Inspect the source update.",
+    model,provider:"ollama",selection:{nodes:[],edges:[]},whole:true,vision:false,refineOnly:true,
+    infer:async()=>packet(call("finish")),
+    capture:async ()=>({image:png,receipt:{image_sha256:"capture"}})});
+  assert.equal(result.changed,true);
+  assert.equal(result.document.nodes[0].label,"Updated from manifest");
+  assert.notEqual(doc.nodes[0].label,incoming.nodes[0].label);
+  assert.equal(result.receipt.trace[0].tool,"prepared_source");
+});
+
+test("a lower route count cannot hide reduced production measurement coverage",async()=>{
+  const {doc,right,scope}=overlapping();
+  const far=Math.max(...doc.nodes.map(node=>node.NodeParams.x+node.NodeParams.width))+100;
+  const responses=[call("patch",{actions:[{action_type:"set_geometry",id:right.id,geometry:{x:far}}]}),call("finish")];
+  const result=await runStudioAgent({document:doc,request:"Separate the selected node.",
+    model,provider:"ollama",selection:scope,whole:false,vision:false,refineOnly:true,
+    infer:async ()=>packet(responses.shift()),
+    capture:async ({document})=>{
+      const moved=document.nodes[1].NodeParams.x===far;
+      return {image:png,receipt:{quality:{labels:doc.nodes.length,unassessed_clips:0,
+        routes_assessed:moved?1:2,routes_unsupported:moved?1:0,crossing_pairs:moved?0:1,
+        crossing_search_complete:true}}};
+    }});
+  assert.equal(result.changed,false);
+  assert.match(result.receipt.trace[0].message,/did not improve/);
+});
+
+test("a provider disconnect preserves the last verified candidate for review",async()=>{
+  const {doc,right,scope}=overlapping();
+  const far=Math.max(...doc.nodes.map(node=>node.NodeParams.x+node.NodeParams.width))+100;
+  let calls=0;
+  const result=await runStudioAgent({document:doc,request:"Separate the selected node.",
+    model,provider:"ollama",selection:scope,whole:false,vision:false,refineOnly:true,
+    infer:async ()=>{
+      if (calls++) throw Error("Transport disconnected");
+      return packet(call("patch",{actions:[{action_type:"set_geometry",id:right.id,geometry:{x:far}}]}));
+    },
+    capture:async ()=>({image:png,receipt:{image_sha256:"capture"}})});
+  assert.equal(result.changed,true);
+  assert.equal(result.document.nodes[1].NodeParams.x,far);
+  assert.equal(result.receipt.reason,"followup_unavailable");
+  assert.deepEqual(result.receipt.trace.map(item=>item.status),["accepted","refused"]);
+});
+
+test("moving a selected container requires selecting descendants whose world positions change",async()=>{
+  const doc=makeTemplate("approval");
+  const first=doc.nodes[0].id, second=doc.nodes[1].id;
+  const {document}=planOperatorActions(doc,[{action_type:"group",ids:[first,second],id:"container",label:"Container"}]);
+  const container=document.nodes.find(node=>node.id==="container");
+  const responses=[call("patch",{actions:[{action_type:"set_geometry",id:container.id,geometry:{x:container.NodeParams.x+60}}]}),
+    call("finish")];
+  const result=await runStudioAgent({document,request:"Move this container.",
+    model,provider:"ollama",selection:{nodes:[container.id],edges:[]},whole:false,vision:false,
+    infer:async ()=>packet(responses.shift()),capture:async ()=>({image:png,receipt:{image_sha256:"capture"}})});
+  assert.equal(result.changed,false);
+  assert.match(result.receipt.trace[0].message,/affected descendant/);
+});

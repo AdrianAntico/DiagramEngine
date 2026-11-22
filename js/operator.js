@@ -1,4 +1,4 @@
-import {arrange, clone, connectionContext, editSelection, equalNative, fail, group,
+import {align, arrange, clone, connectionContext, editSelection, equalNative, fail, fitLabels, group,
  immutableSnapshot, key, newEdge, newNode, schema, stringifyData, update} from './model';
 import {assertLayerEdit, layerView} from './desktop-layers';
 import {moveSection} from './process-edit';
@@ -24,6 +24,10 @@ const actions={
  add_connection:{required:['id','source','target'],optional:['label','source_port','target_port','routing','direction']},
  set_label:{required:['kind','id','label'],optional:[]},
  set_style:{required:['kind','ids','style'],optional:[]},
+ set_geometry:{required:['id','geometry'],optional:[]},
+ set_route:{required:['id','route'],optional:[]},
+ fit_labels:{required:['ids'],optional:[]},
+ align:{required:['ids','mode'],optional:[]},
  move_section:{required:['ids','parent','x','y'],optional:[]},
  group:{required:['ids','id','label'],optional:[]},
  arrange:{required:['ids'],optional:['fixed']}
@@ -137,7 +141,17 @@ function edit(doc,action,desktopWorkspace) {
   checkFields(action.style,[],Object.keys(schema.params[param]));
   return editSelection(doc,typedIds(action.ids),kind,{[param]:action.style});
  }
+ if(name==='set_geometry'||name==='set_route') {
+  const node=name==='set_geometry', values=node?action.geometry:action.route;
+  const fields=node?['x','y','width','height']:['routing','label_offset_x','label_offset_y'];
+  checkFields(values,[],fields);
+  if(!Object.keys(values).length)fail('Supply at least one field to change');
+  return editSelection(doc,[identity(action.id)],node?'node':'edge',
+   {[node?'NodeParams':'EdgeParams']:values});
+ }
  const ids=typedIds(action.ids);
+ if(name==='fit_labels')return fitLabels(doc,ids,{expandContainers:false});
+ if(name==='align')return align(doc,ids,action.mode);
  if(name==='group')return group(doc,ids,identity(action.id),labelText(action.label));
  if(name==='move_section') {
   if(!Number.isFinite(action.x)||!Number.isFinite(action.y))fail('Supply both finite section coordinates');
@@ -165,6 +179,30 @@ function changesBetween(before,after) {
  }
  return clone(changes);
 }
+
+export function planOperatorActions(doc,plan,{desktopWorkspace=false,scope}={}) {
+ if(!Array.isArray(plan)||!plan.length||plan.length>maxActions||stringifyData(plan).length>maxRequest)
+  fail('Supply 1 to '+maxActions+' bounded operator actions');
+ let next=doc;
+ for(const [i,action] of plan.entries()) {
+  if(!Object.hasOwn(actions,action?.action_type))
+   refusePlan('unknown_action','Action '+(i+1)+': Unknown operator action',{action_index:i,allowed_actions:Object.keys(actions)});
+  try {
+   const updated=immutableSnapshot(edit(next,action,desktopWorkspace),next);
+   if(desktopWorkspace)assertLayerEdit(next,updated);
+   next=updated;
+  } catch(error) {
+   refusePlan('invalid_action','Action '+(i+1)+': '+String(error.message).replace(/^DIAGRAMENGINE: /,''),
+    {action_index:i,action_type:action.action_type,fields:actions[action.action_type],identity:'Preserve string versus integer identity.'});
+  }
+ }
+ const changes=changesBetween(doc,next);
+ if(scope!==undefined)checkScope(scope,changes,doc);
+ return {document:next,changes};
+}
+
+export function operatorActionFields() { return clone(actions); }
+export {changesBetween as operatorChanges};
 
 const goalFields = {
  node:{label:node=>node.label,parent:node=>node.NodeParams.parent,shape:node=>node.NodeParams.shape,
@@ -283,23 +321,7 @@ export function createOperator(store,{engineId,desktopWorkspace,commit,history,e
   }
   if(operation==='preview') {
    staged=null;
-   if(!Array.isArray(request.actions)||!request.actions.length||request.actions.length>maxActions)
-    fail('Supply 1 to '+maxActions+' operator actions');
-   let next=doc;
-   for(const [i,action] of request.actions.entries()) {
-    if(!Object.hasOwn(actions,action?.action_type))
-     refusePlan('unknown_action','Action '+(i+1)+': Unknown operator action',{action_index:i,allowed_actions:Object.keys(actions)});
-    try {
-     const updated=immutableSnapshot(edit(next,action,desktopWorkspace),next);
-     if(desktopWorkspace)assertLayerEdit(next,updated);
-     next=updated;
-    } catch(error) {
-     refusePlan('invalid_action','Action '+(i+1)+': '+String(error.message).replace(/^DIAGRAMENGINE: /,''),
-      {action_index:i,action_type:action.action_type,fields:actions[action.action_type],identity:'Preserve string versus integer identity.'});
-    }
-   }
-   const changes=changesBetween(doc,next);
-   if(Object.hasOwn(request,'scope'))checkScope(request.scope,changes,doc);
+   const {document:next,changes}=planOperatorActions(doc,request.actions,{desktopWorkspace,scope:request.scope});
    const checks=Object.hasOwn(request,'checks')?clone(request.checks):null;
    const facts=checks===null?null:inspectFacts(checks,next,changes,'native-preview:'+state.revision);
    const initial=checks===null?null:inspectFacts(checks,doc,[],'native-before:'+state.revision);

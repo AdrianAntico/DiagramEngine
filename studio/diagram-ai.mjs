@@ -38,7 +38,7 @@ function receipt(response) {
     finishReason:response.finish_reason ?? null};
 }
 
-export async function requestDiagramProposal(infer, {request, context, model, feedback = null}, {signal} = {}) {
+export async function requestDiagramProposal(infer, {request, context, model, provider = "ollama", feedback = null}, {signal} = {}) {
   if (!text(request, requestLimit) || typeof model !== "string" || !modelId.test(model) ||
       !record(context?.actions) || !Array.isArray(context.records))
     throw Error("Choose a model and give a diagram request with a bounded native context.");
@@ -69,13 +69,13 @@ export async function requestDiagramProposal(infer, {request, context, model, fe
   ]).join("\n");
   if (new TextEncoder().encode(prompt).length > promptLimit)
     throw Error("The diagram request exceeds the local model prompt limit.");
-  const response = await infer({operation:"generate", model, prompt, format:"json",
+  const response = await infer({operation:"generate", model, ...(provider !== "ollama" && {provider}), prompt, format:"json",
     ...(creating && {max_tokens:384, context_window_tokens:2048})}, {signal});
   signal?.throwIfAborted();
   if (response?.ok === false && response.code === "INVALID_RESPONSE")
     return {error:"The local model did not return a complete JSON proposal."};
-  if (!response?.ok || response.model !== model || response.local !== true || response.provider !== "ollama")
-    return {error:"The selected local Ollama model is unavailable or did not complete the request."};
+  if (!response?.ok || response.model !== model || response.local !== true || response.provider !== provider)
+    return {error:"The selected local model is unavailable or did not complete the request."};
   const evidence = receipt(response);
   if (!text(response.text, outputLimit) ||
       (response.finish_reason != null && !["stop","validated_json"].includes(response.finish_reason)))

@@ -238,8 +238,17 @@ document.querySelector(".tabs").addEventListener("keydown", event => {
   controls[next].focus();
 });
 let projectActionPending = false;
+let agentSource;
 window.studio.onProjectProgress(message => { if (projectActionPending) status(message); });
-const sourceReview = bindSourceReview({nativeJSON, receive, status, diagnostic});
+const sourceReview = bindSourceReview({nativeJSON, receive, status, diagnostic, prepareAgent:id=>{
+  agentSource={id,revision:activeRevision};
+  byId("agent-source-note").hidden=false;
+  byId("agent-task").value="polish";
+  byId("agent-whole").checked=true;
+  byId("assistant").click();
+  operatorRequest.value="Inspect this source update and improve the layout while retaining its declared relationships.";
+  resetOperatorRequest();
+}});
 const designReview = bindDesignReview({mount, receive, status, diagnostic, prepare: async () => {
   await flushSource();
   await flushVisual();
@@ -522,12 +531,26 @@ const operatorCancel = byId("operator-cancel");
 const operatorAdvanced = byId("operator-advanced");
 const operatorStrategy = byId("operator-strategy");
 const operatorGoalStatus = byId("operator-goal-status");
+const agentProvider = byId("agent-provider");
+const agentRun = byId("agent-run");
+const agentVision = byId("agent-vision");
+const agentExport = byId("agent-export");
+let agentPublication;
+let agentRunning = false;
 let operatorContext, operatorDraft, operatorGoal, operatorPending = false;
 function clearOperatorPreview(message = "") {
   operatorDraft = undefined;
   operatorApply.disabled = true;
   operatorPreview.hidden = true;
   operatorPreview.replaceChildren();
+  agentExport.hidden=true;
+  agentPublication=undefined;
+  byId("agent-comparison").hidden = true;
+  for (const name of ["agent-before","agent-after"]) {
+    const image=byId(name);
+    image.hidden=true;
+    image.removeAttribute("src");
+  }
   operatorStatus.textContent = message;
 }
 function operatorMessage(error) {
@@ -568,6 +591,8 @@ function showOperatorPreview({context, result}, validation = null, run = null) {
 
 function refreshOperatorPropose() {
   operatorPropose.disabled = operatorPending || !operatorRequest.value.trim();
+  agentRun.disabled = operatorPending || !operatorRequest.value.trim() || !operatorModel.value;
+  agentVision.disabled = operatorPending || operatorModel.selectedOptions[0]?.dataset.vision!=="true";
   operatorCancel.hidden = !operatorPending;
 }
 operatorCancel.onclick = () => {
@@ -595,12 +620,100 @@ byId("operator-models").onclick = async () => {
   const button = byId("operator-models");
   button.disabled = true;
   try {
-    const models = await window.studio.reconstructionModels();
-    operatorModel.replaceChildren(new Option("Choose a local model", ""), ...models.map(model => new Option(model, model)));
+    const provider = agentProvider.value;
+    const providers = await window.studio.agentProviders();
+    if (providers.length)
+      agentProvider.replaceChildren(...providers.map(entry=>new Option(entry.label,entry.id)));
+    if (providers.some(entry=>entry.id===provider)) agentProvider.value=provider;
+    const models = await window.studio.agentModels(agentProvider.value);
+    operatorModel.replaceChildren(new Option("Choose a local model", ""), ...models.map(({id,vision}) => {
+      const option = new Option(id,id);
+      option.dataset.vision = String(vision);
+      return option;
+    }));
     operatorModel.disabled = !models.length;
     operatorStatus.textContent = models.length ? "Choose an installed local model." : "No installed local models were found.";
   } catch (error) { operatorStatus.textContent = operatorMessage(error); }
   finally { button.disabled = false; refreshOperatorPropose(); }
+};
+agentProvider.addEventListener("change",() => {
+  operatorModel.replaceChildren();
+  operatorModel.disabled = true;
+  resetOperatorRequest();
+  byId("operator-models").click();
+});
+byId("agent-source-clear").onclick=()=>{
+  agentSource=undefined;
+  byId("agent-source-note").hidden=true;
+  clearOperatorPreview();
+};
+window.studio.onAgentProgress(({message}) => {
+  if (agentRunning && typeof message==="string") operatorStatus.textContent=message;
+});
+agentRun.onclick = async () => {
+  if (operatorPending) return;
+  if (agentSource && agentSource.revision!==activeRevision) {
+    byId("agent-source-clear").click();
+    operatorStatus.textContent="The project changed. Review the updated manifest again.";
+    return;
+  }
+  const payload={request:operatorRequest.value,model:operatorModel.value,provider:agentProvider.value,
+    whole:byId("agent-whole").checked,vision:agentVision.checked && !agentVision.disabled,
+    refineOnly:byId("agent-task").value==="polish",sourceRevision:agentSource?.id??null};
+  clearOperatorPreview("Preparing the agent task…");
+  showOperatorReceipt(null);
+  operatorPending = agentRunning = operatorReview.disabled = true;
+  refreshOperatorPropose();
+  try {
+    await flushSource();
+    await flushVisual();
+    await flushContext();
+    const inspected=mount.diagramEngine.Inspect();
+    const result=await window.studio.runAgent(token,{...payload,selection:inspected.selection});
+    if (operatorRequest.value!==payload.request || operatorModel.value!==payload.model || !operatorPanel.open) return;
+    showOperatorReceipt(result.receipt);
+    for (const name of ["before","after"]) {
+      const image=byId("agent-"+name);
+      if (result[name]) {
+        image.src="data:image/png;base64,"+result[name];
+        image.hidden=false;
+      }
+    }
+    const comparison=byId("agent-comparison");
+    comparison.hidden=!(result.before||result.after);
+    comparison.open=true;
+    if (result.publicationReady) {
+      agentPublication=result.id;
+      agentExport.hidden=false;
+    }
+    if (result.changed) {
+      operatorDraft = {agentId:result.id};
+      operatorApply.disabled=false;
+      operatorStatus.textContent=["provider_refused","followup_unavailable"].includes(result.receipt.reason)
+        ? "Follow-up inference stopped. Review the last validated draft before applying."
+        : result.motionChanged ? "Review the draft and its native Motion changes before applying."
+        : "Agent draft ready. Review the rendered diagram before applying.";
+    } else {
+      const last=result.receipt.trace.at(-1);
+      operatorStatus.textContent=result.publicationReady ? "The publication draft is ready for review." :
+        last?.code ? last.message :
+        "The agent found no applicable change to keep.";
+    }
+  } catch (error) { clearOperatorPreview(operatorMessage(error)); }
+  finally {
+    operatorPending = agentRunning = operatorReview.disabled = false;
+    refreshOperatorPropose();
+  }
+};
+agentExport.onclick=async () => {
+  if (!agentPublication) return;
+  agentExport.disabled=true;
+  try {
+    await flushSource();
+    await flushVisual();
+    if (await window.studio.exportAgent(agentPublication)) operatorStatus.textContent="Published editable PowerPoint slides.";
+  } catch(error) { operatorStatus.textContent=operatorMessage(error); }
+  finally { agentExport.disabled=false; }
 };
 const strategyNames = {
   deterministic:"Native execution", local:"Local interpretation", reasoning:"Local interpretation with goal checks",
@@ -613,10 +726,12 @@ function showOperatorReceipt(data) {
 }
 async function prepareOperatorRequest() {
   if (operatorPending) return;
-  const request = operatorRequest.value, model = operatorModel.value, advanced = operatorAdvanced.checked;
+  const request = operatorRequest.value, model = operatorModel.value, provider = agentProvider.value;
+  const advanced = operatorAdvanced.checked && provider==="ollama";
   const draftText = operatorText.value;
   const stillRequested = () => operatorPanel.open && request === operatorRequest.value &&
-    model === operatorModel.value && advanced === operatorAdvanced.checked && draftText === operatorText.value;
+    model === operatorModel.value && provider===agentProvider.value &&
+    advanced === (operatorAdvanced.checked && provider==="ollama") && draftText === operatorText.value;
   const attempts = byId("operator-attempts");
   const attemptsPanel = byId("operator-attempts-panel");
   const started = performance.now();
@@ -659,7 +774,8 @@ async function prepareOperatorRequest() {
       await proposeEdits(api, intake, {request, model,
       intention, guide:{enabled:!intention,goals:intention?2:1},
       evaluate,
-      propose: payload => window.studio.operatorPropose(decision.strategy==="advanced"?{...payload,profile:"advanced"}:payload),
+      propose: payload => window.studio.operatorPropose({...payload,provider,
+        ...(decision.strategy==="advanced" && {profile:"advanced"})}),
       onAttempt: attempt => {
         run.model_calls = attempt;
         run.corrections = attempt - 1;
@@ -777,6 +893,21 @@ operatorApply.onclick = async () => {
   refreshOperatorPropose();
   operatorApply.disabled = true;
   try {
+    if (draft.agentId) {
+      await flushSource();
+      await flushVisual();
+      await flushContext();
+      const publication=agentPublication;
+      await window.studio.applyAgent(draft.agentId);
+      agentSource=undefined;
+      byId("agent-source-note").hidden=true;
+      clearOperatorPreview("Agent draft applied. Use Undo to restore the prior diagram.");
+      if (publication) {
+        agentPublication=publication;
+        agentExport.hidden=false;
+      }
+      return;
+    }
     const {context,result} = mount.diagramEngine.Operator({operation: "apply",expected:draft.expected,preview_id:draft.preview_id});
     operatorContext = context;
     await pending;

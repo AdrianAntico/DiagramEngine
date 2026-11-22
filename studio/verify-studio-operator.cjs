@@ -71,6 +71,7 @@ if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE 
     }
     await button("Code").click();
     await review.click();
+    await page.getByText("Review a JSON edit plan",{exact:true}).click();
     // Inspect the exact payload without disturbing the workstation clipboard.
     const selected = second ? [node.id, second.id] : [node.id];
     await page.evaluate(ids => {

@@ -199,9 +199,9 @@ export async function reconstructionModels(visionOnly = false) {
   return parseData((await runDiagramTool("diagramengine.vision", args, {timeout: 10000})).stdout);
 }
 
-async function operatorTool(module, payload, args = [], signal) {
+async function operatorTool(module, payload, args = [], signal, {limit = 256 * 1024, timeout = 85000} = {}) {
   const data = stringifyData(payload);
-  if (Buffer.byteLength(data) > 256 * 1024) throw Error("The local operator context exceeds 256 KiB.");
+  if (Buffer.byteLength(data) > limit) throw Error("The local request exceeds the permitted size.");
   const work = await mkdtemp(join(tmpdir(), "diagramengine-operator-"));
   const cancellation = join(work, "cancel");
   let cancellationWrite;
@@ -212,7 +212,7 @@ async function operatorTool(module, payload, args = [], signal) {
     if (signal?.aborted) throw Error("Local inference was canceled.");
     signal?.addEventListener("abort", cancel, {once: true});
     await runDiagramTool(module, [input, output, ...args, ...(signal ? ["--cancel-file", cancellation] : [])],
-      {timeout: 85000, cwd: work});
+      {timeout, cwd: work});
     if (signal?.aborted) throw Error("Local inference was canceled.");
     const result = await readBoundedFile(output, 1024 * 1024, "Local operator response");
     return parseData(new TextDecoder("utf-8", {fatal: true}).decode(result));
@@ -223,7 +223,10 @@ async function operatorTool(module, payload, args = [], signal) {
   }
 }
 export const operatorProposal = (payload, signal) => operatorTool("diagramengine.operator_inference", payload, [], signal);
-export const requestAWInference = (request, {signal} = {}) => operatorTool("diagramengine.host_inference", request, [], signal);
+export const requestAWInference = (request, {signal} = {}) => operatorTool("diagramengine.host_inference", request, [], signal,
+  {limit: 4 * 1024 * 1024});
+export const inspectAgentRender = (request, {signal} = {}) => operatorTool("diagramengine.studio_agent_visual",
+  request, [], signal, {limit: 2 * 1024 * 1024, timeout: 26000});
 export const operatorCheckIntent = payload => operatorTool("diagramengine.operator_intent", payload);
 export const operatorSelectStrategy = payload => operatorTool("diagramengine.operator_intent", payload, ["--select-strategy"]);
 
@@ -538,6 +541,18 @@ export async function publishPowerPoint(output, companionSuffixes, render) {
   } finally {
     await rm(work, {recursive: true, force: true});
   }
+}
+
+export async function exportAgentPublication(document, output) {
+  await publishPowerPoint(output, [".diagram.json",".slides.json",".html"], async (work, staged) => {
+    const input=join(work,"publication.json");
+    await writeFile(input,stringifyData(document),{flag:"wx"});
+    const program="from pathlib import Path; from diagramengine import Export, Open; import sys; " +
+      "document=Open(sys.argv[1]); output=Path(sys.argv[2]); Export(document, output, format='pptx'); " +
+      "Export(document, output.with_suffix('.html'), mode='reader')";
+    await runInterpreter("python",["-c",program,input,staged],
+      {timeout:60000,windowsHide:true,maxBuffer:1024*1024,cwd:work});
+  });
 }
 
 const multiscalePowerPoint = `import json

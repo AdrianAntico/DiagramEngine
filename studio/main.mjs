@@ -8,8 +8,9 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, projectSaveName, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict, sameReconstructionSource} from "./project.mjs";
 import {writeHandoff, previewAdoption, readText, replaceDiagram, verifyHandoff} from "./handoff.mjs";
 import {readClipboardReference, readReferenceFiles} from "./references.mjs";
-import {buildSource, requireBuildSource, exportPowerPoint, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, exportAgentPublication, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, inspectAgentRender, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
 import {requestDiagramProposal} from "./diagram-ai.mjs";
+import {runStudioAgent} from "./agent-job.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
 import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
@@ -20,7 +21,7 @@ let window, file, current, subscription, timer, ready = false, changed = false, 
 let serial = Promise.resolve();
 let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame, stagedBuild;
 let pendingDesign = false, stagedDesign, pendingDependencies = false;
-let optimizationJob, operatorController;
+let optimizationJob, operatorController, agentWorking, stagedAgent;
 function enqueue(action) {
   const next = serial.then(action);
   serial = next.catch(() => {});
@@ -106,6 +107,7 @@ async function checkpoint(value = current.value) {
 async function retainEdit(value) {
   if (value === current.value) return false;
   await checkpoint(value);
+  agentWorking?.abort("stale_revision");
   current.value = value;
   changed = true;
   return true;
@@ -145,6 +147,8 @@ function restoreJournal(history) {
 }
 
 async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
+  agentWorking?.abort("stale_revision");
+  stagedAgent = undefined;
   const savedHistory = takeJournal(loaded);
   if (broadcast) {
     stagedReconstruction = undefined;
@@ -777,6 +781,93 @@ app.whenReady().then(async () => {
     return writeHandoff(current.value, folder, mode);
   });
   request("reconstructionModels", reconstructionModels, false);
+  request("agentProviders", async () => {
+    const result = await requestAWInference({operation:"providers"});
+    if (!result?.ok || !Array.isArray(result.providers)) throw Error("Installed provider discovery is unavailable.");
+    const labels = {ollama:"Ollama",lm_studio:"LM Studio"};
+    return result.providers.filter(entry=>Object.hasOwn(labels,entry?.id) && entry.local===true)
+      .map(entry=>({id:entry.id,label:labels[entry.id],available:entry.available===true}));
+  }, false);
+  request("agentModels", async provider => {
+    if (!["ollama","lm_studio"].includes(provider)) throw Error("Choose a configured local provider.");
+    const result = await requestAWInference({operation:"models",provider});
+    if (!result?.ok || result.local!==true || result.provider!==provider || !Array.isArray(result.models))
+      throw Error("The selected local provider is unavailable.");
+    return result.models.filter(entry=>typeof entry?.id==="string" && entry.id.length<=120)
+      .slice(0,250).map(({id,vision})=>({id,vision:vision===true}));
+  }, false);
+  request("runAgent", async (expected, payload) => {
+    if (expected !== current.token) throw Error("The project changed before starting the agent.");
+    if (pendingReconstruction || pendingOperator || pendingDesign) throw Error("Finish the active Studio operation first.");
+    if (!payload || typeof payload!=="object" || Array.isArray(payload))
+      throw Error("Provide a local model and agent task.");
+    const {request:instruction,provider,model,selection,whole,vision,refineOnly,sourceRevision=null} = payload;
+    const snapshot = current.value, controller = new AbortController();
+    const prepared=sourceRevision===null ? null : stagedBuild;
+    if (sourceRevision!==null && (!prepared || prepared.id!==sourceRevision || prepared.kind!=="manifest" ||
+        !prepared.result.proposal || !whole || !refineOnly))
+      throw Error("Choose the prepared manifest update in Whole diagram layout review.");
+    stagedAgent = undefined;
+    pendingOperator = true;
+    operatorController = agentWorking = controller;
+    try {
+      if (prepared) await verifyReviewRevision(prepared.start,prepared.expected,prepared.path,"manifest agent review");
+      if (vision) {
+        const available=await requestAWInference({operation:"models",provider},{signal:controller.signal});
+        if (!available.ok || available.provider!==provider || available.local!==true ||
+            !available.models?.some(entry=>entry.id===model && entry.vision===true))
+          throw Error("Choose a verified local vision model to inspect rendered images.");
+      }
+      const result = await runStudioAgent({document:effective(snapshot),request:instruction,provider,model,selection,
+        whole,vision,refineOnly,preparedDocument:prepared ? effective(prepared.result.proposal) : null,
+        infer:requestAWInference,capture:inspectAgentRender,signal:controller.signal,
+        onProgress:progress=>{
+          if (current.value!==snapshot || current.token!==expected || window.isDestroyed()) controller.abort("stale_revision");
+          else window.webContents.send("studio:agent-progress",progress);
+        }});
+      if (current.value!==snapshot || current.token!==expected) throw Error("The project changed during the run.");
+      const id = randomUUID();
+      stagedAgent = {id,snapshot,expected,document:result.document,changed:result.changed,publication:result.publication,
+        source:prepared};
+      return {id,changed:result.changed,before:result.before,after:result.after,receipt:result.receipt,
+        changedRecords:result.changes.length,motionChanged:result.motionChanged,publicationReady:Boolean(result.publication)};
+    } catch (error) {
+      if (controller.signal.reason==="stale_revision") throw Error("The project changed during the run. Your current edits remain open.");
+      if (controller.signal.aborted) throw Error("Agent run canceled.");
+      throw error;
+    } finally {
+      operatorController = agentWorking = undefined;
+      pendingOperator = false;
+    }
+  }, false);
+  request("applyAgent", async id => {
+    const draft=stagedAgent;
+    if (!draft || draft.id!==id || draft.snapshot!==current.value || draft.expected!==current.token || !draft.changed)
+      throw Error("The preview changed or is stale. Start a new run.");
+    if (draft.source) {
+      if (draft.source!==stagedBuild) throw Error("The manifest review was replaced. Start a new run.");
+      await verifyReviewRevision(draft.source.start,draft.source.expected,draft.source.path,"manifest agent apply");
+    }
+    const document = validate(draft.document);
+    assertLayerEdit(effective(current.value),document);
+    const next = updateVisual(draft.source?.result.proposal??current.value,document);
+    await retainRevision(next,draft.source?"build":"diagram");
+    if (draft.source) stagedBuild=undefined;
+    if (draft.publication) stagedAgent={...draft,snapshot:current.value,changed:false};
+    else stagedAgent=undefined;
+    emit();
+    return true;
+  });
+  request("exportAgent", async id => {
+    const draft=stagedAgent;
+    if (!draft?.publication || draft.id!==id || draft.snapshot!==current.value || draft.expected!==current.token)
+      throw Error("Prepare a publication for the current revision first.");
+    const selected=await dialog.showSaveDialog(window,{title:"Export prepared slides",defaultPath:"diagram-publication.pptx",
+      filters:[{name:"Editable PowerPoint",extensions:["pptx"]}]});
+    if (selected.canceled || !selected.filePath) return false;
+    await exportAgentPublication(draft.publication,selected.filePath);
+    return true;
+  });
   request("parseOperatorActions", value => {
     if (typeof value !== "string" || value.length > 65536) throw Error("Use at most 65,536 JSON text code units.");
     const payload = parseData(value);
@@ -789,7 +880,8 @@ app.whenReady().then(async () => {
     const controller = new AbortController();
     operatorController = controller;
     try {
-      if (payload?.profile === "advanced" || (payload?.feedback && payload?.context?.records?.length))
+      if ((payload?.provider ?? "ollama")==="ollama" &&
+          (payload?.profile === "advanced" || (payload?.feedback && payload?.context?.records?.length)))
         return await operatorProposal(payload, controller.signal);
       return await requestDiagramProposal(requestAWInference, payload, {signal:controller.signal});
     } finally {

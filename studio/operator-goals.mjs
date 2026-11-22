@@ -140,6 +140,9 @@ export function mapActionReferences(action, map) {
   switch (action.action_type) {
     case "set_label": field("id",next.kind); break;
     case "set_style": many("ids",next.kind); break;
+    case "set_geometry": field("id","node"); break;
+    case "set_route": field("id","edge"); break;
+    case "fit_labels": case "align": many("ids","node"); break;
     case "add_node": field("parent","node"); break;
     case "add_connection": field("source","node"); field("target","node"); break;
     case "move_section": field("parent","node"); many("ids","node"); break;

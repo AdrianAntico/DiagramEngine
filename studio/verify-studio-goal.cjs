@@ -65,6 +65,7 @@ const scenario = exact ? {
     const refused = attempts.find(attempt=>attempt.intent?.status==="contradicted");
     if (refused) assert.equal(refused.feedback.code,"goal_parent_mismatch");
     const plan = page.getByLabel("Plan actions (JSON)",{exact:true});
+    await page.getByText("Review a JSON edit plan",{exact:true}).click();
     const admitted = await plan.inputValue();
     const manual = JSON.parse(admitted);
     delete manual.find(action=>action.action_type==="add_node").parent;

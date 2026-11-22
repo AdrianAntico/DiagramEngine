@@ -1,4 +1,4 @@
-export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
+export function bindSourceReview({nativeJSON, receive, status, diagnostic, prepareAgent}) {
   const byId = id => document.getElementById("source-review" + (id ? "-" + id : ""));
   const dialog = byId("");
   const views = [byId("current"), byId("next")];
@@ -55,6 +55,7 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
       const choice = button.dataset.buildChoice;
       button.disabled = !!busy || (choice === "apply" && !draft?.ready);
       if (choice === "visual") button.hidden = !draft?.conflict?.keepCanvas;
+      if (choice === "assistant") button.hidden = !draft?.ready || draft.kind!=="manifest";
     }
   }
 
@@ -141,6 +142,14 @@ export function bindSourceReview({nativeJSON, receive, status, diagnostic}) {
 
   async function choose(choice) {
     if (busy || !draft) return;
+    if (choice==="assistant") {
+      if (!draft.ready || draft.kind!=="manifest") return;
+      const {id}=draft;
+      draft=null;
+      dialog.close();
+      prepareAgent(id);
+      return;
+    }
     busy = true;
     updateActions();
     try {
