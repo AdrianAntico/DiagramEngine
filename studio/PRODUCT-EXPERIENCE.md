@@ -27,7 +27,7 @@ The revised first launch exposed all three start actions and Open project. Each 
 
 ## Packaged verification
 
-The workspace driver keeps a hit-testable shape label in Diagram at all five requested sizes, from 1,920 × 1,080 to 620 × 720 CSS pixels, at a 1.25 device scale. Changing dock tabs preserves selection and the native document. Source and inspector panels scroll independently. The workspace, manual editing, and nested-group drivers cover undo/redo, reopening, native export, signed zero, adjacent binary64 precision, and distinct numeric and string object identities. A separate installed Python and R run reconstructed the exported pipeline from public constructor source, including its named port attachments. The desktop export produced six diagram shapes, three editable caption shapes, and five attached native PowerPoint connectors. A loopback browser embedding check also passed create, edit, save, reopen, and stale-revision refusal.
+The workspace driver keeps a hit-testable shape label in Diagram at all five requested sizes, from 1,920 × 1,080 to 620 × 720 CSS pixels, at a 1.25 device scale. Changing dock tabs preserves selection and the native document. Source and inspector panels scroll independently. The workspace, manual editing, and nested-group drivers cover undo/redo, reopening, native export, signed zero, adjacent binary64 precision, and distinct numeric and string object identities. The manual driver also changes a width and arrowhead through Properties, groups two distinct typed shapes through Organize selection, and undoes each edit back to the exact prior document. A separate installed Python and R run reconstructed the exported pipeline from public constructor source, including its named port attachments. The desktop export produced six diagram shapes, three editable caption shapes, and five attached native PowerPoint connectors. A loopback browser embedding check also passed create, edit, save, reopen, and stale-revision refusal.
 
 The local paste-to-diagram workflow produced four editable shapes and three directed connectors. One trace reached its initial draft after 3.90 s and its editable result after 13.19 s. It passed draft edit, apply without a modal, Undo/Redo, SVG export, and exact fresh-process reopen. The dense case produced a useful partial draft of 27 shapes with zero confirmed connectors. Connector recognition on that input remains open.
 
@@ -41,6 +41,7 @@ node studio/verify-start-experience.cjs PORTABLE EVIDENCE candidate
 node studio/verify-manual-authoring.cjs PORTABLE EVIDENCE
 node studio/verify-workspace.cjs PORTABLE EVIDENCE 1.25
 node studio/verify-group-content-edit.cjs PORTABLE EVIDENCE tests/fixtures/publication-nested.json
+node studio/verify-connected.cjs PORTABLE EVIDENCE
 node studio/verify-draft-protection.cjs PORTABLE EVIDENCE tests/fixtures/reconstruction-flowchart.png tests/fixtures/artifact-release-review.json
 node studio/verify-direct-reconstruction.cjs ELECTRON_EXE EVIDENCE tests/fixtures/reconstruction-flowchart.png DENSE_IMAGE
 node studio/verify-professional-workflows.cjs PORTABLE EVIDENCE candidate process

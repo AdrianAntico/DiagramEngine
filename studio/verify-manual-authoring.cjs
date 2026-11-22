@@ -163,7 +163,17 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
       const panel=document.querySelector('#diagram [data-workspace-panel="properties"]');
       return panel.scrollTop===0&&panel.querySelector('textarea[aria-label="Label"]')?.value==="Validate schema";
     });
-    assert.ok(await sizeControls.getByRole("spinbutton",{name:"Width",exact:true}).isVisible());
+    const widthField=sizeControls.getByRole("spinbutton",{name:"Width",exact:true});
+    const previousSize=await state();
+    const width=previousSize.nodes[1].NodeParams.width+24;
+    await widthField.fill(String(width));
+    await properties.getByRole("button",{name:"Apply properties",exact:true}).click();
+    await page.waitForFunction(value=>document.getElementById("diagram").diagramEngine.Save().nodes[1].NodeParams.width===value,width);
+    assert.deepEqual((await state()).edges,previousSize.edges);
+    await button("Undo project edit").click();
+    await page.waitForFunction(value=>document.getElementById("diagram").diagramEngine.Save().nodes[1].NodeParams.width===value,
+      previousSize.nodes[1].NodeParams.width);
+    assert.deepEqual(await state(),previousSize);
     await button("Hide panel").click();
     await page.locator(".de-inspector").waitFor({state:"hidden"});
     await select(["1", before.nodes[2].id]);
@@ -206,7 +216,15 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     await select([], [before.edges[0].id]);
     const arrows=properties.getByRole("group",{name:"Arrows",exact:true});
     assert.ok(await arrows.getByRole("combobox",{name:"Arrow direction",exact:true}).isVisible());
-    assert.ok(await arrows.getByRole("combobox",{name:"Arrowhead",exact:true}).isVisible());
+    const arrowhead=arrows.getByRole("combobox",{name:"Arrowhead",exact:true});
+    await arrowhead.selectOption("circle");
+    await properties.getByRole("button",{name:"Apply properties",exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById("diagram").diagramEngine.Save().edges[0].EdgeParams.arrowhead==="circle");
+    const arrowEdit=(await state()).edges[0];
+    assert.deepEqual(arrowEdit,{...copied.edges[0],EdgeParams:{...copied.edges[0].EdgeParams,arrowhead:"circle"}});
+    await button("Undo project edit").click();
+    await page.waitForFunction(()=>document.getElementById("diagram").diagramEngine.Save().edges[0].EdgeParams.arrowhead==="triangle");
+    assert.deepEqual(await state(),copied);
     await openCanvasTools();
     await button("Copy appearance").press("Enter");
     await select([], [before.edges[1].id]);
@@ -217,6 +235,19 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     assert.equal(afterEdge.edges[1].EdgeStyleParams.dash, "dashed");
     assert.deepEqual(afterEdge.edges.map(({EdgeStyleParams,...record})=>record), before.edges.map(({EdgeStyleParams,...record})=>record));
     assert.deepEqual(afterEdge.nodes, copied.nodes);
+
+    await select([1,"1"]);
+    await button("Organize selection").press("Enter");
+    await organization.getByRole("button",{name:"Group",exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById("diagram").diagramEngine.Save().nodes.length===5);
+    const grouping=await state();
+    const newGroup=grouping.nodes.find(node=>!afterEdge.nodes.some(prior=>prior.id===node.id));
+    assert.equal(newGroup.NodeParams.shape,"group");
+    assert.deepEqual(grouping.nodes.filter(node=>node.NodeParams.parent===newGroup.id).map(node=>node.id),[1,"1"]);
+    assert.deepEqual(grouping.edges,afterEdge.edges);
+    await button("Undo project edit").click();
+    await page.waitForFunction(()=>document.getElementById("diagram").diagramEngine.Save().nodes.length===4);
+    assert.deepEqual(await state(),afterEdge);
 
     await size(680, 720);
     await select(["1"]);
@@ -268,6 +299,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-manual-authoring.
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({folder, hidden:true, sizes:[1330,680], presets:4, template:true, inspectorReveal:true,propertyScrollFollowsTarget:true,focusedFieldClearsStickyFooter:true,
       sampleProject:true, multiPageSmoke:true, typedSelection:true,
+      editedWidthAndArrowhead:true, groupedTypedShapes:true,
       signedZero:true, exactBinary64:true, attachedPorts:true, hostUndoRedo:true, reopened:true, export:true}, null, 2));
   } finally {
     clearTimeout(watchdog);
