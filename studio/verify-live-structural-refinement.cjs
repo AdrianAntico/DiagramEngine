@@ -158,7 +158,12 @@ async function verify() {
     await page.getByText("Diagram exported.", {exact:true}).waitFor();
     const deck = unzipSync(await readFile(files.deck));
     const slide = Buffer.from(deck["ppt/slides/slide1.xml"]).toString("utf8");
-    assert.ok([...slide.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(match => match[1]).join(" ").includes(editedLabel));
+    const deckLabels = await page.evaluate(xml => {
+      const slide = new DOMParser().parseFromString(xml, "application/xml");
+      const drawingNamespace = "http://schemas.openxmlformats.org/drawingml/2006/main";
+      return [...slide.getElementsByTagNameNS(drawingNamespace, "t")].map(node => node.textContent);
+    }, slide);
+    assert.ok(deckLabels.includes(editedLabel));
     assert.equal([...slide.matchAll(/<p:grpSp>/g)].length, expectedGroups);
     assert.equal([...slide.matchAll(/<p:cxnSp>/g)].length, applied.edges.length);
     assert.equal([...slide.matchAll(/<a:stCxn\b/g)].length, applied.edges.length);
