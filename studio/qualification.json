@@ -371,7 +371,7 @@
       "id": "performance",
       "readiness": 7,
       "requiredBehavior": "Keep editing responsive with bounded latency and memory across realistic dense working sessions.",
-      "measuredShortcomings": "Earlier supported large-graph measurements are available. Current long-session tails and memory churn are unmeasured.",
+      "measuredShortcomings": "In 15 matched 500-object host Undo/Redo pairs the median fell from 507 to 366 ms. The baseline hidden Electron session grew from 129 to 295 MiB private memory across 12 mixed cycles. Retained state and unreclaimed allocations are not isolated.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md"
       ],
@@ -396,7 +396,7 @@
       "id": "reliability",
       "readiness": 8,
       "requiredBehavior": "Preserve valid edits through long runs, explicit failures, save/reopen and recovery.",
-      "measuredShortcomings": "Existing regression paths pass. Mixed rehearsal with pending changes, failed operations and repeated fresh reopen remains incomplete.",
+      "measuredShortcomings": "A bounded 500-object run passed 12 mixed keyboard editing, Undo/Redo and save cycles plus exact fresh-process reopen. Provider loss, recovery and longer mixed sessions need a common workload.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md"
       ],

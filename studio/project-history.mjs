@@ -6,13 +6,19 @@ const origins = new Set(["diagram", "source", "build", "agent"]);
 export const revisionFingerprint = (snapshot, encode) => createHash("sha256").update(encode(snapshot)).digest("hex");
 
 export function packHistory(entries, cursor, current, encode) {
-  const active = revisionFingerprint(current, encode);
+  // Adjacent history steps share snapshots. Reuse their hashes during this save.
+  const fingerprints = new Map();
+  const fingerprint = snapshot => {
+    if (!fingerprints.has(snapshot)) fingerprints.set(snapshot, revisionFingerprint(snapshot, encode));
+    return fingerprints.get(snapshot);
+  };
+  const active = fingerprint(current);
   let start = Math.max(0, Math.min(cursor - 2, entries.length - steps));
   let stop = Math.min(entries.length, start + steps);
   while (start < stop) {
     const snapshots = new Map();
     const pack = snapshot => {
-      const id = revisionFingerprint(snapshot, encode);
+      const id = fingerprint(snapshot);
       if (id !== active) snapshots.set(id, snapshot);
       return id;
     };

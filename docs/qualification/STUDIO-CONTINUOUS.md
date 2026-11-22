@@ -22,6 +22,8 @@ Against the annotations, the Batch lower bound on missing object, label and conn
 
 The [visual quality ledger](../../studio/QUALITY-LEDGER.md) preserves the paired joint-caption and fixed-frame pprof results, including the added layout time and small fitted labels that remain. A matched long-session harness can run keyboard selection, editing, Undo/Redo and save/reopen over 25–500 objects in a window held hidden. Rendering wait, model acknowledgment and process memory are reported separately.
 
+On a 500-object, 481-connector project, the baseline completed 12 label-edit, Undo/Redo and save/reopen cycles with exact retained geometry and connections. In 15 repeated host-only Undo/Redo pairs, reusing the retained base and comparing the exact edits reduced median time from 507 to 366 ms and the slowest observed pair from 518 to 397 ms. History saves also reuse the hashes of shared snapshots within each save. Independent saved-state checks include stale history refusal, amended camera state and signed zero. The baseline renderer private working memory grew from 129 to 295 MiB over the 12 cycles. This observation includes retained history, cached rendering state and unreclaimed allocations. A longer matched run is needed to distinguish them.
+
 ```powershell
 $env:DIAGRAMENGINE_PREVIEW_CHANNEL = 'chrome'
 python tools/verify_incremental_reconstruction.py $evidence tests/fixtures/reconstruction-benchmark/structural-cases.json --case batch-release-states --case specimen-inventory-scan --case harbor-resilience --trials 4 --seconds 60

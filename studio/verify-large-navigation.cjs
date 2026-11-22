@@ -3,8 +3,10 @@ const {mkdir,mkdtemp,readFile,writeFile}=require("node:fs/promises");
 const {join,resolve}=require("node:path");
 const {_electron}=require(process.env.DIAGRAMENGINE_PLAYWRIGHT||"playwright");
 
-const [release,evidence,fixtures,mode]=process.argv.slice(2);
-if (!fixtures||!["current","baseline"].includes(mode)) throw Error("Use EXE EVIDENCE FIXTURES current|baseline");
+const [release,evidence,fixtures,mode,count="12"]=process.argv.slice(2);
+if (!fixtures||!["current","baseline","endurance"].includes(mode)) {
+ throw Error("Use EXE EVIDENCE FIXTURES current|baseline, or EXE EVIDENCE DIAGRAM endurance [4..40]");
+}
 const button=(page,name)=>page.getByRole("button",{name,exact:typeof name==="string"});
 const canvas=page=>page.locator("#diagram").getByRole("region",{name:"Diagram canvas",exact:true});
 const read=page=>page.$eval("#diagram",root=>root.diagramEngine.Inspect());
@@ -54,7 +56,12 @@ async function hiddenSession(folder,profile,work){
    });
    await writeFile(join(folder,name),Buffer.from(raw,"base64"));
   };
-  await work(page,files,capture);
+  const rendererMemory=()=>app.evaluate(({app:owned,BrowserWindow})=>{
+   const pid=BrowserWindow.getAllWindows()[0].webContents.getOSProcessId();
+   const memory=owned.getAppMetrics().find(process=>process.pid===pid)?.memory;
+   return memory?{workingSetKiB:memory.workingSetSize,privateKiB:memory.privateBytes}:null;
+  });
+  await work(page,files,capture,rendererMemory);
   assert.deepEqual(errors,[]);
  }finally{
   await app.evaluate(({app:owned})=>{setTimeout(()=>owned.exit(0),0);}).catch(()=>{});
@@ -225,4 +232,94 @@ async function verify(){
  process.stdout.write(JSON.stringify({folder,results})+"\n");
 }
 
-verify().catch(error=>{console.error(error);process.exitCode=1;});
+function latency(values){
+ const ordered=[...values].sort((a,b)=>a-b), percentile=p=>format(ordered[Math.ceil(p*ordered.length)-1]);
+ return {samples:ordered.length,p50:percentile(.5),p95:percentile(.95),max:format(ordered.at(-1))};
+}
+
+async function verifyEndurance(){
+ const cycles=Number(count);
+ assert.ok(Number.isInteger(cycles)&&cycles>=4&&cycles<=40,"Use 4 to 40 editing cycles");
+ await mkdir(evidence,{recursive:true});
+ const folder=await mkdtemp(join(resolve(evidence),"endurance-"));
+ const source=resolve(fixtures),original=JSON.parse(await readFile(source,"utf8"));
+ assert.ok(original.nodes.length>=25&&original.nodes.length<=500,"Use a 25 to 500 object fixture");
+ const expected=structuredClone(original),saved=join(folder,"retained.destudio");
+ const samples={locate:[],edit:[],editFrames:[],undoRedo:[],historyFrames:[],save:[]},memory=[];
+ const targets=original.nodes.filter(node=>typeof node.id==="string"&&node.NodeParams.shape!=="group");
+ assert.ok(targets.length>=cycles,"Need a distinct editable text identity per cycle");
+ const waitLabel=(page,id,label)=>wait(page,({id,label})=>document.querySelector("#diagram")
+  .diagramEngine.Save().nodes.some(node=>node.id===id&&node.label===label),{id,label});
+ const save=async page=>{
+  const start=performance.now();
+  await button(page,"Save project").press("Enter");
+  await page.getByText("Saved",{exact:true}).waitFor();
+  samples.save.push(performance.now()-start);
+ };
+ let freshOpenMs;
+ await hiddenSession(folder,"author",async(page,files,capture,rendererMemory)=>{
+  await files(source,saved);
+  await button(page,"File").press("Enter");
+  await button(page,/Import diagram as new project/).press("Enter");
+  await wait(page,id=>document.querySelector("#diagram").diagramEngine.Save().id===id,original.id);
+  assert.deepEqual((await read(page)).document,original);
+  await frames(page);
+  memory.push({cycle:0,...await rendererMemory()});
+  const find=page.getByRole("searchbox",{name:"Find diagram content"});
+  const label=page.getByRole("complementary",{name:"Diagram inspector"}).getByRole("textbox",{name:"Label",exact:true});
+  for(let cycle=0;cycle<cycles;cycle++){
+   const index=Math.floor(cycle*targets.length/cycles),target=targets[index];
+   const updated=target.label+" (verified "+(cycle+1)+")";
+   const locate=performance.now();
+   await canvas(page).press("Control+f");
+   await find.fill("node string "+target.id);
+   await find.press("Control+Enter");
+   await label.waitFor();
+   assert.deepEqual((await read(page)).selection.nodes,[target.id]);
+   samples.locate.push(performance.now()-locate);
+   const edit=performance.now();
+   await label.fill(updated);
+   await label.press("Control+Enter");
+   await waitLabel(page,target.id,updated);
+   samples.edit.push(performance.now()-edit);
+   const editFrameStart=performance.now();
+   await frames(page);
+   samples.editFrames.push(performance.now()-editFrameStart);
+   expected.nodes.find(node=>node.id===target.id).label=updated;
+   const history=performance.now();
+   await button(page,"Undo project edit").press("Enter");
+   await waitLabel(page,target.id,target.label);
+   await button(page,"Redo project edit").press("Enter");
+   await waitLabel(page,target.id,updated);
+   samples.undoRedo.push(performance.now()-history);
+   const historyFrameStart=performance.now();
+   await frames(page);
+   samples.historyFrames.push(performance.now()-historyFrameStart);
+   if(cycle===0||(cycle+1)%4===0||cycle+1===cycles){
+    await save(page);
+    const actual=(await read(page)).document;
+    expected.ViewportParams=actual.ViewportParams;
+    assert.deepEqual(actual,expected);
+    memory.push({cycle:cycle+1,...await rendererMemory()});
+   }
+  }
+  await capture("edited-diagram.png");
+ });
+ await hiddenSession(folder,"fresh",async(page,files)=>{
+  await files(saved,saved);
+  const start=performance.now();
+  await button(page,"Open project").press("Enter");
+  await wait(page,id=>document.querySelector("#diagram").diagramEngine.Save().id===id,expected.id);
+  await frames(page);
+  freshOpenMs=format(performance.now()-start);
+  assert.deepEqual((await read(page)).document,expected);
+ });
+ const result={mode,source,nodes:original.nodes.length,edges:original.edges.length,cycles,
+  linkedGeometryPreserved:true,freshExactReopen:true,freshOpenMs,memory,
+  milliseconds:Object.fromEntries(Object.entries(samples).map(([name,values])=>[name,latency(values)])),
+  rawMilliseconds:samples};
+ await writeFile(join(folder,"results.json"),JSON.stringify(result,null,2));
+ process.stdout.write(JSON.stringify({folder,...result})+"\n");
+}
+
+(mode==="endurance"?verifyEndurance():verify()).catch(error=>{console.error(error);process.exitCode=1;});

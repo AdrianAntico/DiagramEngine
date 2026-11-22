@@ -30,7 +30,11 @@ export function projectSnapshot(value) {
 }
 
 export function applyRevision(value, expected, replacement) {
-  ensure(revisionFingerprint(projectSnapshot(value), stringifyData) === revisionFingerprint(expected, stringifyData),
+  const active = projectSnapshot(value);
+  const sameRetainedBase = active.base === expected.base &&
+    active.language === expected.language && active.source === expected.source &&
+    equal(active.operations, expected.operations);
+  ensure(sameRetainedBase || revisionFingerprint(active, stringifyData) === revisionFingerprint(expected, stringifyData),
     "The project has changed since this history step.");
   const next = {...value, ...replacement};
   // A replacement diagram owns a different coordinate space. Use its

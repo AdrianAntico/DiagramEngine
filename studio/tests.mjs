@@ -139,6 +139,24 @@ test("History restores the destination camera across diagram replacements", () =
   assert.deepEqual(effective(applyRevision(restored, before, after)), effective(replacement));
 });
 
+test("In-memory history keeps the camera and refuses a different native number", () => {
+  const before = project("Approval flow");
+  const native = effective(before);
+  native.nodes[0].metadata.zero = -0;
+  const after = updateVisual(before, native);
+  const view = {x:31, y:-11, zoom:1.12};
+  const current = updateViewport(after, view);
+  const step = projectSnapshot(after);
+  assert.equal(current.base, step.base);
+  const undone = applyRevision(current, step, projectSnapshot(before));
+  const restored = applyRevision(undone, projectSnapshot(before), step);
+  assert.deepEqual(effective(restored).ViewportParams, view);
+  assert.ok(Object.is(effective(restored).nodes[0].metadata.zero, -0));
+  const changed = effective(current);
+  changed.nodes[0].metadata.zero = 0;
+  assert.throws(() => applyRevision(updateVisual(current, changed), step, projectSnapshot(before)), /has changed/);
+});
+
 test("Explicit requests preserve typed targets and leave unsupported clauses for review", () => {
   const records = [{kind:"node",label:"A",id:1},{kind:"node",label:"B",id:"1"}];
   const request = 'Rename "A" to "Check.". Set the fill of "B" to #c5ecff. Connect "A" to "B" with a directed connection ID a.b.';
