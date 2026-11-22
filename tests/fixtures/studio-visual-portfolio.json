@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "baseline": "3cc6e0d18f221a53eef33f26571a6c6118c41ad4",
+  "review_minimums_px": [10, 12, 16],
+  "cases": [
+    {
+      "id": "recovery-11",
+      "title": "Recovery network",
+      "source": "frozen-recovery",
+      "frame": [800, 520],
+      "direction": "LR",
+      "features": ["directed acyclic graph", "network topology", "orthogonal routing"],
+      "engines": ["studio-baseline", "elk-layered", "graphviz-dot", "graphviz-neato"]
+    },
+    {
+      "id": "incident-10",
+      "title": "Instrument fault escalation",
+      "source": "incident",
+      "frame": [720, 450],
+      "direction": "TB",
+      "features": ["flowchart", "connector captions", "constrained presentation frame"],
+      "engines": ["studio-baseline", "elk-layered", "graphviz-dot"]
+    },
+    {
+      "id": "pipeline-50",
+      "title": "Environmental observation pipeline",
+      "source": "pipeline",
+      "frame": [960, 600],
+      "direction": "LR",
+      "features": ["data pipeline", "nested technical stages", "long labels", "detail publication"],
+      "engines": ["studio-baseline", "elk-layered", "graphviz-dot"]
+    },
+    {
+      "id": "hierarchy-100",
+      "title": "Emergency response authority",
+      "source": "hierarchy",
+      "frame": [960, 600],
+      "direction": "TB",
+      "features": ["organizational hierarchy", "long labels", "branching tree"],
+      "engines": ["studio-baseline", "elk-layered", "graphviz-dot", "graphviz-twopi"]
+    },
+    {
+      "id": "architecture-200",
+      "title": "Regional telemetry deployment",
+      "source": "architecture",
+      "frame": [1200, 750],
+      "direction": "LR",
+      "features": ["software architecture", "dense dependencies", "nested environments", "orthogonal routing"],
+      "engines": ["studio-baseline", "elk-layered", "graphviz-dot"]
+    }
+  ]
+}
