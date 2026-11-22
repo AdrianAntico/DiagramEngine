@@ -1,9 +1,10 @@
-import {bpmnExternalLabel,bpmnLabelObstacles,captionAssociationLimit,clone,defaultSides,defaults,edgePath,edgePorts,estimatedCompartmentWidth,estimatedPlainLabelHeight,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
+import {automaticChannelAlternatives,bpmnExternalLabel,bpmnLabelObstacles,captionAssociationLimit,clone,defaultSides,defaults,edgePath,edgePorts,estimatedCompartmentWidth,estimatedPlainLabelHeight,fail,fitContainers,fitLabels,key,positions,routeCaptionGap,routeContext,schema,sectionOwner,separateCaptions,theme,labelMeasure,translateWaypoints,validate} from './model';
 import {arrangeGraph} from './layout';
 import {foldHubTree} from './hub-layout';
 import {arrangeAdjacentStages} from './stage-layout';
 import {endpointSides} from './channel-refinement';
 import {routeCrossings,routeOverlaps} from './route-review';
+import {captionReview} from './caption-review';
 
 const directions={LR:'RIGHT',RL:'LEFT',TB:'DOWN',BT:'UP'};
 const sides={left:'WEST',right:'EAST',top:'NORTH',bottom:'SOUTH'};
@@ -601,6 +602,84 @@ function refineDenseAttachments(initial,frame,quality,source){
  return best;
 }
 
+function refineFixedFrameChannels(initial,frame){
+ const document=initial.document;
+ if(document.nodes.length>40||document.edges.length<12||document.edges.length>40||
+    document.nodes.some(node=>node.NodeParams.parent!==null||!rectangularPortShapes.has(node.NodeParams.shape))||
+    !document.edges.some(edge=>edge.label)||document.edges.some(edge=>key(edge.source)===key(edge.target)))return initial;
+ const counts=routeCrossings(document,initial.routes);
+ if(!counts.complete||counts.unassessed||!counts.pairs.length)return initial;
+ const overlap=routeOverlaps(document,initial.routes),fans=routeOverlaps(document,initial.routes,{fans:true});
+ const review=captionReview(document);
+ if(!overlap.complete||overlap.unassessed||!fans.complete||fans.unassessed||
+    !review.complete||review.problems.length)return initial;
+
+ const order=new Map(document.edges.map(({id},index)=>[key(id),index]));
+ const hits=new Map();
+ for(const pair of counts.pairs)for(const id of pair.ids) {
+  const token=key(id);
+  hits.set(token,(hits.get(token)??0)+pair.points.length);
+ }
+ const columns=frame.width/initial.scale,rows=frame.height/initial.scale;
+ const routeFrame={left:initial.right-columns+framePadding,top:initial.bottom-rows+framePadding,
+  right:initial.left+columns-framePadding,bottom:initial.top+rows-framePadding};
+ const world=positions(document),context=routeContext(document);
+ let best=initial,quality=visualScore(initial),channels=fans,accepted=0;
+ if(!quality)return initial;
+ for(const [id] of [...hits].sort((a,b)=>b[1]-a[1]||order.get(a[0])-order.get(b[0])).slice(0,6)){
+  if(accepted>=3)break;
+  const index=order.get(id),edge=best.document.edges[index];
+  if(edge.EdgeParams.waypoints.length)continue;
+  const from=context.index.get(key(edge.source)),to=context.index.get(key(edge.target));
+  const ports=edgePorts(edge,from,world.get(key(from.id)),to,world.get(key(to.id)),document.LayoutParams);
+  const variants=automaticChannelAlternatives(edge,...ports,context);
+  const screened=[],seen=new Set();
+  for(const points of variants){
+   const waypoints=points.slice(1,-1).map(({x,y})=>[x,y]);
+   if(!waypoints.length||waypoints.length>wireLimit)continue;
+   const alternate={...edge,EdgeParams:{...edge.EdgeParams,waypoints,label_offset_x:0,label_offset_y:0}};
+   const [path,,,geometry]=edgePath(alternate,...ports,false,context);
+   if(geometry?.collisions!==0||seen.has(path))continue;
+   seen.add(path);
+   const routes=best.routes.map((route,i)=>i===index?{id:edge.id,path}:route);
+   const crossings=routeCrossings(document,routes);
+   if(!crossings.complete||crossings.unassessed||crossings.pairs.length>quality.pairs)continue;
+   const count=crossings.pairs.reduce((total,pair)=>total+pair.points.length,0);
+   if(count>=quality.crossing)continue;
+   const separate=routeOverlaps(document,routes),shared=routeOverlaps(document,routes,{fans:true});
+   if(!separate.complete||separate.unassessed||separate.pairs.length>quality.overlap||
+      !shared.complete||shared.unassessed||shared.pairs.length>channels.pairs.length||shared.ink>channels.ink)continue;
+   screened.push({alternate,count,shared});
+  }
+  screened.sort((a,b)=>a.count-b.count||a.shared.ink-b.shared.ink);
+  for(const {alternate,shared} of screened.slice(0,3)){
+   const candidate={...best.document,edges:best.document.edges.map((edge,i)=>i===index?alternate:edge)};
+   try{
+    const options={attachToRoute:true,repairConflicts:true,routeFrame};
+    let repaired=separateSlideCaptions(candidate,null,options);
+    if(repaired.remaining||!repaired.routeReviewComplete)continue;
+    let captions=captionReview(repaired.document);
+    if(captions.complete&&captions.problems.length){
+     repaired=separateSlideCaptions(repaired.document,captions.problems.map(({id})=>id),options);
+     captions=captionReview(repaired.document);
+    }
+    if(repaired.remaining||!captions.complete||captions.problems.length)continue;
+    const measured=measurePlacement(repaired.document,frame),next=visualScore(measured);
+    if(!next||measured.scale<best.scale||next.crossing>=quality.crossing||
+       next.pairs>quality.pairs||next.overlap>quality.overlap||next.detached>quality.detached||
+       measured.gaps.some((gap,i)=>gap*measured.scale>Math.max(8,best.gaps[i]*best.scale+1))||
+       measured.routes.some(({path},i)=>i!==index&&path!==best.routes[i].path)||
+       shared.ink*measured.scale>channels.ink*best.scale)continue;
+    best=measured;quality=next;channels=shared;accepted++;
+    break;
+   }catch(error){
+    if(!error.message.startsWith('DIAGRAMENGINE:'))throw error;
+   }
+  }
+ }
+ return best;
+}
+
 function reorderPackedTracks(document,reverse){
  const horizontal=['LR','RL'].includes(document.LayoutParams.direction);
  const along=horizontal?'x':'y',cross=horizontal?'y':'x';
@@ -884,7 +963,10 @@ async function reflowForFrame(document,makeSolver,frame,considerSourcePlacement=
    }
   }
  }
- if(current&&!document.edges.some(authoredRoute))selected=refineDenseAttachments(selected,frame,current,document);
+ if(current&&!document.edges.some(authoredRoute)){
+  selected=refineDenseAttachments(selected,frame,current,document);
+  selected=refineFixedFrameChannels(selected,frame);
+ }
  return selected.document;
 }
 

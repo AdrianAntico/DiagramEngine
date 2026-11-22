@@ -221,9 +221,12 @@ const profileReview=m.reviewRoutes(refined);
 const fans=m.routeOverlaps(refined,profileReview.routes,{fans:true});
 assert.ok(profileReview.intersections.complete&&profileReview.overlaps.complete&&fans.complete);
 assert.ok(profileReview.intersections.pairs.length<=17);
-assert.ok(profileReview.intersections.pairs.reduce((count,pair)=>count+pair.points.length,0)<=19);
+const profileCrossings=profileReview.intersections.pairs.reduce((count,pair)=>count+pair.points.length,0);
+assert.ok(profileCrossings<=15,'The previous fixed-frame layout had 19 unrelated crossing points');
+const refinedChannels=refined.edges.filter(edge=>edge.EdgeParams.waypoints.length);
+assert.ok(refinedChannels.length>0&&refinedChannels.length<=3);
 assert.deepEqual(profileReview.overlaps.pairs,[]);
-assert.ok(fans.pairs.length<=1);
+assert.ok(fans.pairs.length<=1&&fans.ink<=47.5);
 assert.ok(profileReview.captions.complete&&profileReview.captions.problems.length===0);
 assert.ok(profileReview.routes.every(route=>route.collisions===0));
 const profileBoxes=[
@@ -234,9 +237,9 @@ const profileBoxes=[
 ];
 const fittedProfileLabel=12*Math.min(1440/(Math.max(...profileBoxes.map(p=>p.x+p.width))-Math.min(...profileBoxes.map(p=>p.x))+80),
  900/(Math.max(...profileBoxes.map(p=>p.y+p.height))-Math.min(...profileBoxes.map(p=>p.y))+80));
-assert.ok(fittedProfileLabel>=10.27,'The retained viewport fits captions at the established scale');
+assert.ok(fittedProfileLabel>=10.279595478881618,'The retained viewport fits captions at the established scale');
 assert.deepEqual(refined.edges.map(({id,source,target,label,EdgeStyleParams})=>[id,source,target,label,EdgeStyleParams]),
  profile.edges.map(({id,source,target,label,EdgeStyleParams})=>[id,source,target,label,EdgeStyleParams]));
 assert.equal(m.stringifyData(profile),profileBefore);
 assert.ok(Object.is(refined.metadata.zero,-0));
-console.log(JSON.stringify({profileReflow:true,clearCaptions:true,clearShapeRoutes:true,crossingPairs:profileReview.intersections.pairs.length,crowdedPairs:fans.pairs.length}));
+console.log(JSON.stringify({profileReflow:true,clearCaptions:true,clearShapeRoutes:true,crossingPairs:profileReview.intersections.pairs.length,profileCrossings,crowdedPairs:fans.pairs.length,fittedProfileLabel}));

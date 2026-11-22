@@ -1399,9 +1399,17 @@ function trimTerminalOverrun(points,fromEnd){
  points.splice(start+step,1);
  return 2*Math.abs(lead[along]-turn[along]);
 }
-function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
+// Slide review can consider the clear alternatives already offered by this
+// router. Ordinary drawing still returns the first best route and its cache.
+export function automaticChannelAlternatives(edge,source,target,context){
+ const alternatives=[];
+ automaticOrthogonalPath(edge,source,target,context,null,false,alternatives);
+ return alternatives;
+}
+
+function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false,alternatives=null){
  const cacheKey=[source.x,source.y,source.position,target.x,target.y,target.position].join('|'),previous=freeLeg?null:context.cache.get(e.id);
- if(previous?.coordinates===cacheKey)return previous.path;
+ if(!alternatives&&previous?.coordinates===cacheKey)return previous.path;
  const a=directionVector(source.position),b=directionVector(target.position);
  const lane=freeLeg?0:context.lanes.get(key(e.id))||0;
  // Offset turns on aligned equipment rows without changing their actual ports.
@@ -1421,7 +1429,7 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
  const sourceId=key(e.source),targetId=key(e.target),ignore=routeAncestorIds(e,context);
  // A clear facing connection needs no channel search (including short port gaps).
  const facing=(a[0]===-b[0]&&a[0]!==0&&source.y===target.y&&(target.x-source.x)*a[0]>0)||(a[1]===-b[1]&&a[1]!==0&&source.x===target.x&&(target.y-source.y)*a[1]>0);
- if(!freeLeg&&!lane&&facing&&!query(Math.min(source.x,target.x),Math.min(source.y,target.y),Math.max(source.x,target.x),Math.max(source.y,target.y)).some(r=>{
+ if(!alternatives&&!freeLeg&&!lane&&facing&&!query(Math.min(source.x,target.x),Math.min(source.y,target.y),Math.max(source.x,target.x),Math.max(source.y,target.y)).some(r=>{
   const obstacle=ignore.has(r.id)?context.headers.get(r.id):r;
   return obstacle&&r.id!==sourceId&&r.id!==targetId&&segmentHits(source,target,obstacle);
  })){const value=[`M ${source.x},${source.y} L ${target.x},${target.y}`,(source.x+target.x)/2,(source.y+target.y)/2,{collisions:0,points:[source,target]}];context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;}
@@ -1509,9 +1517,10 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
    collisions+=countSegment(p,q,i===1,i===points.length-1);
    if(best&&collisions>best.collisions)break;
   }
+  if(alternatives&&!collisions)alternatives.push(points);
   const score=length+points.length*8;
   if(!best||collisions<best.collisions||collisions===best.collisions&&score<best.score)best={points,collisions,score,length};
-  return !lane&&!collisions&&length===directLength;
+  return !alternatives&&!lane&&!collisions&&length===directLength;
  };
  // Construct candidates only until the existing deterministic stop rule.
  let settled=false;
@@ -1555,7 +1564,7 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false){
  if(!freeLeg&&!best.collisions)
   best.length-=trimTerminalOverrun(best.points,false)+trimTerminalOverrun(best.points,true);
  let distance=best.length/2,x=source.x,y=source.y;for(let i=1;i<best.points.length;i++){const p=best.points[i-1],q=best.points[i],n=Math.abs(q.x-p.x)+Math.abs(q.y-p.y);if(distance<=n){const t=n?distance/n:0;x=p.x+(q.x-p.x)*t;y=p.y+(q.y-p.y)*t;break;}distance-=n;}
- const value=[best.points.map((p,i)=>(i?'L ':'M ')+p.x+','+p.y).join(' '),x,y,{collisions:best.collisions,points:best.points}];if(!freeLeg)context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;
+ const value=[best.points.map((p,i)=>(i?'L ':'M ')+p.x+','+p.y).join(' '),x,y,{collisions:best.collisions,points:best.points}];if(!freeLeg&&!alternatives)context.cache.set(e.id,{coordinates:cacheKey,path:value,footprint,global});return value;
 }
 
 export function code(document,lang='python',mode='concise'){

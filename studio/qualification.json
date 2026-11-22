@@ -24,6 +24,11 @@
       "commit": "40034c4591c8f35ef4bcddd3b1257562af415592",
       "tree": "2a98976f9fbc7e012c81c70982ca194d6cd43e05",
       "scope": "Editable raster route review, compact publication details, and explicit source handoffs"
+    },
+    {
+      "commit": "5ee643d0fb2e41b0dbf1249717dcede66cce49a3",
+      "tree": "b070ef19ad86657c4493563df1a3bed0cc9fbac5",
+      "scope": "Inventory short terminal review and complete offline path after explicit Assistant clarification"
     }
   ],
   "qualificationPolicy": {
@@ -529,6 +534,6 @@
       "fresh-machine Windows installation",
       "independent blind artifact review"
     ],
-    "nextAction": "Exercise source-grounded partial requirements without admitting unresolved links. Extend reconstruction to the inventory scan and photographed holdouts, preserving exact editable objects and recording correction effort."
+    "nextAction": "Benchmark captioned layouts on more independently selected dependency and architecture diagrams using the exact published frame. Extend reconstruction to photographed holdouts with independent annotations for routes, captions, and correction effort."
   }
 }
