@@ -54,6 +54,30 @@ function observationBounds(evidence) {
   return [left, top, Math.max(1, right - left), Math.max(1, bottom - top)];
 }
 
+function crossingRouteDescriptions(evidence, nodes) {
+  const descriptions = new Set();
+  if (!Array.isArray(evidence?.straight_through)) return descriptions;
+  for (const route of evidence.straight_through.slice(0, 2)) {
+    if (!Array.isArray(route?.ends) || route.ends.length !== 2) continue;
+    const [first, last] = route.ends;
+    if (typeof first?.arrowhead !== "boolean" || typeof last?.arrowhead !== "boolean" ||
+        !(first.arrowhead || last.arrowhead) || first.region === last.region) continue;
+    const a = nodes.get(first.region)?.label;
+    const b = nodes.get(last.region)?.label;
+    if (typeof a !== "string" || typeof b !== "string" || !a.trim() || !b.trim()) {
+      descriptions.add("Follow the lines in the original image to verify any unnamed endpoints.");
+    } else if (a.trim() === b.trim()) {
+      descriptions.add("Follow the lines in the original image to distinguish endpoints with the same name.");
+    } else if (first.arrowhead && last.arrowhead) {
+      descriptions.add(`Possible two-way route between “${a}” and “${b}”.`);
+    } else {
+      const [start, end] = first.arrowhead ? [b, a] : [a, b];
+      descriptions.add(`Possible route from “${start}” to “${end}”.`);
+    }
+  }
+  return descriptions;
+}
+
 export function collectReconstructionFindings(diagram) {
   const findings = new Map(), reviewed = new Set();
   const objects = {nodes: new Map(), edges: new Map()};
@@ -88,6 +112,10 @@ export function collectReconstructionFindings(diagram) {
     if (reviewed.has(key)) continue;
     const finding = add(key, group, kind, object);
     if (!finding.observations.includes(text)) finding.observations.push(text);
+    if (item.code === "source_crossing_unresolved") {
+      for (const route of crossingRouteDescriptions(item.source_evidence, objects.nodes))
+        if (!finding.observations.includes(route)) finding.observations.push(route);
+    }
     finding.sourceBounds ??= observationBounds(item.source_evidence);
   }
   const ordered = [];

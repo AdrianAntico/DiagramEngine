@@ -2,6 +2,7 @@
 
 from io import BytesIO
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -111,6 +112,28 @@ class RasterRecordText(unittest.TestCase):
         self.assertEqual(faint_record_frames(gray, _runs, np), {(8, 6, 145, 89): [(34, 34), (57, 57)]})
         gray[66:76, 8] = 250
         self.assertEqual(faint_record_frames(gray, _runs, np), {})
+
+    def test_clear_and_faint_records_keep_their_own_rules_and_links(self):
+        reference = (Path(__file__).parent / "fixtures" / "reconstruction-benchmark" /
+                     "specimen-inventory-scan.png")
+        observed, draft = observe_image(reference.read_bytes(), read_text=False)
+        regions = {region["id"]: region for region in observed["regions"]}
+        self.assertEqual(set(regions), {"node-29-102", "node-330-102", "node-639-102",
+                                       "node-29-308", "node-330-308", "node-639-308"})
+        self.assertEqual(
+            {region["id"] for region in regions.values()
+             if region.get("outline_preparation") == "faint_record_rails"},
+            {"node-29-102", "node-330-102", "node-29-308"})
+        self.assertTrue(all(len(region["horizontal_rules"]) == 1 for region in regions.values()))
+        links = {(edge["source"], edge["target"], edge["direction"]): edge["id"]
+                 for edge in draft["connections"]}
+        self.assertEqual(set(links), {
+            ("node-29-102", "node-330-102", "directed"),
+            ("node-330-102", "node-639-102", "directed"),
+            ("node-29-308", "node-330-308", "directed"),
+            ("node-330-308", "node-639-308", "directed"),
+        })
+        self.assertEqual(links["node-330-308", "node-639-308", "directed"], "connection-1")
 
     def test_colored_round_header_symbol_has_its_own_bounds(self):
         image = Image.new("RGB", (70, 27), "white")

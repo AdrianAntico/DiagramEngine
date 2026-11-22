@@ -2,6 +2,7 @@
 
 import base64
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -43,7 +44,7 @@ try {
       }
       $i++
     }
-    @{words=@($words)}
+    @{words=@($words); angle=$result.TextAngle}
   } finally { $bitmap.Dispose() }
 } finally { $stream.Dispose() }
 }
@@ -51,6 +52,31 @@ $paths = Get-Content -Raw -Encoding UTF8 -LiteralPath $env:DIAGRAMENGINE_OCR_MAN
 $results = foreach ($path in $paths) { Read-Image $path }
 ConvertTo-Json -InputObject @($results) -Depth 5 -Compress
 """
+
+
+def _source_word_bounds(page, width, height):
+    angle = page.get("angle")
+    if not angle or not math.isfinite(angle):
+        return page["words"]
+    # WinRT reports text rectangles in a deskewed coordinate frame.
+    # Rotate each rectangle clockwise about the image center before assigning
+    # the text to any source shape or using it to measure source typography.
+    radians = math.radians(angle)
+    cosine, sine = math.cos(radians), math.sin(radians)
+    center_x, center_y = width / 2, height / 2
+    words = []
+    for word in page["words"]:
+        x, y, w, h = (word[key] for key in ("x", "y", "w", "h"))
+        dx, dy = x + w / 2 - center_x, y + h / 2 - center_y
+        x = center_x + cosine * dx - sine * dy
+        y = center_y + sine * dx + cosine * dy
+        half_width = (abs(cosine) * w + abs(sine) * h) / 2
+        half_height = (abs(sine) * w + abs(cosine) * h) / 2
+        left, top = max(0, round(x - half_width)), max(0, round(y - half_height))
+        right, bottom = min(width, round(x + half_width)), min(height, round(y + half_height))
+        if left < right and top < bottom:
+            words.append({**word, "x": left, "y": top, "w": right - left, "h": bottom - top})
+    return words
 
 
 def read_windows_pages(images):
@@ -78,7 +104,7 @@ def read_windows_pages(images):
             )
         pages = json.loads(result.stdout.decode("utf-8"))
         if len(pages) == len(images):
-            return [page["words"] for page in pages]
+            return [_source_word_bounds(page, image.width, image.height) for page, image in zip(pages, images)]
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         pass
     return [[] for _ in images]

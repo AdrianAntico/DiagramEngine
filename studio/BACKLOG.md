@@ -2,6 +2,8 @@
 
 The active [competitive core-quality ledger](QUALITY-LEDGER.md) records concrete rendered weaknesses, verified improvements and the next engineering work.
 
+The [machine-readable readiness ledger](qualification.json) tracks all 16 qualification dimensions, their evidence and independent gaps, and the acceptance criteria for active experiments.
+
 The [Studio product qualification](../docs/qualification/STUDIO-ROAD-TO-10.md) records installed navigation through 500 objects, staged Assistant planning, stronger Harbor recovery, native Office edits and Motion. Next priorities are broader unfamiliar-image recall, independent live authoring above 50 objects, and human evaluation of the installed workflows. The [visual portfolio](../docs/qualification/STUDIO-VISUAL-QUALITY.md) preserves the matched native, ELK and Graphviz results.
 
 The [first-impression qualification](../docs/qualification/FIRST-IMPRESSION.md) records the current Windows pilot, live manifest review, measured layout tradeoffs, and remaining adoption barriers.

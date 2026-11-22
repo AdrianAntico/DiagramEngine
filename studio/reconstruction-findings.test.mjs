@@ -48,3 +48,48 @@ test("ordinary native documents can carry unrelated legacy comparison metadata",
   const withObservation = document(withoutReport.nodes, [], [{code:{toString:42}}]);
   assert.deepEqual(collectReconstructionFindings(withObservation).findings.map(item => item.note),["Read me"]);
 });
+
+const stroke = (first, last, startHead, endHead) => ({
+  ends: [{region: first, arrowhead: startHead}, {region: last, arrowhead: endHead}],
+});
+
+test("crossing review shows actual named endpoints and follows the measured arrow direction", () => {
+  const nodes = [{...node(1), label: "Initial review"}, {...node("1"), label: "Final review"},
+    {...node("review"), label: "Review decision"}, node("archive")];
+  const evidence = {bounds: [42, 24, 19, 19], straight_through: [
+    stroke(1, "1", false, true),
+    stroke("review", "archive", true, false),
+  ]};
+  const diagram = document(nodes, [], [issue("source_crossing_unresolved", null, null, evidence)]);
+  const unchanged = structuredClone(diagram);
+  const {findings, counts} = collectReconstructionFindings(diagram);
+  assert.equal(counts.relationships, 1);
+  assert.deepEqual(findings[0].observations, [
+    "Check whether these lines cross or join",
+    "Possible route from “Initial review” to “Final review”.",
+    "Possible route from “Shape archive” to “Review decision”.",
+  ]);
+  assert.deepEqual(findings[0].sourceBounds, evidence.bounds);
+  assert.equal(findings[0].object, undefined);
+  assert.deepEqual(diagram, unchanged);
+});
+
+test("review makes no endpoint claims for missing labels or unsupported directions", () => {
+  const nodes = [node("first"), node("second"), {...node("unread"), label: ""},
+    {...node("duplicate"), label: "Shape first"}];
+  const named = issue("source_crossing_unresolved", null, null, {straight_through: [
+    stroke("first", "second", true, true),
+    stroke("first", "unread", false, true),
+  ]});
+  const unknown = issue("source_crossing_unresolved", null, null, {straight_through: [
+    stroke("first", "second", false, false),
+    stroke("first", "duplicate", false, true),
+  ]});
+  const {findings} = collectReconstructionFindings(document(nodes, [], [named, unknown]));
+  assert.deepEqual(findings.map(item => item.observations), [
+    ["Check whether these lines cross or join", "Possible two-way route between “Shape first” and “Shape second”.",
+      "Follow the lines in the original image to verify any unnamed endpoints."],
+    ["Check whether these lines cross or join",
+      "Follow the lines in the original image to distinguish endpoints with the same name."],
+  ]);
+});

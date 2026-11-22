@@ -1,0 +1,486 @@
+{
+  "version": 1,
+  "publishedBaseline": {
+    "commit": "6672d6a7bd5dc3ca81d49abf92e84bea97920ac5",
+    "tree": "58728d6795d7fc4838666ad296e40b67df8fffc2"
+  },
+  "qualificationPolicy": {
+    "readinessScale": [
+      0,
+      10
+    ],
+    "prioritizationScale": [
+      1,
+      5
+    ],
+    "priorityFields": [
+      "severity",
+      "userValue",
+      "expectedImpact",
+      "generalization",
+      "feasibility",
+      "estimatedEffort"
+    ],
+    "requireIndependentEvidenceForCompletion": true
+  },
+  "activeExperiments": [
+    {
+      "capability": "image-reconstruction",
+      "baseline": "3/11 batch and 1/6 inventory directed links",
+      "portfolio": [
+        "batch-release-states",
+        "specimen-inventory-scan",
+        "held-out references",
+        "Harbor regression"
+      ],
+      "acceptance": "Recover previously missed genuine nodes and directed links without adding false links or regressing previously recovered relationships. Report text, editability and correction lower bounds separately."
+    },
+    {
+      "capability": "connector-routing",
+      "baseline": "Joint assignment offsets the first caption by 12 px",
+      "portfolio": [
+        "joint-caption regression",
+        "grouped scope and authored positions",
+        "native SVG comparison"
+      ],
+      "acceptance": "Use centered own-route placement when legal, preserve clearance and manual pins, and keep partial plate overlap when group bounds rule out centered placement."
+    },
+    {
+      "capability": "ai-authoring",
+      "baseline": "84 objects with controlled planning and a smaller live witness",
+      "portfolio": [
+        "25-object architecture",
+        "50-object pipeline",
+        "100-object network",
+        "200-object scientific system"
+      ],
+      "acceptance": "Score exact and partial coverage, precision, grouping, runtime, calls and repair against frozen contracts. Record refusals and bounded timeouts as such."
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "native-authoring",
+      "readiness": 8,
+      "requiredBehavior": "Create, edit, undo, reopen and publish ordinary diagrams without leaving native objects.",
+      "measuredShortcomings": "Installed authoring and grouped navigation are verified. Complex user-led workflows remain unmeasured.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Independent manual completion across mixed domains.",
+      "priority": {
+        "severity": 4,
+        "userValue": 3,
+        "expectedImpact": 4,
+        "generalization": 4,
+        "feasibility": 3,
+        "estimatedEffort": 3
+      },
+      "dependencies": [
+        "installed-studio"
+      ],
+      "nextExperiment": "Author, revise and publish a nested process with mixed ports and typed IDs in a fresh Windows profile.",
+      "status": "open"
+    },
+    {
+      "id": "manual-editing",
+      "readiness": 8,
+      "requiredBehavior": "Select and edit objects, ports, groups and routes with predictable focus and history.",
+      "measuredShortcomings": "Previous keyboard purchase approval took 641 Tab presses before direct command improvements. End-to-end human effort is unmeasured.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Independent mouse and keyboard authoring with errors and time.",
+      "priority": {
+        "severity": 4,
+        "userValue": 4,
+        "expectedImpact": 4,
+        "generalization": 5,
+        "feasibility": 4,
+        "estimatedEffort": 3
+      },
+      "dependencies": [
+        "installed-studio"
+      ],
+      "nextExperiment": "Measure a frozen revision task using Find, Commands and contextual edits. Record focus transitions and repair work.",
+      "status": "open"
+    },
+    {
+      "id": "layout",
+      "readiness": 7,
+      "requiredBehavior": "Arrange dense and nested diagrams with clear hierarchy, compact geometry and retained authored intent.",
+      "measuredShortcomings": "Grouped navigation works at 500 objects. Sparse page fits and dense single-page composition still need held-out comparisons.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Rendered expert review of unusual groups and mixed authored routes.",
+      "priority": {
+        "severity": 4,
+        "userValue": 5,
+        "expectedImpact": 5,
+        "generalization": 5,
+        "feasibility": 4,
+        "estimatedEffort": 4
+      },
+      "dependencies": [
+        "frozen-diagram-corpus"
+      ],
+      "nextExperiment": "Compare native and ELK on a held-out ungrouped dependency diagram at fixed publication dimensions.",
+      "status": "open"
+    },
+    {
+      "id": "typography",
+      "readiness": 7,
+      "requiredBehavior": "Produce readable labels and captions at declared publication dimensions with stable, reversible changes.",
+      "measuredShortcomings": "Earlier minimum fitted labels were 11.25 px. Explicit proposal typography improved selected diagrams to 20.8–23.6 px. Broad evidence is pending.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Independent typography review across screen, PDF and Office.",
+      "priority": {
+        "severity": 3,
+        "userValue": 4,
+        "expectedImpact": 4,
+        "generalization": 4,
+        "feasibility": 4,
+        "estimatedEffort": 3
+      },
+      "dependencies": [
+        "publication-fixtures"
+      ],
+      "nextExperiment": "Measure fitted label height and visible collisions on unfamiliar one-page and grouped publications.",
+      "status": "open"
+    },
+    {
+      "id": "connector-routing",
+      "readiness": 7,
+      "requiredBehavior": "Keep endpoints attached, avoid obstacles, and keep captions legible without overriding manual paths.",
+      "measuredShortcomings": "The joint-caption displacement fell from 11.80 to zero with routes unchanged. The fixed-frame pprof case still has 19 unrelated crossing points after improving from 25.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md",
+        "tests/publication_caption_attachment.mjs",
+        "studio/QUALITY-LEDGER.md"
+      ],
+      "knownFailures": [
+        "The pprof one-page preview still has 19 crossing points and a minimum fitted label of 10.28 px"
+      ],
+      "independentGaps": "Independent routed diagrams with authored pins and close channels.",
+      "priority": {
+        "severity": 4,
+        "userValue": 5,
+        "expectedImpact": 4,
+        "generalization": 4,
+        "feasibility": 5,
+        "estimatedEffort": 2
+      },
+      "dependencies": [
+        "native-kernel",
+        "headless-chrome"
+      ],
+      "nextExperiment": "Verify that an automatically routed port lead never doubles back before its first turn. Preserve authored routes, attachments and obstacle checks.",
+      "status": "in-progress"
+    },
+    {
+      "id": "large-diagram-usability",
+      "readiness": 8,
+      "requiredBehavior": "Stay navigable and editable across large grouped and ungrouped documents with bounded work.",
+      "measuredShortcomings": "Explore Groups verified at 500 objects. Dense ungrouped discovery and long interaction sequences remain unqualified.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Independent navigation and targeted editing of unfamiliar large graphs.",
+      "priority": {
+        "severity": 4,
+        "userValue": 4,
+        "expectedImpact": 4,
+        "generalization": 4,
+        "feasibility": 4,
+        "estimatedEffort": 3
+      },
+      "dependencies": [
+        "installed-studio",
+        "bounded-headless-electron"
+      ],
+      "nextExperiment": "Run a mixed find, edit, move, relate, undo and reopen sequence on grouped and ungrouped graphs.",
+      "status": "open"
+    },
+    {
+      "id": "ai-authoring",
+      "readiness": 7,
+      "requiredBehavior": "Turn unfamiliar requirements into correct, editable complex diagrams with inspectable assumptions.",
+      "measuredShortcomings": "Controlled planning reached 84 objects. Previously recorded live Qwen completion was small.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Live independent scoring at 25, 50, 100 and 200 object targets.",
+      "priority": {
+        "severity": 5,
+        "userValue": 5,
+        "expectedImpact": 5,
+        "generalization": 5,
+        "feasibility": 3,
+        "estimatedEffort": 4
+      },
+      "dependencies": [
+        "awgenai",
+        "local-provider",
+        "frozen-intent-oracles"
+      ],
+      "nextExperiment": "Run existing AWGenAI against 25 and 50 object frozen natural-language prompts, score complete or partial output and advance to 100 and 200 when feasible.",
+      "status": "in-progress"
+    },
+    {
+      "id": "conversational-editing",
+      "readiness": 7,
+      "requiredBehavior": "Apply focused requests atomically to existing diagrams and make ambiguity reviewable.",
+      "measuredShortcomings": "Focused examples pass. Long sessions and complex conflicting edits are underqualified.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Independent multi-turn edits with identity, selection and exact history checks.",
+      "priority": {
+        "severity": 4,
+        "userValue": 4,
+        "expectedImpact": 5,
+        "generalization": 4,
+        "feasibility": 3,
+        "estimatedEffort": 3
+      },
+      "dependencies": [
+        "awgenai",
+        "native-operation-contract"
+      ],
+      "nextExperiment": "Run multi-turn revisions including a valid change, an ambiguous target, a stale revision and a recovery.",
+      "status": "open"
+    },
+    {
+      "id": "image-reconstruction",
+      "readiness": 6,
+      "requiredBehavior": "Recover editable topology, content and visual structure from unfamiliar references with honest ambiguity review.",
+      "measuredShortcomings": "Batch improved from 3/11 to 6/11 links and from 4/8 to 8/8 exact labels. Inventory improved from 1/6 to 4/6 links and from 3/6 to 6/6 tables. Harbor remains at 9/10 links and 10/12 labels.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md",
+        "docs/qualification/INCREMENTAL-RECONSTRUCTION.md",
+        "docs/qualification/STUDIO-CONTINUOUS.md",
+        "tests/fixtures/reconstruction-benchmark/structural-cases.json"
+      ],
+      "knownFailures": [
+        "batch-release-states still withholds five crossing-dependent directed links and clips the Released label",
+        "specimen-inventory-scan withholds two crossing-dependent directed links and has unverified field transcription",
+        "Some closed same-color wire loops are indistinguishable from an empty framed shape"
+      ],
+      "independentGaps": "Independent unfamiliar references, human correction effort and measurable live vision contribution.",
+      "priority": {
+        "severity": 5,
+        "userValue": 5,
+        "expectedImpact": 5,
+        "generalization": 5,
+        "feasibility": 5,
+        "estimatedEffort": 4
+      },
+      "dependencies": [
+        "frozen-image-oracles",
+        "installed-python",
+        "headless-chrome"
+      ],
+      "nextExperiment": "Check rendered text fit and review ambiguous route witnesses in Studio. Repeat on frozen Graphviz, Mermaid, and photographic references.",
+      "status": "in-progress"
+    },
+    {
+      "id": "motion",
+      "readiness": 8,
+      "requiredBehavior": "Author, preview, edit and export coherent native multi-mechanism animation with deterministic evaluation.",
+      "measuredShortcomings": "Verified Motion round trips and selected mechanisms exist. Integrated multi-mechanism timing and interaction have narrower evidence.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Independent mechanism operation and exports under sustained editing.",
+      "priority": {
+        "severity": 3,
+        "userValue": 3,
+        "expectedImpact": 4,
+        "generalization": 3,
+        "feasibility": 4,
+        "estimatedEffort": 3
+      },
+      "dependencies": [
+        "motion-fixtures",
+        "installed-studio"
+      ],
+      "nextExperiment": "Combine coupled gear, piston and pendulum mechanisms, check sampled values and native reopen, then inspect video output.",
+      "status": "open"
+    },
+    {
+      "id": "publication",
+      "readiness": 8,
+      "requiredBehavior": "Export legible SVG, PDF, HTML and editable PowerPoint with geometry and connector attachments intact.",
+      "measuredShortcomings": "Two PowerPoint decks passed hidden native edit/save/reopen. Difficult grouped, routed and caption-edited artifacts need matched proof.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Independent manual native edits and publication review at declared dimensions.",
+      "priority": {
+        "severity": 4,
+        "userValue": 5,
+        "expectedImpact": 5,
+        "generalization": 4,
+        "feasibility": 4,
+        "estimatedEffort": 3
+      },
+      "dependencies": [
+        "native-powerpoint",
+        "headless-chrome"
+      ],
+      "nextExperiment": "Export the current routed and grouped deck and edit label, geometry and attachment in installed PowerPoint before saving and reopening.",
+      "status": "open"
+    },
+    {
+      "id": "r-python-parity",
+      "readiness": 8,
+      "requiredBehavior": "Maintain equivalent public typed authoring, persistence and reconstruction for the shared native document model.",
+      "measuredShortcomings": "Existing parity evidence covers core paths. New fixes require paired installed unchanged-field and exact-value checks.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Broader independent authored round trips across packages and platforms.",
+      "priority": {
+        "severity": 4,
+        "userValue": 4,
+        "expectedImpact": 4,
+        "generalization": 5,
+        "feasibility": 5,
+        "estimatedEffort": 2
+      },
+      "dependencies": [
+        "installed-r",
+        "installed-python"
+      ],
+      "nextExperiment": "Compare canonical R/Python fingerprints through open, source generation and native export for the candidate.",
+      "status": "open"
+    },
+    {
+      "id": "performance",
+      "readiness": 7,
+      "requiredBehavior": "Keep editing responsive with bounded latency and memory across realistic dense working sessions.",
+      "measuredShortcomings": "Earlier supported large-graph measurements are available. Current long-session tails and memory churn are unmeasured.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Matched before/after professional workloads with repeated frame and memory measurements.",
+      "priority": {
+        "severity": 4,
+        "userValue": 5,
+        "expectedImpact": 4,
+        "generalization": 5,
+        "feasibility": 3,
+        "estimatedEffort": 4
+      },
+      "dependencies": [
+        "bounded-headless-electron",
+        "matched-workloads"
+      ],
+      "nextExperiment": "Measure repeated mixed edits and fresh reopen on 100 and 500 object fixtures, reporting p50, p95 and max.",
+      "status": "open"
+    },
+    {
+      "id": "reliability",
+      "readiness": 8,
+      "requiredBehavior": "Preserve valid edits through long runs, explicit failures, save/reopen and recovery.",
+      "measuredShortcomings": "Existing regression paths pass. Mixed rehearsal with pending changes, failed operations and repeated fresh reopen remains incomplete.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Independent clean-profile and failure recovery tests.",
+      "priority": {
+        "severity": 5,
+        "userValue": 5,
+        "expectedImpact": 5,
+        "generalization": 5,
+        "feasibility": 4,
+        "estimatedEffort": 3
+      },
+      "dependencies": [
+        "installed-studio",
+        "bounded-headless-electron"
+      ],
+      "nextExperiment": "Exercise repeated edits, undo and redo across pages then compare exact saved state after fresh-process reopen.",
+      "status": "open"
+    },
+    {
+      "id": "user-experience",
+      "readiness": 7,
+      "requiredBehavior": "Make common tasks discoverable on first use without sacrificing professional controls.",
+      "measuredShortcomings": "Navigation and protected drafts have automated evidence. Independent first-use discovery and correction effort remain unknown.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Unaided first-time conversion, manual diagram authoring and export by independent users.",
+      "priority": {
+        "severity": 4,
+        "userValue": 5,
+        "expectedImpact": 5,
+        "generalization": 5,
+        "feasibility": 2,
+        "estimatedEffort": 3
+      },
+      "dependencies": [
+        "installed-studio",
+        "independent-human-participant"
+      ],
+      "nextExperiment": "Run the same ordinary authoring task in a fresh profile and record discovery errors and interventions.",
+      "status": "open"
+    },
+    {
+      "id": "competitive-standing",
+      "readiness": 6,
+      "requiredBehavior": "Show repeatable task and output quality against established products across the supported scope.",
+      "measuredShortcomings": "Existing matched tests cover diagrams.net, ELK and Graphviz in selected workloads. Independent usability and visual judging remain incomplete.",
+      "evidence": [
+        "docs/qualification/STUDIO-ROAD-TO-10.md",
+        "docs/qualification/STUDIO-VISUAL-QUALITY.md"
+      ],
+      "knownFailures": [],
+      "independentGaps": "Independent matched authoring, export review and unsuccessful cases.",
+      "priority": {
+        "severity": 4,
+        "userValue": 5,
+        "expectedImpact": 5,
+        "generalization": 5,
+        "feasibility": 3,
+        "estimatedEffort": 4
+      },
+      "dependencies": [
+        "matched-workloads",
+        "accessible-competitor",
+        "independent-review"
+      ],
+      "nextExperiment": "Repeat a matched modify, reopen and publish task with blind artifact review where an independent evaluator is available.",
+      "status": "open"
+    }
+  ],
+  "continuation": {
+    "reproduce": [
+      "node --test tests/publication_caption_attachment.mjs",
+      "python -m pytest tests/test_raster_record_text.py",
+      "python tools/verify_incremental_reconstruction.py <evidence-dir> tests/fixtures/reconstruction-benchmark/structural-cases.json --case batch-release-states --case specimen-inventory-scan --case harbor-resilience --trials 4 --seconds 60"
+    ],
+    "knownExternalGaps": [
+      "independent human qualification",
+      "fresh-machine Windows installation",
+      "independent blind artifact review"
+    ],
+    "nextAction": "Qualify live 50- and 100-object authoring, verify the candidate in actual packaged Studio, and continue against clipped reconstructed labels and ambiguous routes."
+  }
+}

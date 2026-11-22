@@ -1,7 +1,7 @@
 """Measure small filled arrowheads in a known terminal tangent frame."""
 
 
-def terminal_shape(widths, centers, counts, shaft, np):
+def terminal_shape(widths, centers, counts, shaft, np, *, clipped_tip=False):
     """Classify a pair of diverging, roughly symmetric terminal wings."""
     limit = min(32, len(widths))
     peak = int(np.argmax(widths[:limit]))
@@ -21,6 +21,16 @@ def terminal_shape(widths, centers, counts, shaft, np):
         return None
     sample = slice(max(2, peak // 2), peak + 1)
     density = counts / widths
+    if clipped_tip:
+        # At low resolutions the center shaft can occupy much of an open
+        # head's interior. Three samples near the widest section distinguish
+        # continuous fill from two observed wings and a stem.
+        shoulder = density[max(2, peak - 2):peak + 1]
+        if np.median(shoulder) >= .8:
+            return "filled_triangle", peak
+        if sum(shoulder < .8) >= 2 and min(shoulder) >= .4:
+            return "open_v", peak
+        return None
     if np.quantile(density[sample], .2) >= .64:
         return "filled_triangle", peak
     if np.median(density[sample]) <= .67:
@@ -34,14 +44,15 @@ def terminal_shape(widths, centers, counts, shaft, np):
     return None
 
 
-def small_painted_head(mask, pixels, np):
+def small_painted_head(mask, pixels, np, *, wall_tip=False):
     """Measure a tip on a known narrow shaft at two anti-alias thresholds."""
     if mask.shape != (15, 19) or mask.sum(axis=0).max() < 3:
         return None
     colors = pixels.astype(np.float32)
     shoulders = np.concatenate((colors[:2, 2:], colors[-2:, 2:]), axis=0)
     background = np.median(shoulders, axis=(0, 1))
-    if np.abs(shoulders - background).max() > 28:
+    displaced = np.abs(shoulders - background).max(axis=2) > 28
+    if displaced.any() and (not wall_tip or displaced.sum() > 2 or displaced[:, 10:].any()):
         return None
     paint = colors[5:10, 13:][mask[5:10, 13:]]
     if len(paint) < 6:
@@ -54,23 +65,34 @@ def small_painted_head(mask, pixels, np):
     delta = colors - background
     opacity = delta @ vector / strength
     ink = np.abs(delta - opacity[..., None] * vector).max(axis=2) <= 18
+    if displaced.any():
+        # Outer antialiasing on wide wings can extend by one extra pixel.
+        # Reject strong or unrelated paint outside the measured terminal.
+        faint = ink & (opacity > 0) & (opacity < .4) & ~mask
+        if not np.concatenate((faint[:2, 2:], faint[-2:, 2:]), axis=0)[displaced].all():
+            return None
     checks = []
+    # Antialiasing with a differently colored wall can consume the very
+    # first painted tip pixel. The caller still requires contact in the raw mask.
+    skip_tip = wall_tip and not (mask[:5, 0].any() or mask[10:, 0].any()) and 0 < mask[:, 0].sum() <= 3
     for threshold in (.66, .77):
         profile = mask & ink & (opacity >= threshold)
+        offset = int(skip_tip and not profile[:, 0].any())
+        profile = profile[:, offset:]
         counts = profile.sum(axis=0)
         if not counts.all():
             return None
         top = profile.argmax(axis=0)
         bottom = profile.shape[0] - 1 - profile[::-1].argmax(axis=0)
         widths, centers = bottom - top + 1, (top + bottom) * .5
-        shaft = float(np.median(widths[13:]))
+        shaft = float(np.median(widths[13 - offset:]))
         if (not 1 <= shaft <= 3 or np.abs(centers - 7).max() > 1.5 or
-                (widths[13:] > shaft + 1).any()):
+                (widths[13 - offset:] > shaft + 1).any()):
             return None
-        head = terminal_shape(widths, centers, counts, shaft, np)
+        head = terminal_shape(widths, centers, counts, shaft, np, clipped_tip=bool(offset))
         if head is None or head[0] not in ("filled_triangle", "open_v") or not 3 <= head[1] <= 10:
             return None
-        checks.append(head)
+        checks.append((head[0], head[1] + offset))
     (first, a), (last, b) = checks
     return (last, b + 1) if first == last and abs(a - b) <= 1 else None
 

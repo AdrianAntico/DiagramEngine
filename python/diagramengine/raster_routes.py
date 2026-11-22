@@ -169,21 +169,27 @@ def _trace(segments):
     return None
 
 
-def _endpoint(point, adjacent, leaves):
+def _endpoint(point, adjacent, leaves, centered=()):
     x, y = point
     nx, ny = adjacent
     hits = []
     for index, (left, top, right, bottom) in leaves:
         if y == ny and top + 5 <= y <= bottom - 5:
+            if index in centered and abs(2 * y - top - bottom) > 2:
+                continue
+            offset = .5 if index in centered else (y - top) / (bottom - top)
             if x < nx and 1 <= x - right <= 4:
-                hits.append((index, {"side": "right", "offset": (y - top) / (bottom - top)}))
+                hits.append((index, {"side": "right", "offset": offset}))
             if x > nx and 1 <= left - x <= 4:
-                hits.append((index, {"side": "left", "offset": (y - top) / (bottom - top)}))
+                hits.append((index, {"side": "left", "offset": offset}))
         elif x == nx and left + 5 <= x <= right - 5:
+            if index in centered and abs(2 * x - left - right) > 2:
+                continue
+            offset = .5 if index in centered else (x - left) / (right - left)
             if y < ny and 1 <= y - bottom <= 4:
-                hits.append((index, {"side": "bottom", "offset": (x - left) / (right - left)}))
+                hits.append((index, {"side": "bottom", "offset": offset}))
             if y > ny and 1 <= top - y <= 4:
-                hits.append((index, {"side": "top", "offset": (x - left) / (right - left)}))
+                hits.append((index, {"side": "top", "offset": offset}))
     return hits[0] if len(hits) == 1 else None
 
 
@@ -221,7 +227,7 @@ def _compact_terminal(mask, colors, point, adjacent, box, np, *, painted=False):
         return False, None
     rows = slice(cross - 7, cross + 8)
     if painted:
-        return True, small_painted_head(view[rows, columns], pixels[rows, columns], np)
+        return True, small_painted_head(view[rows, columns], pixels[rows, columns], np, wall_tip=bridge == 1)
     length = small_filled_head(view[rows, columns], pixels[rows, columns], 7, np)
     return True, ("filled_triangle", length) if length else None
 
@@ -233,13 +239,14 @@ def _clear_tube(mask, first, second, radius):
          max(0, min(x, nx) - radius):max(x, nx) + radius + 1] = False
 
 
-def _route(segments, mask, pixels, origin, leaves, np, head, color, source=None, *, painted=False):
+def _route(segments, mask, pixels, origin, leaves, np, head, color, source=None, *, painted=False, centered=()):
     local = _trace(segments)
     if local is None:
         return None
     left, top = origin
     path = [(x + left, y + top) for x, y in local]
-    first, last = _endpoint(path[0], path[1], leaves), _endpoint(path[-1], path[-2], leaves)
+    first = _endpoint(path[0], path[1], leaves, centered)
+    last = _endpoint(path[-1], path[-2], leaves, centered)
     if first is None or last is None or first[0] == last[0]:
         return None
     tips = ((local[0], local[1]), (local[-1], local[-2]))
@@ -402,7 +409,8 @@ def _crossing_paths(segments, limit=1):
     bonds = [set() for _ in segments]
     crossings = []
     for a, b in combinations(range(len(segments)), 2):
-        horizontal, vertical = sorted((segments[a], segments[b]), key=lambda part: part.axis)
+        h, v = sorted((a, b), key=lambda index: segments[index].axis)
+        horizontal, vertical = segments[h], segments[v]
         if horizontal.axis == vertical.axis:
             continue
         x, y = vertical.fixed, horizontal.fixed
@@ -413,7 +421,7 @@ def _crossing_paths(segments, limit=1):
             bonds[a].add(b)
             bonds[b].add(a)
         elif min(x - horizontal.low, horizontal.high - x, y - vertical.low, vertical.high - y) >= 20:
-            crossings.append((a, b, horizontal, vertical))
+            crossings.append((h, v, horizontal, vertical))
         else:
             return None
     if not 1 <= len(crossings) <= limit:
@@ -559,9 +567,42 @@ def _unmarked_crossing(mask, pixels, origin, leaves, segments, np, head, color):
     return tuple(route._replace(crossing=crossings[0]) for route in routes)
 
 
-def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color, *, unresolved=None):
+def _review_crossings(mask, pixels, origin, leaves, segments, np, head, color, source, centered):
+    """Keep measurable alternative routes from dense components for review."""
+    interpretation = _crossing_paths(segments, limit=6)
+    if interpretation is None:
+        return
+    strands, contacts = interpretation
+    if not all(_narrow_crossing(mask, horizontal, vertical, np, antialias=True)
+               for _, _, horizontal, vertical in contacts):
+        return
+    routes = {}
+    for index, strand in enumerate(strands):
+        path = _trace(strand)
+        if path is None:
+            continue
+        coverage = _strand_mask(mask, path, np)
+        for horizontal_id, vertical_id, horizontal, vertical in contacts:
+            if index not in (horizontal_id, vertical_id):
+                continue
+            x, y = vertical.fixed, horizontal.fixed
+            cross = np.abs(np.arange(-9, 10)) <= 3
+            coverage[y - 9:y + 10, x - 9:x + 10] &= cross[:, None] if index == horizontal_id else cross
+        route = _route(strand, mask & coverage, pixels, origin, leaves, np, head, color, source,
+                       painted=True, centered=centered)
+        if route is not None and any(route.heads):
+            routes[index] = route
+    for a, b, horizontal, vertical in contacts:
+        if a not in routes or b not in routes or _distinct_crossing_paint(mask, pixels, horizontal, vertical, np):
+            continue
+        point = (vertical.fixed + origin[0], horizontal.fixed + origin[1])
+        yield tuple(routes[index]._replace(crossing=point) for index in (a, b))
+
+
+def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color, *, unresolved=None, centered=()):
     """Yield bent routes and separable crossings without creating junctions."""
     leaves = [(i, b) for i, b in enumerate(boxes) if i not in containers]
+    review_leaves = [(i, b) for i, b in enumerate(boxes) if i not in containers or i in centered]
     if len(leaves) < 2:
         return
     budget = 8 * free.size
@@ -601,6 +642,10 @@ def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color, 
                 ambiguous = _unmarked_crossing(mask, pixels, origin, leaves, segments, np, head, color)
                 if ambiguous:
                     unresolved(ambiguous)
+                else:
+                    for candidate in _review_crossings(mask, pixels, origin, review_leaves, segments,
+                                                       np, head, color, (ink, rgb), centered):
+                        unresolved(candidate, kind="unresolved_orthogonal_crossing")
 
 
 def _caption_words(words, boxes):

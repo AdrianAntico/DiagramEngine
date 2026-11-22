@@ -11,7 +11,7 @@ from diagramengine.raster_reconstruction import observe_image
 from diagramengine.reconstruction import reconstruct
 
 
-def make_fixture(mark="triangle", *, bent=False, rotate=False, reverse=False):
+def make_fixture(mark="triangle", *, bent=False, rotate=False, reverse=False, wall_tip=None):
     from PIL import Image, ImageDraw, ImageOps
 
     image = Image.new("RGB", (495, 345 if bent else 272), "#f6f1e8")
@@ -42,6 +42,10 @@ def make_fixture(mark="triangle", *, bent=False, rotate=False, reverse=False):
         # second, stronger test against the supported color of the shaft.
         pen.polygon((top, (tip, row), bottom), fill="#818998")
         pen.line(((base, row), (tip, row)), fill=paint, width=2)
+    if wall_tip == "blended":
+        pen.line((tip - 1, row, tip - 1, row + 1), fill="#3f2a46")
+    elif wall_tip == "detached":
+        pen.line((tip - 1, row - 5, tip - 1, row + 5), fill="#f6f1e8")
     if reverse:
         image = ImageOps.mirror(image)
     if rotate:
@@ -94,3 +98,15 @@ class RasterSmallHeads(TestCase):
             with self.subTest(mark=mark):
                 _, proposal = make_fixture(mark, bent=True)
                 self.assertEqual(proposal["connections"], [])
+
+    def test_compact_bent_head_survives_a_single_blended_tip_pixel(self):
+        for rotate in (False, True):
+            with self.subTest(rotate=rotate):
+                evidence, proposal = make_fixture(bent=True, rotate=rotate, wall_tip="blended")
+                edge, = proposal["connections"]
+                stroke, = [row for row in evidence["strokes"] if row["proposal_connection"] == edge["id"]]
+                self.assertEqual(stroke["arrowhead_geometry"]["shape"], "filled_triangle")
+                self.assertEqual(edge["direction"], "directed")
+                self.assertEqual(edge["target_anchor"]["side"], "bottom" if rotate else "left")
+        _, detached = make_fixture(bent=True, wall_tip="detached")
+        self.assertFalse(detached["connections"])

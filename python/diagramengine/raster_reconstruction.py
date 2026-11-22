@@ -362,7 +362,91 @@ def _sketch_outline(region, ink, left, top, density, np):
     return box, _SketchOutline(outer, tuple(overlap))
 
 
-def _enclosed_outlines(ink, boxes, np, *, compact=False):
+def _outline_paint(ink, rgb, side, start, stop, np):
+    if side < 2 or side + 3 > ink.shape[1] or start < 0 or stop > ink.shape[0]:
+        return None
+    strip = ink[start:stop, side - 2:side + 3]
+    if len(strip) == 0 or strip.any(axis=1).mean() < .75:
+        return None
+    return np.median(rgb[start:stop, side - 2:side + 3][strip], axis=0)
+
+
+def _outline_side_palette(box, ink, rgb, np):
+    left, top, right, bottom = box
+
+    def sides(mask, pixels, first, last, low, high):
+        center = (first + last) // 2
+        radius = max(3, min(18, (last - first) // 5))
+        return [_outline_paint(mask, pixels, side, center - radius, center + radius + 1, np)
+                for side in (low, high)]
+
+    colors = (sides(ink, rgb, top, bottom, left, right) +
+              sides(ink.T, rgb.swapaxes(0, 1), left, right, top, bottom))
+    return None if any(color is None for color in colors) else np.array(colors)
+
+
+def _continuing_paint(ink, rgb, side, start, stop, observed, np):
+    color = _outline_paint(ink, rgb, side, start, stop, np)
+    return color is not None and np.max(np.abs(color - observed)) <= 22
+
+
+def _crossed_wire_cell(cell, ink, rgb, np):
+    """Two continuous rails crossing an independently painted crossbar form a cell."""
+    colors = _outline_side_palette(cell, ink, rgb, np)
+    if colors is None:
+        return False
+    left, top, right, bottom = cell
+    for box, mask, pixels, palette in (
+            (cell, ink, rgb, colors),
+            ((top, left, bottom, right), ink.T, rgb.swapaxes(0, 1), colors[[2, 3, 0, 1]])):
+        x1, y1, x2, y2 = box
+        rails = tuple(zip((x1, x2), palette[:2]))
+        if not all(_continuing_paint(mask, pixels, side, low, high, color, np)
+                   for side, color in rails for low, high in ((y1 - 12, y1 - 2), (y2 + 3, y2 + 13))):
+            continue
+        for y, color in zip((y1, y2), palette[2:]):
+            if min(np.abs(palette[:2] - color).max(axis=1)) < 36:
+                continue
+            if all(_continuing_paint(mask.T, pixels.swapaxes(0, 1), y, low, high, color, np)
+                   for low, high in ((x1 - 12, x1 - 2), (x2 + 3, x2 + 13))):
+                return True
+    return False
+
+
+def _attached_wire_cell(cell, adjacent, ink, rgb, np):
+    """Distinguish a colored wire cell from the real card sharing one wall."""
+    # In either orientation a real border covers the entire side shared with
+    # the cell. The two 'walls' perpendicular to that side must both continue
+    # in their original pigment beyond the other end of the apparent box.
+    for owner, candidate, mask, pixels in (
+            (adjacent, cell, ink, rgb),
+            ((adjacent[1], adjacent[0], adjacent[3], adjacent[2]),
+             (cell[1], cell[0], cell[3], cell[2]), ink.T, rgb.swapaxes(0, 1))):
+        a, b, c, d = owner
+        left, top, right, bottom = candidate
+        if a > left - 3 or c < right + 3:
+            continue
+        if 0 <= d - top <= 1:
+            start, stop = bottom + 3, bottom + 13
+        elif 0 <= bottom - b <= 1:
+            start, stop = top - 12, top - 2
+        else:
+            continue
+        palette = _outline_side_palette(candidate, mask, pixels, np)
+        border = _outline_side_palette(owner, mask, pixels, np)
+        if palette is None or border is None or np.ptp(border, axis=0).max() > 22:
+            continue
+        # A mixed-pigment enclosure can also be an authored node. Retain the
+        # original ambiguity unless both outward continuations support wires.
+        if np.ptp(palette, axis=0).max() < 36:
+            continue
+        if all(_continuing_paint(mask, pixels, side, start, stop, color, np)
+               for side, color in zip((left, right), palette[:2])):
+            return True
+    return False
+
+
+def _enclosed_outlines(ink, boxes, np, *, compact=False, rgb=None):
     candidates = {}
     compact_candidates = set()
     budget = 2 * ink.size
@@ -432,6 +516,17 @@ def _enclosed_outlines(ink, boxes, np, *, compact=False):
             compact_candidates.add(outline)
         if len(candidates) + len(boxes) > 250:
             raise ValueError("Screenshot has too many outline candidates for offline interpretation")
+    if rgb is not None:
+        # Connected routing can bound a spurious field beside a real shape.
+        # Resolve this only with observed pigment and two extended shafts.
+        rejected = {cell for cell, model in candidates.items()
+                    if model.shape == "rectangle" and (
+                        _crossed_wire_cell(cell, ink, rgb, np) or any(
+                            neighbor != cell and other.shape in ("rectangle", "roundrect") and _overlap(cell, neighbor)
+                            and _attached_wire_cell(cell, neighbor, ink, rgb, np)
+                            for neighbor, other in candidates.items()))}
+        for cell in rejected:
+            del candidates[cell]
     # A compact mark entirely inside another measured shape may be a badge.
     return {outline: model for outline, model in candidates.items()
             if (outline not in compact_candidates or not any(
@@ -1513,7 +1608,7 @@ def _merge_straight_measurements(connections, measurements, stroke_observations)
 
 def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stroke_observations=None,
                  *, outlines=None, inverted=False, block_context=None, card_frames=None,
-                 topology_ambiguities=None):
+                 topology_ambiguities=None, supplemental_records=()):
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
     cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
     sketches = {i for i, model in (outlines or {}).items() if model.points is not None}
@@ -1688,8 +1783,12 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                                                      or i in ovals or i in flat_sketches)]
 
     def record_measured_routes(free):
-        for route, heads, shape, preparation in open_head_routes(
-                boxes, measured_contacts, ovals, free, ink, rgb, np, runs, color):
+        open_routes = open_head_routes(boxes, measured_contacts, ovals, free, ink, rgb, np, runs, color)
+        if supplemental_records:
+            # Keep existing measured links ahead of links that need a supplemental frame.
+            open_routes = sorted(open_routes, key=lambda item: any(
+                boxes[i] in supplemental_records for i in item[0].layers))
+        for route, heads, shape, preparation in open_routes:
             record("curved", route.layers, route.anchors, route.heads, route.color, route.width,
                    route.path, measured_head=(heads, shape), head_preparation=preparation)
         for route, heads, shape, dashes in dashed_path_routes(
@@ -1772,12 +1871,12 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
 
     # The bent and captioned route readers use flat side contacts.
     excluded = containers | cardinal | sketches
-    def keep_ambiguous(routes):
+    def keep_ambiguous(routes, *, kind="unmarked_same_color_crossing"):
         if topology_ambiguities is None or len(topology_ambiguities) >= 12:
             return
         x, y = routes[0].crossing
         topology_ambiguities.append({
-            "id": f"crossing-{x}-{y}", "kind": "unmarked_same_color_crossing",
+            "id": f"crossing-{x}-{y}", "kind": kind,
             "bounds": [x - 9, y - 9, 19, 19],
             "alternatives": ["two_straight_through_strands", "undetermined_junction"],
             "straight_through": [
@@ -1790,7 +1889,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
 
     measured_orthogonal = []
     for route in orthogonal_routes(boxes, excluded, free, rgb, ink, np, runs, head, color,
-                                   unresolved=keep_ambiguous if topology_ambiguities is not None else None):
+                                   unresolved=keep_ambiguous if topology_ambiguities is not None else None,
+                                   centered=radial.keys() - containers):
         path = route.path
         axis = "orthogonal" if len(path) > 2 else "horizontal" if path[0][1] == path[1][1] else "vertical"
         if route.additional_crossings or route.terminal_shape is not None:
@@ -2170,11 +2270,16 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     record_rules = {}
     boxes = _rectangles(ink, np, record_rules)
     faint_records = {}
-    if not record_rules and contrast is None and backdrop is None and not inverted and luminance.size <= 4_000_000:
+    if contrast is None and backdrop is None and not inverted and luminance.size <= 4_000_000:
+        # Well-defined compartments can coexist with faint or antialiased records.
+        # Supplement only disjoint frames and keep their own measured dividers.
         faint_records = {box: rules for box, rules in faint_record_frames(luminance, _runs, np).items()
                          if not any(_overlap(box, other) for other in boxes)}
-        record_rules.update(faint_records)
-        boxes.extend(faint_records)
+        if len(boxes) + len(faint_records) <= 250:
+            record_rules.update(faint_records)
+            boxes.extend(faint_records)
+        else:
+            faint_records = {}
     repaired, local, polygons = {}, {}, {}
     color_frames, dark_outlines, dark_containers, card_frames = [], {}, set(), {}
     node_ink = ink
@@ -2192,7 +2297,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             if len(boxes) + len(color_frames) > 250:
                 color_frames = []
             boxes.extend(color_frames)
-        detected = _enclosed_outlines(ink, boxes, np, compact=True)
+        detected = _enclosed_outlines(ink, boxes, np, compact=True, rgb=rgb)
         solid = _solid_contours(rgb, luminance, (*boxes, *detected), np)
         detected.update(solid)
         if inverted:
@@ -2344,7 +2449,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     connections = _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
                                observations["strokes"] if observations is not None else None,
                                outlines=outlines, inverted=inverted, block_context=block_context,
-                               card_frames=card_frames, topology_ambiguities=(
+                               card_frames=card_frames, supplemental_records=faint_records, topology_ambiguities=(
                                    observations["topology_ambiguities"] if observations is not None else None
                                ))
     # Keep evidence in source pixels and apply the same conversion to every

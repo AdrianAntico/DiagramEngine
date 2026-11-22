@@ -5,6 +5,7 @@ from io import BytesIO
 import unittest
 
 from diagramengine.raster_reconstruction import observe_image
+from diagramengine.raster_routes import _Segment, _crossing_paths, _trace
 from diagramengine.reconstruction import reconstruct
 
 
@@ -132,6 +133,34 @@ class RasterCrossings(unittest.TestCase):
                 disputed = {"colors": colors, **options}
                 _, unresolved = observe_image(fixture(paths=paths, boxes=boxes, bidirectional=False, **disputed))
                 self.assertEqual(unresolved["connections"], [])
+
+    def test_multiple_same_color_crossings_retain_review_routes_without_adding_links(self):
+        boxes = ((34, 310, 180, 370), (720, 310, 864, 370),
+                 (220, 30, 340, 91), (220, 620, 340, 681),
+                 (530, 30, 650, 91), (530, 620, 650, 681))
+        paths = (((180, 340), (720, 340)), ((280, 91), (280, 620)), ((590, 91), (590, 620)))
+        options = {"paths": paths, "boxes": boxes, "colors": (COLORS[0],) * 3, "bidirectional": False}
+        observations, proposal = observe_image(fixture(**options), read_text=False)
+        self.assertFalse(proposal["connections"])
+        self.assertEqual([item["id"] for item in observations["topology_ambiguities"]],
+                         ["crossing-280-340", "crossing-590-340"])
+        for crossing in observations["topology_ambiguities"]:
+            self.assertEqual(crossing["kind"], "unresolved_orthogonal_crossing")
+            for route in crossing["straight_through"]:
+                self.assertEqual([end["arrowhead"] for end in route["ends"]], [False, True])
+        evidence, blocked = observe_image(fixture(**options, junction=(280, 340)), read_text=False)
+        self.assertFalse(blocked["connections"])
+        self.assertFalse(evidence["topology_ambiguities"])
+
+    def test_closed_wire_cycle_has_no_reviewable_through_route(self):
+        segment = _Segment(0, 200, 180, 720, 3)
+        loop = [_Segment(0, 100, 400, 560, 3), _Segment(0, 330, 400, 560, 3),
+                _Segment(1, 400, 100, 330, 3), _Segment(1, 560, 100, 330, 3)]
+        strands, crossings = _crossing_paths([segment, *loop], limit=6)
+        self.assertEqual(len(crossings), 2)
+        self.assertEqual(strands, [[segment], loop])
+        self.assertEqual(_trace(strands[0]), [(180, 200), (720, 200)])
+        self.assertIsNone(_trace(strands[1]))
 
 
 if __name__ == "__main__":
