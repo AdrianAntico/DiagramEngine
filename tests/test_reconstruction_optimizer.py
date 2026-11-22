@@ -276,3 +276,26 @@ def test_invalid_renderer_bytes_are_never_published_as_image_evidence(monkeypatc
     assert result["stop_reason"] == "feedback_unavailable"
     assert result["initial_png"] is None and result["png"] is None
     assert result["initial"] == result["diagram"]
+
+
+def test_only_byte_identical_label_interiors_keep_a_verified_read():
+    np = pytest.importorskip("numpy")
+    region = {"id": "shape", "bounds": [10, 10, 98, 57]}
+    word = {"region": "shape", "line": 0, "bounds": [31, 28, 45, 12], "text": "Archive"}
+    exact = {"regions": [region], "text": [word], "strokes": []}
+    node = {"id": "shape", "label": "Archive", "shape": "rectangle"}
+    proposal = {"nodes": [node], "connections": []}
+    bad = {"nodes": [{**node, "label": "Archlve"}], "connections": []}
+    bad_read = {**exact, "text": [{**word, "text": "Archlve"}]}
+    pixels = np.full((80, 130, 3), 220, dtype=np.uint8)
+    initial = _assess(exact, proposal, exact, proposal, 0., pixels, pixels)
+    rendered = pixels.copy()
+    rendered[20, 10] = 0  # Outside the node's interior.
+    stable = _assess(exact, proposal, bad_read, bad, 0., pixels, rendered,
+                    previous=initial, previous_rgb=pixels)
+    assert stable.issues == set() and stable.retained_text == ("shape",)
+    rendered[33, 35] = 0  # Inside the known glyph area.
+    changed = _assess(exact, proposal, bad_read, bad, 0., pixels, rendered,
+                     previous=initial, previous_rgb=pixels)
+    assert changed.retained_text == ()
+    assert changed.issues == {("rendered_text_differs", "node", ("s", "shape"))}

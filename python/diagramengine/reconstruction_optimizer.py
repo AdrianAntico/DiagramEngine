@@ -36,6 +36,8 @@ class _Assessment:
     unmatched_connections: dict
     curved_routes: dict
     caption_metrics: dict
+    text_witnesses: dict
+    retained_text: tuple
     score: dict
 
 
@@ -87,6 +89,29 @@ def _text_footprint(expected, actual, label):
         return None
     return tuple((median(row["bounds"][3] for row in words), len({row["line"] for row in words}))
                  for words in (one, two))
+
+
+def _text_witness(region, words):
+    if not words or region["bounds"][2] * region["bounds"][3] > 180_000:
+        return None
+    # Connector markers and antialiasing can touch a border. Keep every glyph
+    # and the complete shape interior in the comparison, excluding that border.
+    x, y, right, bottom = map(round, _corners(region["bounds"]))
+    core = (x + 3, y + 3, right - 3, bottom - 3)
+    if core[0] < 0 or core[1] < 0 or not all(
+            left >= core[0] and top >= core[1] and right <= core[2] and bottom <= core[3]
+            for left, top, right, bottom in (_corners(word["bounds"]) for word in words)):
+        return None
+    return tuple(region["bounds"]), core, words
+
+
+def _unchanged_text(witness, region, before, after):
+    if witness is None or witness[0] != tuple(region["bounds"]):
+        return None
+    _, (left, top, right, bottom), words = witness
+    if right > after.shape[1] or bottom > after.shape[0]:
+        return None
+    return words if (before[top:bottom, left:right] == after[top:bottom, left:right]).all() else None
 
 
 def _arrow_span(stroke, regions, rgb):
@@ -158,7 +183,8 @@ def _caption_alignment(expected, actual, label):
     return delta, [left, top, right - left, bottom - top]
 
 
-def _assess(observations, proposal, rendered_observations, rendered_proposal, pixel_error, reference_rgb, rendered_rgb):
+def _assess(observations, proposal, rendered_observations, rendered_proposal, pixel_error, reference_rgb, rendered_rgb,
+            *, previous=None, previous_rgb=None):
     source = {item["id"]: item for item in observations["regions"]}
     rendered = {item["id"]: item for item in rendered_observations["regions"]}
     expected_nodes = {item["id"]: item for item in proposal["nodes"]}
@@ -168,6 +194,7 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
     ledger, issues, matches = [], set(), {}
     source_text, rendered_text = _text_by_region(observations), _text_by_region(rendered_observations)
     typography, arrows, unmatched_connections, curved_routes, captions = {}, {}, {}, {}, {}
+    text_witnesses, retained_text = {}, []
     geometry = style = label_error = arrow_error = caption_error = 0.0
 
     def record(code, severity, kind=None, identity=None, source_evidence=None, rendered_evidence=None, *,
@@ -200,6 +227,14 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
                    {**evidence, "parent": parent}, {**measured, "parent": actual_parent})
         label = _normalized_text(expected_node["label"])
         actual_label = _normalized_text(actual_node["label"])
+        readings = rendered_text[actual_id]
+        if label and label != actual_label and previous is not None:
+            unchanged = _unchanged_text(previous.text_witnesses.get(identity), actual, previous_rgb, rendered_rgb)
+            if unchanged is not None:
+                # Exact pixels corroborate an earlier matching read even when a
+                # different surrounding connector changes the full-frame OCR.
+                actual_label, readings = label, unchanged
+                retained_text.append(identity)
         if label != actual_label:
             # OCR is evidence about rendered text legibility, not authority to
             # overwrite a once-compiled label with a competing transcription.
@@ -207,7 +242,11 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
                    "structure" if label else "review", "node", identity,
                    {**evidence, "label": label}, {**measured, "label": actual_label})
         elif label and not expected_node.get("content") and expected_node["shape"] != "group":
-            footprints = _text_footprint(source_text[identity], rendered_text[actual_id], label)
+            footprints = _text_footprint(source_text[identity], readings, label)
+            if footprints:
+                witness = _text_witness(actual, readings)
+                if witness is not None:
+                    text_witnesses[identity] = witness
             if footprints and min(height for height, _ in footprints) >= 4:
                 typography[identity] = footprints
                 (source_height, source_lines), (actual_height, actual_lines) = footprints
@@ -324,6 +363,7 @@ def _assess(observations, proposal, rendered_observations, rendered_proposal, pi
     counts = Counter(item["severity"] for item in ledger)
     return _Assessment(
         ledger, issues, matches, typography, arrows, unmatched_connections, curved_routes, captions,
+        text_witnesses, tuple(retained_text),
         {"structural_issues": counts["structure"], "matched_regions": len(matches),
          "geometry_error_px": geometry / max(1, len(matches)), "style_error": style / max(1, len(matches)),
          "label_error_px": label_error / max(1, len(matches)), "pixel_error": pixel_error,
@@ -629,7 +669,7 @@ def _capture_rgb(png, frame):
 
 
 def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
-                recheck_rendered=False, should_stop=lambda: False):
+                recheck_rendered=False, should_stop=lambda: False, previous=None, previous_rgb=None):
     np, _ = _raster_dependencies()
     rendered_evidence, rendered_proposal = observe_image(png)
     if recheck_rendered:
@@ -640,7 +680,8 @@ def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
         rendered_evidence, rendered_proposal = _with_confirmed_connections(rendered_evidence, rendered_proposal,
                                                                            confirmed)
     error = float(np.abs(np.subtract(reference_rgb, rendered_rgb, dtype=np.int16)).mean() / 255)
-    return _assess(observations, proposal, rendered_evidence, rendered_proposal, error, reference_rgb, rendered_rgb)
+    return _assess(observations, proposal, rendered_evidence, rendered_proposal, error, reference_rgb, rendered_rgb,
+                   previous=previous, previous_rgb=previous_rgb)
 
 
 def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_seconds=20, node="node",
@@ -759,6 +800,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
             related = [item["id"] for item in assessment.ledger if item["target"] is not None and
                        (item["target"]["kind"], _key(item["target"]["id"])) in affected_keys]
             added_issues = resolved_issues = []
+            retained_pixel_labels = ()
             notify("rendering", "Checking a local correction.", iteration=iteration, action=action)
             try:
                 proposed = _apply(best, action)
@@ -773,7 +815,9 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                     reason = "repeated_render"
                 else:
                     trial = _assess_png(png, rendered_rgb, reference_rgb, compared_observations, compared_proposal,
-                                        recheck_rendered=bool(reinspection), should_stop=should_stop)
+                                        recheck_rendered=bool(reinspection), should_stop=should_stop,
+                                        previous=assessment, previous_rgb=best_rgb)
+                    retained_pixel_labels = trial.retained_text
                     evaluated_images.add(output_digest)
                     trial_score = trial.score
                     bounds = action_region(action)
@@ -803,6 +847,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
             record = {"iteration": iteration, "action": action, "accepted": accepted, "reason": reason,
                       "prior_score": prior_score, "score": trial_score, "reward": reward,
                       "affected_objects": affected,
+                      "retained_pixel_labels": retained_pixel_labels,
                       "region_before": region_before, "region_after": region_after, "addressed_issues": related,
                       "candidate_opened_issues": added_issues, "candidate_resolved_issues": resolved_issues,
                       "rendered_sha256": output_digest, "elapsed_seconds": monotonic() - trial_started}
