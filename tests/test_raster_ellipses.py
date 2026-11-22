@@ -13,10 +13,10 @@ from diagramengine.reconstruction import reconstruct
 @skipUnless(find_spec("PIL") and find_spec("numpy"), "Offline raster needs Pillow and NumPy")
 class RasterEllipses(TestCase):
     @staticmethod
-    def read(image):
+    def read(image, words=()):
         stream = BytesIO()
         image.save(stream, format="PNG")
-        with patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+        with patch("diagramengine.raster_reconstruction._read_words", return_value=list(words)):
             return observe_image(stream.getvalue())
 
     def test_preserves_cardinal_contact_while_withholding_off_center_contact(self):
@@ -75,3 +75,38 @@ class RasterEllipses(TestCase):
         raster.paste(oval.rotate(23, expand=True, fillcolor="#ffffff"), (10, 130))
         with self.assertRaisesRegex(ValueError, "No supported closed outlines"):
             self.read(raster)
+
+    def test_deskewed_word_boxes_preserve_editable_ellipse_typography(self):
+        import numpy as np
+        from PIL import Image, ImageDraw, ImageFont
+
+        image = Image.new("RGB", (360, 215), "#fffdf4")
+        pen = ImageDraw.Draw(image)
+        words = []
+        shapes = (((30, 42, 130, 96), "Archived"), ((162, 38, 321, 106), "Synthesis scheduled"))
+        for box, label in shapes:
+            a, b, c, d = box
+            x, y = ((a + c) // 2, (b + d) // 2)
+            font = ImageFont.load_default(size=15)
+            pen.ellipse(box, fill="#f4eee8", outline="#192e48", width=2)
+            pen.text((x, y), label, fill="#192e48", anchor="mm", font=font)
+            left, top, right, bottom = pen.textbbox((x, y), label, anchor="mm", font=font)
+            words.append({"text": label, "x": left - 1, "y": top - 3, "w": right - left + 2,
+                          "h": bottom - top + 6, "line": len(words), "deskewed": True})
+        observations, proposal = self.read(image, words)
+        document = reconstruct(proposal)
+        self.assertEqual([node["label"] for node in document["nodes"]], [label for _, label in shapes[::-1]])
+        for geometry in proposal["nodes"]:
+            _, source = next(pair for pair in shapes if pair[1] == geometry["label"])
+            word = next(word for word in observations["text"] if word["text"] == source)
+            x, y, w, h = word["bounds"]
+            pix = np.asarray(image)[y:y+h, x:x+w]
+            dark_rows = np.flatnonzero((pix.max(axis=2) < 100).any(axis=1))
+            self.assertEqual(word["glyph_height"], int(np.ptp(dark_rows)) + 1)
+            self.assertLess(word["glyph_height"], h)
+            self.assertLessEqual(geometry["font_size"] * .77, word["glyph_height"] + .05)
+        for node in document["nodes"]:
+            frame = node["NodeParams"]
+            original, _ = next(pair for pair in shapes if pair[1] == node["label"])
+            self.assertEqual((frame["x"], frame["y"], frame["width"], frame["height"]),
+                             (*original[:2], original[2] - original[0], original[3] - original[1]))

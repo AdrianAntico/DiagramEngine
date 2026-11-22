@@ -21,6 +21,7 @@ from .raster_polygon_routes import polygon_arrow_routes
 from .raster_record_text import faint_record_frames, merge_record_lines, refine_record_labels
 from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
 from .raster_small_heads import small_filled_head
+from .raster_typography import ellipse_label_limit, measured_glyph_height
 
 
 _FRAME_SCHEMA = "diagramengine_rectification_candidate_v1"
@@ -988,6 +989,11 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
 
     def record_word(word, chosen):
         if chosen is not None:
+            if word.get("deskewed"):
+                shape = outlines.get(chosen, _RECTANGLE).shape
+                height = measured_glyph_height(word, boxes[chosen], shape, ink, np)
+                if height is not None:
+                    word = {**word, "glyph_height": height}
             assigned[chosen].setdefault(word["line"], []).append(word)
         else:
             unassigned.append(word)
@@ -998,6 +1004,7 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
                 "text": word["text"], "bounds": [word[k] for k in ("x", "y", "w", "h")],
                 "line": word["line"], "region": ids[chosen] if chosen is not None else None,
                 **({"ocr_preparation": word["ocr_preparation"]} if "ocr_preparation" in word else {}),
+                **({"glyph_height": word["glyph_height"]} if "glyph_height" in word else {}),
             })
 
     for word in words:
@@ -1104,15 +1111,22 @@ def _boxes_to_nodes(boxes, rgb, ink, words, np, text_observations=None, *,
             node["border_color"] = _hex(np.asarray([model.polygon.frame.border]), np)
             node["uncertainty"] += " The editable outline follows the outer rail. Review the interior double framing."
         if box_text:
-            size = min(36, native_scale * np.median([word["h"] for word in box_text]) / 0.77)
-            if i in outlines and shape != "ellipse" and i not in containers:
+            size = min(36, native_scale * np.median([word.get("glyph_height", word["h"]) for word in box_text]) / 0.77)
+            minimum = 10
+            if shape == "ellipse":
+                limit = ellipse_label_limit(label, native_scale * node["width"], native_scale * node["height"])
+                size = min(size, math.floor(limit * 10) / 10)
+                minimum = 6
+                if limit < minimum:
+                    node["uncertainty"] += " This label may need a larger shape or shorter lines."
+            elif i in outlines and i not in containers:
                 # Keep the measured outline. Reserve the native label's padding
                 # and the smaller label area inside a decision diamond.
                 lines = label.split("\n")
                 width = native_scale * node["width"] * (0.7 if shape in ("diamond", "polygon") else 1) - 24
                 size = min(size, width / (0.62 * max(1, max(map(len, lines)))),
                            (native_scale * node["height"] - 24) / (1.4 * len(lines)))
-            node["font_size"] = float(round(max(10, size), 1))
+            node["font_size"] = float(round(max(minimum, size), 1))
             text_ink = []
             for word in box_text:
                 x, y = max(left + 3, int(word["x"])), max(top + 3, int(word["y"]))

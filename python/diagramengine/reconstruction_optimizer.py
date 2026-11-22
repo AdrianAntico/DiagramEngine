@@ -14,6 +14,7 @@ from .reconstruction_feedback import IssueHistory, action_region, compare_region
 from .raster_reconstruction import (
     _decode_raster, _paper_illumination, _raster_dependencies, _rectify, observe_image,
 )
+from .raster_typography import ellipse_label_limit
 from .reconstruction import reconstruct
 from .reconstruction_headings import match_heading, observe_headings
 from .reconstruction_redundant_frames import (
@@ -99,7 +100,8 @@ def _text_footprint(expected, actual, label):
     if (" ".join(row["text"] for row in one) != label or
             [row["text"] for row in one] != [row["text"] for row in two]):
         return None
-    return tuple((median(row["bounds"][3] for row in words), len({row["line"] for row in words}))
+    return tuple((median(row.get("glyph_height", row["bounds"][3]) for row in words),
+                  len({row["line"] for row in words}))
                  for words in (one, two))
 
 
@@ -495,7 +497,9 @@ def _candidates(document, assessment, factor, reinspections, hypotheses=(), head
             if abs(desired - actual) >= 1 or excessive_wrap:
                 size = style["font_size"]
                 ratio = max(0.85, min(0.91 if excessive_wrap else 1.15, desired / actual))
-                value = round(max(6, min(100, size * ratio)), 2)
+                limit = (ellipse_label_limit(node["label"], position["width"], position["height"])
+                         if position["shape"] == "ellipse" else 100)
+                value = round(max(6, min(limit, size * ratio)), 2)
                 if value != size:
                     priority = abs(desired - actual) * 0.5 + (10 if excessive_wrap else 0)
                     actions.append((priority, {"kind": "calibrate_label", "target": identity,

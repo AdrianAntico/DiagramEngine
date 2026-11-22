@@ -283,7 +283,7 @@
         "tests/fixtures/reconstruction-benchmark/structural-cases.json"
       ],
       "knownFailures": [
-        "batch-release-states still withholds five crossing-dependent directed links and clips the Released label",
+        "batch-release-states still withholds five crossing-dependent directed links",
         "specimen-inventory-scan withholds two crossing-dependent directed links and has unverified field transcription",
         "Some closed same-color wire loops are indistinguishable from an empty framed shape"
       ],
@@ -301,7 +301,7 @@
         "installed-python",
         "headless-chrome"
       ],
-      "nextExperiment": "Check rendered text fit and review ambiguous route witnesses in Studio. Repeat on frozen Graphviz, Mermaid, and photographic references.",
+      "nextExperiment": "Review ambiguous route witnesses in Studio. Repeat the improved glyph fit on frozen Graphviz, Mermaid, and photographic references and measure caption and compartment fidelity.",
       "status": "in-progress"
     },
     {

@@ -75,7 +75,7 @@ def _source_word_bounds(page, width, height):
         left, top = max(0, round(x - half_width)), max(0, round(y - half_height))
         right, bottom = min(width, round(x + half_width)), min(height, round(y + half_height))
         if left < right and top < bottom:
-            words.append({**word, "x": left, "y": top, "w": right - left, "h": bottom - top})
+            words.append({**word, "x": left, "y": top, "w": right - left, "h": bottom - top, "deskewed": True})
     return words
 
 
