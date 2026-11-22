@@ -31,7 +31,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
       requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
     const size = async (width, height) => {
       await app.evaluate(({BrowserWindow}, [w,h]) => BrowserWindow.getAllWindows()[0].setContentSize(w,h), [width,height]);
-      await page.waitForFunction(expected => Math.abs(innerWidth - expected) <= 2, width);
+      await page.waitForFunction(([w,h]) => Math.abs(innerWidth-w)<=2 && Math.abs(innerHeight-h)<=2, [width,height]);
       await settle();
     };
     const capture = async name => {
@@ -56,10 +56,26 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
       const {revision, selection, document:diagram} = editor.Inspect();
       return {same:editor === window.verifiedEditor, revision, selection, diagram, viewport:editor.flow.getViewport()};
     });
+    const visibleShapeIds = () => page.evaluate(() => {
+      const canvas=document.querySelector("#diagram .de-canvas"),surface=canvas.getBoundingClientRect();
+      return [...canvas.querySelectorAll(".react-flow__node")].filter(shape=>{
+        const box=shape.getBoundingClientRect();
+        const left=Math.max(box.left,surface.left,0),right=Math.min(box.right,surface.right,innerWidth);
+        const top=Math.max(box.top,surface.top,0),bottom=Math.min(box.bottom,surface.bottom,innerHeight);
+        if(left>=right||top>=bottom)return false;
+        return [.25,.5,.75].some(ratio=>{
+          const hit=document.elementFromPoint(left+(right-left)*ratio,top+(bottom-top)*ratio);
+          return hit?.closest(".react-flow__node")===shape;
+        });
+      }).map(shape=>shape.dataset.id);
+    });
 
     await page.waitForFunction(() => document.querySelector("#diagram .de-desktop-workspace"));
     assert.ok(await isHidden());
     await size(1360,860);
+    await button("File").click();
+    await button("New from sample").click();
+    await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine.Save().nodes.length===5);
     await button("Fit").click();
     await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine.flow?.getViewport);
     await settle();
@@ -134,7 +150,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
     assert.equal(await page.getByRole("tab",{name:"Shape library",exact:true}).getAttribute("aria-selected"),"true");
     await page.getByRole("tab",{name:"Properties",exact:true}).click();
     const sizes = [];
-    for (const [label,width,height] of [["narrow",620,720],["tablet",768,768],["desktop",1280,800],["wide",1920,1080]]) {
+    for (const [label,width,height] of [["narrow",620,720],["tablet",768,768],["desktop",1366,768],["mid",1440,900],["wide",1920,1080]]) {
       await size(width,height);
       const result = await geometry();
       assert.ok(result.bodyScroll <= result.width + 1, JSON.stringify(result));
@@ -148,6 +164,7 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
         assert.ok((await geometry()).inspector.height>dockBefore+12);
       }
       const geometryBefore=await geometry();
+      const visibleByPanel={};
       for (const tab of ["Layers","Shape library","Find","Properties"]) {
         const trigger=page.getByRole("tab",{name:tab,exact:true});
         await trigger.click();
@@ -158,6 +175,8 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
           now.canvas.y+now.canvas.height<=now.workspace.y+now.workspace.client+2,JSON.stringify(now));
         assert.equal(now.canvas.y,geometryBefore.canvas.y);
         assert.equal(now.canvas.height,geometryBefore.canvas.height);
+        visibleByPanel[tab]=await visibleShapeIds();
+        assert.ok(visibleByPanel[tab].length>0,JSON.stringify({label,tab,canvas:now.canvas,viewport:(await native()).viewport}));
         if(label==="narrow" && tab==="Layers") await capture("narrow-layers");
       }
       assert.equal(await title.inputValue(),"Unapplied inspector draft");
@@ -166,9 +185,10 @@ if (!release || !evidence) throw Error("Use node studio/verify-workspace.cjs POR
       assert.ok(after.same);
       assert.equal(after.revision,before.revision);
       assert.deepEqual(after.diagram,before.diagram);
-      assert.deepEqual(after.viewport,before.viewport);
+      assert.equal(after.viewport.zoom,before.viewport.zoom);
+      if(label==="wide")assert.deepEqual(after.viewport,before.viewport);
       assert.deepEqual(after.selection,before.selection);
-      sizes.push({label,...result});
+      sizes.push({label,...result,visibleByPanel,displayedViewport:after.viewport});
       if (label === "narrow") await capture("narrow-properties");
       await page.evaluate(()=>document.querySelector("#workspace").scrollTo(0,0));
       await capture(label);

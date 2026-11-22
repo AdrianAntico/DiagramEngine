@@ -35,6 +35,7 @@ import {getEdgePosition,getElevatedEdgeZIndex,getNodesInside,isEdgeVisible} from
 
 import {makeTemplate,templateLabel,templateGroups} from './templates';
 import {baseLayer,layersOf,placeOnLayer,layerView} from './desktop-layers';
+import {viewportAfterResize} from './desktop-viewport';
 import {LayerPanel} from './LayerPanel';
 import {connectedShape,connectionSide} from './connected-shape';
 import {insertStep,moveSection,moveStep,removeStep,reorderStep,replaceShape,replacementShapes,resizeNode,stepEndpoints} from './process-edit';
@@ -1901,7 +1902,37 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  },[edgeProjection]);
  const focusConnections=hubNodes!==null&&!showAllConnections;
  const world=useMemo(()=>focusConnections?positions(d):null,[focusConnections,nodeProjection]);
- const viewport=reader?state.viewport:d.ViewportParams;
+ const authoredViewport=reader?state.viewport:d.ViewportParams;
+ const previousCanvasSize=useRef(null),resizeGeometry=useRef(null);
+ const [responsiveView,setResponsiveView]=useState(null);
+ const {openVersion}=state;
+ const currentView=responsiveView?.source===authoredViewport&&responsiveView?.openVersion===openVersion;
+ const viewport=desktopWorkspace&&!reader&&currentView?responsiveView.viewport:authoredViewport;
+ useLayoutEffect(()=>{
+  if(!desktopWorkspace||reader){previousCanvasSize.current=null;return;}
+  const {width,height}=canvasSize??{};
+  if(!width||!height)return;
+  const previous=previousCanvasSize.current,next={width,height,openVersion};
+  previousCanvasSize.current=next;
+  if(responsiveView&&!currentView)setResponsiveView(null);
+  if(!previous||previous.openVersion!==openVersion||previous.width===width&&previous.height===height||
+     viewportGesture.current||gesture.current||captionCleanup.current||!d.nodes.length)return;
+  const cached=resizeGeometry.current,header=d.LayoutParams.header;
+  let boxes=cached?.boxes;
+  if(cached?.nodes!==nodeProjection||cached?.layers!==canvasLayers||cached?.header!==header){
+   const world=positions(d);
+   boxes=d.nodes.filter(node=>canvasLayers?.nodes.get(key(node.id))?.visible!==false&&node.metadata?.projectedOpacity!==0)
+    .map(node=>{
+     const geometry=node.NodeParams,{x,y}=world.get(key(node.id));
+     const height=geometry.shape==='group'?Math.min(geometry.height,Math.max(12,header)):geometry.height;
+     return {x,y,width:geometry.width,height};
+    });
+   resizeGeometry.current={nodes:nodeProjection,layers:canvasLayers,header,boxes};
+  }
+  // The controlled view can adapt without committing a new authored viewport.
+  const value=viewportAfterResize(authoredViewport,viewport,previous,next,boxes);
+  if(value!==viewport)setResponsiveView(value===authoredViewport?null:{source:authoredViewport,openVersion,viewport:value});
+ },[desktopWorkspace,reader,canvasSize,openVersion,currentView,responsiveView,authoredViewport,viewport,nodeProjection,canvasLayers,d.LayoutParams.header]);
  // Startup projects the first viewport and its containing groups. The full
  // native graph is already available to search, persistence and host calls.
  const initialVisible=useMemo(()=>{
@@ -2636,8 +2667,10 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
   if(!reader&&document.activeElement?.matches('.react-flow__'+kind)&&document.activeElement.dataset.id===id)
    setActive({kind,key:id});
  };
- const currentHandlers={onMoveStart:event=>{if(event){fitRequest.current++;fitStage.current?.dispose();}if(!reader)viewportGesture.current=store.get();},
- onMoveEnd:(_,v)=>{
+ const currentHandlers={onMoveStart:event=>{if(event?.sync)return;if(event){fitRequest.current++;fitStage.current?.dispose();}if(!reader)viewportGesture.current=store.get();},
+ onMoveEnd:(event,v)=>{
+   // React Flow signals controlled prop synchronization separately from navigation.
+   if(event?.sync)return;
   if(reader){store.view(v);return;}
   const before=viewportGesture.current;
   viewportGesture.current=null;
