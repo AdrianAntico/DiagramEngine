@@ -2,7 +2,7 @@
 
 The active [competitive core-quality ledger](QUALITY-LEDGER.md) records concrete rendered weaknesses, verified improvements and the next engineering work.
 
-The [Studio layout and routing qualification](../docs/qualification/STUDIO-VISUAL-QUALITY.md) records the matched 10–200 object portfolio, content-sized readability improvements, prepared native authoring and source-first image routing. Next priorities are compact grouped layouts that preserve authored caption offsets, independent human editing trials and stronger topology recovery on unfamiliar references.
+The [Studio product qualification](../docs/qualification/STUDIO-ROAD-TO-10.md) records installed navigation through 500 objects, staged Assistant planning, stronger Harbor recovery, native Office edits and Motion. Next priorities are broader unfamiliar-image recall, independent live authoring above 50 objects, and human evaluation of the installed workflows. The [visual portfolio](../docs/qualification/STUDIO-VISUAL-QUALITY.md) preserves the matched native, ELK and Graphviz results.
 
 The [first-impression qualification](../docs/qualification/FIRST-IMPRESSION.md) records the current Windows pilot, live manifest review, measured layout tradeoffs, and remaining adoption barriers.
 

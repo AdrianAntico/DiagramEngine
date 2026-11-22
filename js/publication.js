@@ -214,10 +214,29 @@ function publicationEdge(original,frame) {
  return edge;
 }
 
+const summaryCaption=edge=>Boolean(edge.label)&&Array.isArray(edge.metadata.source_connections);
+const markerClearance=edge=>edge.EdgeParams.arrow_size*edge.EdgeStyleParams.width+2;
+
+function coversSummaryArrow(edge,box,points) {
+ const params=edge.EdgeParams;
+ if(!summaryCaption(edge)||!points||points.length<2||params.arrowhead==='none'||params.direction==='undirected') return false;
+ const halo=markerClearance(edge);
+ const covers=(tip,previous)=>{
+  const dx=tip.x-previous.x,dy=tip.y-previous.y,length=Math.hypot(dx,dy);
+  if(!length)return false;
+  const baseX=tip.x-dx/length*halo,baseY=tip.y-dy/length*halo;
+  const halfX=Math.abs(dy/length)*halo/2,halfY=Math.abs(dx/length)*halo/2;
+  return box.x<Math.max(baseX,tip.x)+halfX&&box.x+box.width>Math.min(baseX,tip.x)-halfX&&
+   box.y<Math.max(baseY,tip.y)+halfY&&box.y+box.height>Math.min(baseY,tip.y)-halfY;
+ };
+ return covers(points.at(-1),points.at(-2))||
+  params.direction==='bidirectional'&&covers(points[0],points[1]);
+}
+
 function measure(page, frame, relationships=false, bounds=null) {
  const byId=new Map(page.nodes.map(node=>[key(node.id),node]));
  const world=positions(page),context=routeContext(page),font=theme(page).font,routes=[],captionGaps=[];
- let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,smallest=Infinity,collisions=0;
+ let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,smallest=Infinity,collisions=0,coveredSummaryArrows=0;
  const include=(x,y,w=0,h=0)=>{
   left=Math.min(left,x);
   right=Math.max(right,x+w);
@@ -239,7 +258,10 @@ function measure(page, frame, relationships=false, bounds=null) {
    const label=labelMeasure(edge.label,style.font_size,style.font_family||font);
    const box={x:x+params.label_offset_x-label.width/2,y:y+params.label_offset_y-label.height/2,...label};
    include(box.x,box.y,box.width,box.height);
-   if(route?.points)captionGaps.push(routeCaptionGap(box,route.points));
+   if(route?.points){
+    captionGaps.push(routeCaptionGap(box,route.points));
+    if(coversSummaryArrow(edge,box,route.points)) coveredSummaryArrows++;
+   }
    smallest=Math.min(smallest,style.font_size);
   }
   routes.push({id:edge.id,path,selfLoop:loop});
@@ -263,7 +285,7 @@ function measure(page, frame, relationships=false, bounds=null) {
   .3*detached/Math.max(1,captionGaps.length)+.0015*captionGap;
  return {fit,coverage,collisions,crossings:count,sharedPairs:crowd.pairs.length,
   ...(fanCrossings?{crossingsWithFans:fanCrossings.pairs.reduce((sum,pair)=>sum+pair.points.length,0)}:{}),
-  sharedInk:crowd.ink*scale,detachedCaptions:detached,maxCaptionGap:captionGap,
+  sharedInk:crowd.ink*scale,detachedCaptions:detached,maxCaptionGap:captionGap,coveredSummaryArrows,
   incomplete:!crossings.complete||!crowd.complete||crossings.unassessed>0||crowd.unassessed>0||
    Boolean(fanCrossings&&(!fanCrossings.complete||fanCrossings.unassessed)),score,readability};
 }
@@ -391,6 +413,33 @@ function arrangePage(draft,frame,relationships=false,preserveTypography=false) {
   }
  }
  if(!preserveTypography) best=liftTypography(draft,frame,best,propose);
+ if(best.metrics.coveredSummaryArrows&&n<=32&&draft.edges.length<=64) {
+  const {page,metrics}=best,font=theme(page).font;
+  const corridors=page.edges.filter(summaryCaption).map(edge=>{
+   const style=edge.EdgeStyleParams,plate=labelMeasure(edge.label,style.font_size,style.font_family||font);
+   const clearance=2*markerClearance(edge)+8;
+   return {width:plate.width+clearance,height:plate.height+clearance};
+  });
+  const gapBound=schema.params.LayoutParams;
+  const horizontal=Math.min(gapBound.gap.max,Math.ceil(Math.max(page.LayoutParams.gap,...corridors.map(item=>item.width))));
+  const vertical=Math.min(gapBound.rank_gap.max,Math.ceil(Math.max(page.LayoutParams.rank_gap,...corridors.map(item=>item.height))));
+  // Compare detached alternatives so the arrow direction remains readable
+  // without sacrificing the page's fitted type or creating route contacts.
+  const options=Object.fromEntries(Object.entries({gap:horizontal,rank_gap:vertical})
+   .filter(([field,value])=>value!==page.LayoutParams[field]));
+  const alternatives=Object.entries(options).map(([name,value])=>({[name]:value}));
+  if(alternatives.length>1) alternatives.push(options);
+  const eligible=alternatives
+   .map(option=>propose({...best.option,...option},best.order,page))
+   .filter(({metrics:next})=>next.coveredSummaryArrows<metrics.coveredSummaryArrows);
+  for(const candidate of eligible)
+   if(candidate.metrics.coveredSummaryArrows<best.metrics.coveredSummaryArrows||
+    candidate.metrics.coveredSummaryArrows===best.metrics.coveredSummaryArrows&&
+    candidate.metrics.readability<best.metrics.readability){
+    const reviewed=retainedCaptionMetrics(page,candidate.page,frame,relationships);
+    if(reviewed) best={...candidate,metrics:reviewed};
+   }
+ }
  if(relationships&&best.metrics.crossingsWithFans>0){
   const page=arrangeBoundStar(best.page);
   if(page){

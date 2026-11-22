@@ -57,4 +57,41 @@ const refreshed=composePublication(native,frame,previous);
 assert.equal(refreshed.pages[0].nodes[0].NodeParams.x,previous.pages[0].nodes[0].NodeParams.x,'Reviewed geometry survives diagnosis upgrades');
 assert.ok(Number.isFinite(refreshed.pages[0].metadata.publicationMetrics.sharedInk));
 assert.ok(refreshed.pages[0].metadata.publicationIndex.reusedPages.includes(overview.id));
-console.log('Typed fan-in and fan-out ink, deterministic publication, reviewed geometry, exact source and record order passed');
+
+// Two synthetic captions are wider than the previous 44-unit corridors.
+// A detached layout trial must show both arrowheads without lowering fit.
+const stages=['Collection','Verification','Normalization','Release'].flatMap((label,i)=>{
+ const parent='c'+i,group=newNode(parent,label,i*480,0,'group');
+ Object.assign(group.NodeParams,{width:400,height:300});
+ return [group,...['recv','send'].map((suffix,j)=>{
+  const node=newNode(parent+'-'+suffix,label+' '+suffix,j*180+15,70);
+  node.NodeParams.parent=parent;
+  return node;
+ })];
+});
+const transitions=[['c0-send','c1-recv'],['c0-recv','c1-send'],['c1-send','c2-recv'],
+ ['c2-send','c3-recv'],['c2-recv','c3-send']].map(([a,b],i)=>newEdge('link-'+i,a,b));
+const grouped=validate({...native,id:'typed-groups',nodes:stages,edges:transitions});
+const groupedBook=composePublication(grouped,{width:960,height:600,minimum_label:16,max_pages:40});
+const summary=groupedBook.pages[0],summaryMetrics=summary.metadata.publicationMetrics;
+assert.deepEqual(groupedBook.pages.at(-1),grouped);
+assert.deepEqual(summary.edges.map(({source,target,label,EdgeParams,metadata})=>
+ [source,target,label,EdgeParams.direction,metadata.source_connections]),[
+ ['c0','c1','2 links','directed',['link-0','link-1']],
+ ['c1','c2','1 link','directed',['link-2']],
+ ['c2','c3','2 links','directed',['link-3','link-4']],
+]);
+assert.equal(summaryMetrics.coveredSummaryArrows,0);
+assert.ok(summaryMetrics.fit>=18);
+assert.equal(summaryMetrics.crossings,0);
+assert.equal(summaryMetrics.collisions,0);
+const shapes=new Map(summary.nodes.map(node=>[node.id,node.NodeParams]));
+for(const edge of summary.edges.filter(edge=>edge.label==='2 links')){
+ const a=shapes.get(edge.source),b=shapes.get(edge.target);
+ const [left,right]=a.x<b.x?[a,b]:[b,a];
+ assert.equal(left.y,right.y);
+ const gap=right.x-left.x-left.width;
+ const arrow=edge.EdgeParams.arrow_size*edge.EdgeStyleParams.width;
+ assert.ok(gap>engine.labelMeasure(edge.label,edge.EdgeStyleParams.font_size).width+2*arrow);
+}
+console.log('Typed routing, deterministic publication, preserved geometry and clear summary arrowheads passed');
