@@ -24,6 +24,7 @@ class _Route(NamedTuple):
     path: list
     crossing: tuple | None = None
     compact_heads: tuple | None = None
+    additional_crossings: tuple = ()
 
 
 def _components(rows, *, diagonal=False):
@@ -289,8 +290,8 @@ def _join_occluded(segments, other):
     return result
 
 
-def _crossing_point(first, second):
-    crossing = None
+def _crossing_points(first, second):
+    crossings = []
     for p in zip(first, first[1:]):
         for q in zip(second, second[1:]):
             p_vertical, q_vertical = p[0][0] == p[1][0], q[0][0] == q[1][0]
@@ -306,10 +307,12 @@ def _crossing_point(first, second):
             left, right = sorted((h[0][0], h[1][0]))
             top, bottom = sorted((v[0][1], v[1][1]))
             if left <= x <= right and top <= y <= bottom:
-                if crossing is not None or min(x - left, right - x, y - top, bottom - y) < 20:
+                if min(x - left, right - x, y - top, bottom - y) < 20 or len(crossings) == 4:
                     return None
-                crossing = (x, y)
-    return crossing
+                if any(max(abs(x - px), abs(y - py)) < 16 for px, py in crossings):
+                    return None
+                crossings.append((x, y))
+    return sorted(crossings)
 
 
 def _ink_distance(colors, foreground, backdrop, np, limit):
@@ -362,8 +365,8 @@ def _separate_crossing(mask, pixels, origin, leaves, np, runs, head, color):
         return ()
     if len({layer for route in routes for layer in route.layers}) != 4:
         return ()
-    crossing = _crossing_point(routes[0].path, routes[1].path)
-    if crossing is None:
+    crossings = _crossing_points(routes[0].path, routes[1].path)
+    if not crossings:
         return ()
     if not known.all():
         # The two rendered colors can blend exactly where one covers another.
@@ -375,14 +378,99 @@ def _separate_crossing(mask, pixels, origin, leaves, np, runs, head, color):
         for route in routes:
             for end in (route.path[0], route.path[-1]):
                 unexplained &= (x - end[0]) ** 2 + (y - end[1]) ** 2 > 25
-        if ((np.abs(x[unexplained] - crossing[0]) > 3).any()
-                or (np.abs(y[unexplained] - crossing[1]) > 3).any()
+        in_crossing = np.zeros(len(x), dtype=bool)
+        for cx, cy in crossings:
+            in_crossing |= (np.abs(x - cx) <= 3) & (np.abs(y - cy) <= 3)
+        if ((unexplained & ~in_crossing).any()
                 or not _blend_at_crossing(color_values[~known][unexplained], palette, backdrop, np)):
             return ()
-    return tuple(route._replace(crossing=crossing) for route in routes)
+    return tuple(route._replace(crossing=crossings[0], additional_crossings=tuple(crossings[1:]))
+                 for route in routes)
 
 
-def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color):
+def _crossing_paths(segments):
+    """Separate two straight-through strands linked only at one interior cross."""
+    if not 2 <= len(segments) <= 12:
+        return None
+    bonds = [set() for _ in segments]
+    crossings = []
+    for a, b in combinations(range(len(segments)), 2):
+        horizontal, vertical = sorted((segments[a], segments[b]), key=lambda part: part.axis)
+        if horizontal.axis == vertical.axis:
+            continue
+        x, y = vertical.fixed, horizontal.fixed
+        if not (horizontal.low - 4 <= x <= horizontal.high + 4
+                and vertical.low - 4 <= y <= vertical.high + 4):
+            continue
+        if _segment_end(horizontal, x) and _segment_end(vertical, y):
+            bonds[a].add(b)
+            bonds[b].add(a)
+        elif min(x - horizontal.low, horizontal.high - x, y - vertical.low, vertical.high - y) >= 20:
+            crossings.append((a, b, horizontal, vertical))
+        else:
+            return None
+    if len(crossings) != 1:
+        return None
+    a, b, horizontal, vertical = crossings[0]
+
+    def connected(start):
+        pending, seen = [start], set()
+        while pending:
+            index = pending.pop()
+            if index not in seen:
+                seen.add(index)
+                pending.extend(bonds[index] - seen)
+        return seen
+
+    first, second = connected(a), connected(b)
+    if first & second or len(first | second) != len(segments):
+        return None
+    return [[segments[index] for index in sorted(indices)] for indices in (first, second)], horizontal, vertical
+
+
+def _unmarked_crossing(mask, pixels, origin, leaves, segments, np, head, color):
+    interpretation = _crossing_paths(segments)
+    if interpretation is None:
+        return ()
+    strands, horizontal, vertical = interpretation
+    x, y = vertical.fixed, horizontal.fixed
+    y_band = horizontal.fixed - (horizontal.width - 1) // 2
+    x_band = vertical.fixed - (vertical.width - 1) // 2
+    rows, columns = np.ogrid[y - 9:y + 10, x - 9:x + 10]
+    crossing_ink = ((rows >= y_band) & (rows < y_band + horizontal.width) |
+                    (columns >= x_band) & (columns < x_band + vertical.width))
+    measured = mask[y - 9:y + 10, x - 9:x + 10]
+    # A junction dot or another wire must account for ink outside the narrow
+    # overlapping shafts. Neither the known paint nor absence of a dot alone
+    # establishes which of four terminals this author intended to join.
+    if (measured & ~crossing_ink).any():
+        return ()
+    routes, explained = [], np.zeros_like(mask)
+    for strand in strands:
+        path = _trace(strand)
+        if path is None:
+            return ()
+        outside = np.ones_like(mask)
+        for a, b in zip(path, path[1:]):
+            _clear_tube(outside, a, b, 3)
+        for pos, nxt in ((path[0], path[1]), (path[-1], path[-2])):
+            cap = tuple(coord + max(-18, min(18, other - coord)) for coord, other in zip(pos, nxt))
+            _clear_tube(outside, pos, cap, 9)
+        explained |= ~outside
+        route = _route(strand, mask & ~outside, pixels, origin, leaves, np, head, color)
+        if route is None or not any(route.heads):
+            return ()
+        routes.append(route)
+    if ((mask & ~explained).any() or len({layer for route in routes for layer in route.layers}) != 4
+            or routes[0].color != routes[1].color):
+        return ()
+    crossings = _crossing_points(routes[0].path, routes[1].path)
+    if not crossings or len(crossings) != 1:
+        return ()
+    return tuple(route._replace(crossing=crossings[0]) for route in routes)
+
+
+def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color, *, unresolved=None):
     """Yield bent routes and separable crossings without creating junctions."""
     leaves = [(i, b) for i, b in enumerate(boxes) if i not in containers]
     if len(leaves) < 2:
@@ -412,7 +500,13 @@ def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color):
         if route is not None:
             yield route
         else:
-            yield from _separate_crossing(mask, pixels, origin, leaves, np, runs, head, color)
+            colored = _separate_crossing(mask, pixels, origin, leaves, np, runs, head, color)
+            if colored:
+                yield from colored
+            elif unresolved is not None:
+                ambiguous = _unmarked_crossing(mask, pixels, origin, leaves, segments, np, head, color)
+                if ambiguous:
+                    unresolved(ambiguous)
 
 
 def _caption_words(words, boxes):

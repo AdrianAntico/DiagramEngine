@@ -1512,7 +1512,8 @@ def _merge_straight_measurements(connections, measurements, stroke_observations)
 
 
 def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stroke_observations=None,
-                 *, outlines=None, inverted=False, block_context=None, card_frames=None):
+                 *, outlines=None, inverted=False, block_context=None, card_frames=None,
+                 topology_ambiguities=None):
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
     cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
     sketches = {i for i, model in (outlines or {}).items() if model.points is not None}
@@ -1534,7 +1535,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
                head_lengths=None, contact=None, hollow=None, head_preparation=None, block=None, dashes=None,
-               measured_head=None, wall_contact=None):
+               measured_head=None, wall_contact=None, additional_crossings=()):
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
@@ -1577,6 +1578,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 stroke["path"] = [list(point) for point in path]
             if crossing is not None:
                 stroke["color_crossing"] = list(crossing)
+                if additional_crossings:
+                    stroke["additional_color_crossings"] = [list(point) for point in additional_crossings]
             if caption is not None:
                 stroke["caption"] = caption
             if head_lengths is not None:
@@ -1769,13 +1772,34 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
 
     # The bent and captioned route readers use flat side contacts.
     excluded = containers | cardinal | sketches
-    for indices, anchors, heads, stroke_color, width, path, crossing, compact_heads in orthogonal_routes(
-            boxes, excluded, free, rgb, ink, np, runs, head, color):
+    def keep_ambiguous(routes):
+        if topology_ambiguities is None or len(topology_ambiguities) >= 12:
+            return
+        x, y = routes[0].crossing
+        topology_ambiguities.append({
+            "id": f"crossing-{x}-{y}", "kind": "unmarked_same_color_crossing",
+            "bounds": [x - 9, y - 9, 19, 19],
+            "alternatives": ["two_straight_through_strands", "undetermined_junction"],
+            "straight_through": [
+                {"ends": [{"region": nodes[index]["id"], "anchor": anchor, "arrowhead": marked}
+                          for index, anchor, marked in zip(route.layers, route.anchors, route.heads)],
+                 "path": [list(point) for point in route.path], "width": route.width, "color": route.color}
+                for route in routes
+            ],
+        })
+
+    multiple_crossings = []
+    for route in orthogonal_routes(boxes, excluded, free, rgb, ink, np, runs, head, color,
+                                   unresolved=keep_ambiguous if topology_ambiguities is not None else None):
+        path = route.path
         axis = "orthogonal" if len(path) > 2 else "horizontal" if path[0][1] == path[1][1] else "vertical"
-        if compact_heads:
-            compact_paths.append((axis, indices, anchors, heads, stroke_color, width, path, compact_heads))
+        if route.additional_crossings:
+            multiple_crossings.append((axis, route))
+        elif route.compact_heads:
+            compact_paths.append((axis, route.layers, route.anchors, route.heads, route.color, route.width,
+                                  path, route.compact_heads))
         else:
-            record(axis, indices, anchors, heads, stroke_color, width, path, crossing)
+            record(axis, route.layers, route.anchors, route.heads, route.color, route.width, path, route.crossing)
     for route, caption in caption_routes(words, boxes, excluded, free, rgb, np, runs, head, color):
         record("horizontal", route.layers, route.anchors, route.heads, route.color, route.width,
                route.path, caption=caption)
@@ -1800,6 +1824,9 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     for axis, indices, anchors, heads, stroke_color, width, path, lengths in compact_paths:
         record(axis, indices, anchors, heads, stroke_color, width, path,
                measured_head=(lengths, "filled_triangle"), head_preparation="compact_terminal_taper")
+    for axis, route in multiple_crossings:
+        record(axis, route.layers, route.anchors, route.heads, route.color, route.width, route.path,
+               route.crossing, additional_crossings=route.additional_crossings)
     return _merge_straight_measurements(connections, straight_measurements, stroke_observations)
 
 
@@ -2314,7 +2341,9 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     connections = _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
                                observations["strokes"] if observations is not None else None,
                                outlines=outlines, inverted=inverted, block_context=block_context,
-                               card_frames=card_frames)
+                               card_frames=card_frames, topology_ambiguities=(
+                                   observations["topology_ambiguities"] if observations is not None else None
+                               ))
     # Keep evidence in source pixels and apply the same conversion to every
     # native position and measured connector belonging to the draft.
     if native_scale > 1:
@@ -2390,7 +2419,7 @@ def observe_image(image_bytes, *, rectification=None, normalize_lighting=False, 
         raise ValueError("read_text must be a boolean")
     observations = {
         "reference": {"sha256": _image_digest(image_bytes)},
-        "regions": [], "text": [], "strokes": [],
+        "regions": [], "text": [], "strokes": [], "topology_ambiguities": [],
     }
     proposal = _read_raster(BytesIO(image_bytes), observations, rectification, normalize_lighting, read_text=read_text)
     if read_text:

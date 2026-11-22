@@ -34,7 +34,7 @@ def fixture(paths=PATHS, colors=COLORS, junction=None, bidirectional=True, boxes
                           (x - 14 * dx + 7 * dy, y - 14 * dy - 7 * dx)], fill=color)
     if junction:
         x, y = junction
-        draw.ellipse((x - 7, y - 7, x + 7, y + 7), fill="#112724")
+        draw.ellipse((x - 7, y - 7, x + 7, y + 7), fill=colors[0])
     output = BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()
@@ -69,11 +69,35 @@ class RasterCrossings(unittest.TestCase):
         self.assertEqual({edge["EdgeParams"]["routing"] for edge in native["edges"]}, {"orthogonal"})
 
     def test_abstains_at_monochrome_and_marked_junctions(self):
-        for content in (fixture(colors=(COLORS[0], COLORS[0])), fixture(junction=(540, 395))):
-            with self.subTest(length=len(content)):
+        for mark in (None, (540, 395)):
+            with self.subTest(mark=mark):
+                content = fixture(colors=(COLORS[0], COLORS[0]), junction=mark)
                 observations, proposal = observe_image(content)
                 self.assertFalse(proposal["connections"])
                 self.assertFalse(any("color_crossing" in stroke for stroke in observations["strokes"]))
+                ambiguities = observations["topology_ambiguities"]
+                if mark:
+                    self.assertFalse(ambiguities)
+                else:
+                    self.assertEqual(len(ambiguities), 1)
+                    self.assertEqual(ambiguities[0]["bounds"], [531, 386, 19, 19])
+                    self.assertEqual(ambiguities[0]["alternatives"],
+                                     ["two_straight_through_strands", "undetermined_junction"])
+                    self.assertEqual(len(ambiguities[0]["straight_through"]), 2)
+
+    def test_tracks_two_strands_across_three_crossings(self):
+        boxes = (BOXES[0], (720, 520, 864, 580), (430, 30, 570, 91), (430, 620, 570, 681))
+        paths = (((180, 200), (640, 200), (640, 395), (340, 395), (340, 550), (720, 550)),
+                 ((500, 91), (500, 620)))
+        observations, proposal = observe_image(fixture(paths=paths, boxes=boxes, bidirectional=False))
+        self.assertEqual([(edge["source"], edge["target"], edge["direction"]) for edge in proposal["connections"]],
+                         [("node-34-170", "node-720-520", "directed"), ("node-430-30", "node-430-620", "directed")])
+        for stroke in observations["strokes"]:
+            self.assertEqual(stroke["color_crossing"], [500, 200])
+            self.assertEqual(stroke["additional_color_crossings"], [[500, 395], [500, 550]])
+        native = reconstruct(proposal)
+        self.assertEqual([edge["EdgeParams"]["waypoints"] for edge in native["edges"]],
+                         [[list(point) for point in paths[0][1:-1]], []])
 
     def test_straight_crossing_requires_two_visible_independent_strands(self):
         boxes = ((34, 310, 180, 370), (720, 310, 864, 370), (430, 30, 570, 91), (430, 620, 570, 681))

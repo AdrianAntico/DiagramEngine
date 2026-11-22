@@ -87,6 +87,7 @@ def build_source_scene(observations, proposal):
         "observations": {"regions": regions, "text": text, "strokes": strokes},
         "objects": _object_hypotheses(proposal["nodes"], regions, text),
         "relationships": relationships,
+        "ambiguities": deepcopy(observations.get("topology_ambiguities", [])),
         "refinements": [],
     }
 
