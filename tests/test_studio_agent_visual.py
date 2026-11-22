@@ -9,7 +9,8 @@ import sys
 import pytest
 
 from diagramengine import (
-    Diagram, DiagramDocument, Edge, EdgeParams, Node, NodeParams, NodeStyleParams, ThemeParams, Update,
+    Diagram, DiagramDocument, Edge, EdgeParams, MotionKeyframe, MotionTimeline, MotionTrack,
+    Node, NodeParams, NodeStyleParams, Port, ThemeParams, Update, WithMotion,
 )
 from diagramengine.studio_agent_visual import _bounded_screenshot, _selection, capture_visual, compare_visual, main
 
@@ -50,6 +51,7 @@ def _diagram(identifier="diagram"):
     ({"node_ids": [1, 1.]}, "distinct typed identities"),
     ({"page": 1}, "page identity"),
     ({"timeout": 31}, "time"),
+    ({"motion_time": 1}, "declared native Motion"),
 ])
 def test_visual_rejects_invalid_requests_before_launch(options, message):
     with pytest.raises(ValueError, match=message):
@@ -72,6 +74,22 @@ def test_visual_cancellation_refuses_before_reading_input_or_creating_output(tmp
 def test_visual_stops_before_deadline_or_cancelled_render():
     with pytest.raises(InterruptedError, match="canceled"):
         capture_visual(_diagram(), interrupted=lambda: True)
+
+
+@requires_browser
+def test_studio_visual_captures_exact_native_motion_time():
+    native = WithMotion(_diagram(), MotionTimeline(4, tracks=[
+        MotionTrack("node", 1, "x", [MotionKeyframe(0, -15), MotionKeyframe(4, 145)]),
+    ]))
+    options = {"width": 450, "height": 300, "channel": os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]}
+    initial = capture_visual(native, motion_time=0, **options)
+    middle = capture_visual(native, motion_time=2, **options)
+    final = capture_visual(native, motion_time=4, **options)
+    assert [frame.receipt["motion_time"] for frame in (initial, middle, final)] == [0, 2, 4]
+    assert len({frame.receipt["image_sha256"] for frame in (initial, middle, final)}) == 3
+    assert len({frame.receipt["native_sha256"] for frame in (initial, middle, final)}) == 1
+    assert all(frame.receipt["quality"] is None for frame in (initial, middle, final))
+    assert native["nodes"][0]["NodeParams"]["x"] == -15
 
 
 def test_selected_group_includes_nested_descendants_and_typed_group_identity():
@@ -173,3 +191,37 @@ def test_visual_captures_selection_routes_and_compares_fixed_before_after():
     with pytest.raises(ValueError, match="same typed page, source frame"):
         compare_visual(route, changed)
     assert json.dumps(document, sort_keys=True) == source
+
+
+@requires_browser
+def test_visual_localizes_typed_caption_interference_in_svg_coordinates():
+    def anchored(identifier, x, y, side):
+        return Node(identifier, str(identifier), NodeParams=NodeParams(x=x, y=y, width=120, height=80),
+                    ports=[Port("terminal", side=side)])
+
+    source = Diagram(
+        [anchored(1, 0, 200, "right"), anchored("1", 600, 200, "left"),
+         anchored("up", 300, 0, "bottom"), anchored("down", 300, 480, "top")],
+        [Edge(1, 1, "1", "Prepared sample payload",
+              EdgeParams=EdgeParams(routing="orthogonal", source_port="terminal", target_port="terminal"),
+              metadata={"signed": -0.0}),
+         Edge("1", "up", "down",
+              EdgeParams=EdgeParams(routing="orthogonal", source_port="terminal", target_port="terminal"))],
+    )
+    options = {"width": 800, "height": 520, "channel": os.environ["DIAGRAMENGINE_PREVIEW_CHANNEL"]}
+    original = capture_visual(source, **options)
+    report = original.receipt["diagnostics"]
+    assert report["omitted"] == 0
+    assert original.receipt["quality"]["caption_route_conflicts"] == 1
+    caption, = [item for item in report["findings"] if "interfering-connector" in item["issues"]]
+    crossing, = [item for item in report["findings"] if "route-crossing" in item["issues"]]
+    assert caption["kind"] == "edge" and type(caption["id"]) is int and caption["id"] == 1
+    assert caption["interfering"][0]["id"] == "1"
+    assert any(type(identity) is int for identity in crossing["ids"]) and "1" in crossing["ids"]
+    assert [item["id"] for item in report["caption_plates"]] == [1]
+    x, y, width, height = caption["crop"]
+    assert x < 360 < x + width and y < 240 < y + height
+    assert original.receipt["document_view_box"][2] > width
+    focused = capture_visual(source, crop=caption["crop"], **options)
+    assert focused.receipt["view_box"] == caption["crop"]
+    assert focused.receipt["quality"] == original.receipt["quality"]

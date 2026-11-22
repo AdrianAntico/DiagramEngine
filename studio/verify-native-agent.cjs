@@ -29,11 +29,12 @@ const nativeTool = (prompt, images) => {
   if (task==="Animate the first") return [
     tool("set_motion_keyframe",{kind:"node",target:"generated-node-1",property:"x",time:0,value:leftX,duration:4}),
     tool("set_motion_keyframe",{kind:"node",target:"generated-node-1",property:"x",time:4,value:leftX+80}),
-    tool("sample_motion",{kind:"node",target:"generated-node-1",time:2}),tool("finish")][turn];
+    tool("sample_motion",{kind:"node",target:"generated-node-1",time:2}),tool("view_motion",{time:2})][turn];
   if (task==="Set a theme and port") return [
     tool("set_theme",{mode:"ink"}),
-    tool("add_port",{node:"generated-node-2",id:"review-in",side:"left",direction:"input"}),
-    tool("update_relationship",{edge:"generated-edge-1",target_port:"review-in"}),tool("finish")][turn];
+    patch({action_type:"add_port",node:"generated-node-2",id:"review-in",side:"left",direction:"input"},
+          {action_type:"update_relationship",edge:"generated-edge-1",target_port:"review-in"}),
+    tool("finish")][turn];
   return tool("finish");
 };
 const provider = createServer(async (req,res) => {
@@ -163,14 +164,17 @@ async function run() {
     await page.locator("#agent-task").selectOption("author");
     await page.locator("#agent-vision").uncheck();
     const themeAndPort=await start("Set a theme and port. Use the ink theme and attach the existing connection to a named Review input.");
-    assert.equal(themeAndPort.trace.filter(item=>item.status==="accepted").length,3);
+    assert.deepEqual(themeAndPort.trace.filter(item=>item.status==="accepted").map(item=>item.tool),["set_theme","patch"]);
     await button("Apply edits").click();
     await page.waitForFunction(()=>{
       const doc=document.querySelector("#diagram").diagramEngine.Save();
       return doc.ThemeParams.mode==="ink" && doc.edges[0].EdgeParams.target_port==="review-in";
     });
-    const motion=await start("Animate the first step as it moves horizontally across four seconds. Sample its midpoint.");
+    await page.locator("#agent-vision").check();
+    const motion=await start("Animate the first step as it moves horizontally across four seconds. Sample and inspect its midpoint.");
     assert.equal(motion.trace.filter(item=>item.tool==="set_motion_keyframe"&&item.status==="accepted").length,2);
+    assert.ok(motion.trace.some(item=>item.tool==="view_motion"&&item.time===2&&item.image_sha256));
+    await page.locator("#agent-vision").uncheck();
     await button("Apply edits").click();
     await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().metadata.diagramEngineMotion?.tracks.length===1);
     const finished=await native();

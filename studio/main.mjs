@@ -801,7 +801,7 @@ app.whenReady().then(async () => {
     if (pendingReconstruction || pendingOperator || pendingDesign) throw Error("Finish the active Studio operation first.");
     if (!payload || typeof payload!=="object" || Array.isArray(payload))
       throw Error("Provide a local model and agent task.");
-    const {request:instruction,provider,model,selection,whole,vision,refineOnly,sourceRevision=null} = payload;
+    const {request:instruction,provider,model,criticModel=null,selection,whole,vision,refineOnly,sourceRevision=null} = payload;
     const snapshot = current.value, controller = new AbortController();
     const prepared=sourceRevision===null ? null : stagedBuild;
     if (sourceRevision!==null && (!prepared || prepared.id!==sourceRevision || prepared.kind!=="manifest" ||
@@ -815,16 +815,17 @@ app.whenReady().then(async () => {
       if (vision) {
         const available=await requestAWInference({operation:"models",provider},{signal:controller.signal});
         if (!available.ok || available.provider!==provider || available.local!==true ||
-            !available.models?.some(entry=>entry.id===model && entry.vision===true))
+            !available.models?.some(entry=>entry.id===(criticModel??model) && entry.vision===true))
           throw Error("Choose a verified local vision model to inspect rendered images.");
       }
-      const result = await runStudioAgent({document:effective(snapshot),request:instruction,provider,model,selection,
+      const publishProgress=progress=>{
+        if (current.value!==snapshot || current.token!==expected || window.isDestroyed()) controller.abort("stale_revision");
+        else window.webContents.send("studio:agent-progress",progress);
+      };
+      const result = await runStudioAgent({document:effective(snapshot),request:instruction,provider,model,criticModel,selection,
         whole,vision,refineOnly,preparedDocument:prepared ? effective(prepared.result.proposal) : null,
         infer:requestAWInference,capture:inspectAgentRender,signal:controller.signal,
-        onProgress:progress=>{
-          if (current.value!==snapshot || current.token!==expected || window.isDestroyed()) controller.abort("stale_revision");
-          else window.webContents.send("studio:agent-progress",progress);
-        }});
+        onProgress:publishProgress,onDraft:({image})=>publishProgress({phase:"draft",image})});
       if (current.value!==snapshot || current.token!==expected) throw Error("The project changed during the run.");
       const id = randomUUID();
       stagedAgent = {id,snapshot,expected,document:result.document,changed:result.changed,publication:result.publication,

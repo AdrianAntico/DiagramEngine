@@ -20,7 +20,7 @@ The [migration record](migration/README.md) preserves the original Unified Studi
 | Deferred | Specialized screen-reader qualification | Behind core authoring, routing, publication, performance and API quality. Interactive testing is authorized. Prior Narrator/helper integrity findings remain recorded. |
 | Medium | Native PowerPoint | Hidden PowerPoint 16 edit/save/reopen passes for two decks. Native launch/UIA reads pass. Complete manual editing when reliable desktop capture and control are available. |
 | High | Reference reconstruction | Improve initial text and connector recall on dense technical diagrams and independently annotate photograph and scan cases. Record correction effort as well as native matching. [Offline reconstruction qualification](../docs/qualification/INCREMENTAL-RECONSTRUCTION.md) |
-| High | Standalone Assistant | Verify shorter repair menus on diverse professional diagrams, measure unaided review effort, and seek an independently annotated dense reference corpus. Retain the deterministic editor and current local provider boundaries. [Agent qualification](../docs/qualification/STANDALONE-AGENT.md) |
+| High | Standalone Assistant | Improve inferred topology on free-form tasks, validate larger scoped work, and measure unaided review effort. Investigate folding long dependency diagrams with fewer crossings. Preserve frozen inputs and score exact meaning separately from inferred design quality. [Agent effectiveness](../docs/qualification/AGENT-EFFECTIVENESS.md) |
 
 ## Current qualification state
 

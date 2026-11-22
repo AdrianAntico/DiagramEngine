@@ -506,8 +506,13 @@ def _candidates(document, assessment, factor, reinspections, hypotheses=(), head
         expected = item["connection"]
         identity = expected["id"]
         if identity not in native_edges and identity in assessment.unmatched_connections:
+            # Browser antialiasing can split a one-pixel stroke across two
+            # rows. Test a half-pixel wider native stroke while retaining the
+            # source width in the evidence. The rendered link must still be
+            # recovered with the measured direction and attachments.
+            width = expected["width"] + .5 * factor if item["origin"]["width"] == 1 else expected["width"]
             actions.append((2000, {"kind": "restore_connection", "target": identity,
-                            "parameters": expected, "evidence": item}))
+                            "parameters": {**expected, "width": width}, "evidence": item}))
     for edge in document["edges"]:
         identity = edge["id"]
         evidence = assessment.unmatched_connections.get(identity)
@@ -580,11 +585,22 @@ def _restore_connection(document, connection, source_stroke):
                  EdgeStyleParams=EdgeStyleParams(width=connection["width"], color=connection["color"],
                                                  dash=connection.get("dash", "solid")),
                  metadata={"reconstructionReinspection": {"stroke": source_stroke["id"], "scale": 2,
-                                                           "methods": ["nearest", "lanczos"]}})
+                                                           "methods": ["nearest", "lanczos"],
+                                                           "source_width_px": source_stroke["width"]}})
     return Update(working, edges=[added])
 
 
 _EDGE_PATCHES = {"restore_connection", "clarify_connection", "calibrate_arrow", "smooth_connector", "align_caption"}
+
+
+def _trial_identity(action):
+    parameters = action["parameters"]
+    if action["kind"] in _STRUCTURAL_ACTIONS:
+        # These guards are validated when applying a patch. A new unrelated
+        # record can update the guard list without changing the proposed work.
+        parameters = {key: value for key, value in parameters.items()
+                      if key not in ("protected_nodes", "protected_edges")}
+    return stable_digest([action["kind"], action["target"], parameters])
 
 
 def _target_kind(action):
@@ -666,6 +682,9 @@ def _decision(previous, candidate, action, region_before, region_after, *, outsi
         outstanding = ("connection_unmatched", "edge", _key(action["target"]))
         if outstanding in candidate.issues or outstanding not in previous.issues:
             return "link_still_unobserved"
+        if (action["kind"] == "restore_connection" and
+                candidate.score["pixel_error"] > previous.score["pixel_error"] + .001):
+            return "pixel_regression"
     if previous.issues - candidate.issues and action["kind"] not in ("smooth_connector", "align_caption"):
         return "structural_improvement"
     old, new = previous.score, candidate.score
@@ -838,8 +857,6 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     history = IssueHistory()
     advice = None if ai_model is None else {"model": ai_model, "critique": ai_critique,
                                           "status": "not_needed", "fallback": False, "phases": []}
-    fingerprint = lambda action: stable_digest([action["kind"], action["target"], action["parameters"]])
-
     def should_stop():
         return canceled() or elapsed() >= max_seconds
 
@@ -940,7 +957,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                 break
             action = None
             for candidate in candidates:
-                identity = fingerprint(candidate)
+                identity = _trial_identity(candidate)
                 if identity not in attempted:
                     attempted.add(identity)
                     action = candidate

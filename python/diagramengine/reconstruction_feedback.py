@@ -63,6 +63,12 @@ def action_region(action):
     if path and len(path) >= 2:
         x, y = zip(*path)
         return min(x), min(y), max(x) - min(x), max(y) - min(y)
+    if action["kind"] == "restore_connection":
+        witnesses = evidence.get("confirmations", {})
+        first = witnesses.get("nearest", {}).get("working_crop")
+        second = witnesses.get("lanczos", {}).get("working_crop")
+        if first is not None and first == second:
+            return [first[key] for key in ("x", "y", "width", "height")]
     return None
 
 

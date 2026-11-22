@@ -95,7 +95,7 @@ def _match_end(native_region, enlarged_end, by_node, source_region):
             abs(anchor["offset"] - by_node[native_region]["offset"]) * length <= 2)
 
 
-def _confirm_scaled(pairs, originals, observed_strokes, proposal, source_region):
+def _confirm_scaled(pairs, originals, observed_strokes, proposal, source_region, width_allowance):
     reverse = {actual: expected for expected, actual in pairs.items()}
     duplicate_pairs = Counter(
         frozenset((reverse.get(edge["source"]), reverse.get(edge["target"])))
@@ -110,7 +110,8 @@ def _confirm_scaled(pairs, originals, observed_strokes, proposal, source_region)
             continue
         detected = observed_strokes.get(edge["id"])
         if (detected is None or detected["axis"] != shaft["axis"] or
-                edge["routing"] != "straight" or not 1 <= detected["width"] <= 2 * shaft["width"] + 1):
+                edge["routing"] != "straight" or
+                not 1 <= detected["width"] <= 2 * shaft["width"] + width_allowance):
             continue
         by_node = {end["region"]: end["anchor"] for end in shaft["ends"]}
         roles = {reverse.get(end["region"]): end for end in detected["ends"]}
@@ -125,6 +126,7 @@ def _confirm_scaled(pairs, originals, observed_strokes, proposal, source_region)
 
 def _read_geometry_agreement(image, methods, originals, regions, should_stop, crop=None):
     source_region = {region["id"]: region["bounds"] for region in regions}
+    width_by_id = {shaft["id"]: shaft["width"] for shaft in originals.values()}
     results = {}
     for method in methods:
         if should_stop():
@@ -138,7 +140,10 @@ def _read_geometry_agreement(image, methods, originals, regions, should_stop, cr
                 region["bounds"][0] += crop["x"]
                 region["bounds"][1] += crop["y"]
         pairs = _region_pairs(regions, enlarged)
-        matches = _confirm_scaled(pairs, originals, strokes, scaled, source_region)
+        # Lanczos may add an anti-aliased row on either side of the enlarged
+        # core. Accept the extra row only when nearest keeps the exact 2x width.
+        width_allowance = 2 if method.name == "LANCZOS" else 1
+        matches = _confirm_scaled(pairs, originals, strokes, scaled, source_region, width_allowance)
         if crop is not None:
             for witness in matches.values():
                 witness["working_crop"] = crop
@@ -146,7 +151,9 @@ def _read_geometry_agreement(image, methods, originals, regions, should_stop, cr
     return {identity: {"nearest": nearest, "lanczos": lanczos}
             for identity, nearest in results["nearest"].items()
             if (lanczos := results["lanczos"].get(identity)) is not None
-            and (nearest["source"], nearest["target"]) == (lanczos["source"], lanczos["target"])}
+            and (nearest["source"], nearest["target"]) == (lanczos["source"], lanczos["target"])
+            and (lanczos["stroke"]["width"] <= 2 * width_by_id[identity] + 1 or
+                 nearest["stroke"]["width"] == 2 * width_by_id[identity])}
 
 
 def _isolated_crop(regions, endpoints, width, height):

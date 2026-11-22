@@ -55,7 +55,7 @@ test("a vision model sees production bytes and a measured native correction surv
   assert.equal(result.document.nodes[1].NodeParams.x,far);
   assert.deepEqual(result.receipt.trace.map(item=>item.status),["refused","accepted","refused"]);
   assert.equal(result.receipt.reason,"finished");
-  assert.equal(rendered.length,3);
+  assert.equal(rendered.length,2);
   assert.ok(phases.includes("inspect") && phases.includes("accepted"));
 });
 
@@ -165,4 +165,65 @@ test("moving a selected container requires selecting descendants whose world pos
     infer:async ()=>packet(responses.shift()),capture:async ()=>({image:png,receipt:{image_sha256:"capture"}})});
   assert.equal(result.changed,false);
   assert.match(result.receipt.trace[0].message,/affected descendant/);
+});
+
+test("explicit directed declarations compile without model calls or invented relationships",async()=>{
+  const doc={...makeTemplate("approval"),nodes:[],edges:[]};
+  const result=await runStudioAgent({document:doc,model,provider:"ollama",whole:true,vision:false,
+    selection:{nodes:[],edges:[]},
+    request:"Build a processing graph with these four exact labels: Cryostat, Detector, Quality gate, Archive. Draw only these directed links: Cryostat to Detector; Detector to Quality gate and Archive.",
+    infer:async()=>{throw Error("A declared graph already supplies every element.");},
+    capture:async()=>({image:png,receipt:{image_sha256:"capture",quality:{small_labels:0}}})});
+  assert.equal(result.receipt.turns,0);
+  assert.deepEqual(result.document.nodes.map(({label})=>label),["Cryostat","Detector","Quality gate","Archive"]);
+  assert.deepEqual(result.document.edges.map(({source,target})=>[source,target]),[[1,2],[2,3],[2,4]].map(pair=>
+    pair.map(index=>"generated-node-"+index)));
+});
+
+test("scoped renames and typography use native values and preserve typed identity",async()=>{
+  const {doc,left,right}=overlapping();
+  const records=doc.nodes.slice(0,2);
+  const result=await runStudioAgent({document:doc,model,provider:"ollama",whole:false,vision:false,
+    selection:{nodes:records.map(({id})=>id),edges:[]},
+    request:`In the selected shapes, rename ${left.label} to Accession review and rename ${right.label} to Plate quarantine. Bold the label in both shapes. Keep every connection and all existing coordinates unchanged. Do not edit other shapes.`,
+    infer:async()=>{throw Error("An explicit scoped edit does not require interpretation.");},
+    capture:async()=>({image:png,receipt:{image_sha256:"captured"}})});
+  assert.equal(result.receipt.turns,0);
+  assert.deepEqual(result.document.nodes.slice(0,2).map(item=>[item.label,item.NodeStyleParams.font_weight]),
+    [["Accession review",700],["Plate quarantine",700]]);
+  assert.deepEqual(result.document.edges,doc.edges);
+  assert.deepEqual(result.document.nodes.map(node=>node.NodeParams),doc.nodes.map(node=>node.NodeParams));
+});
+
+test("an explicit critic receives native imagery while structural edits stay with the planner",async()=>{
+  const {doc,right,scope}=overlapping();
+  const far=Math.max(...doc.nodes.map(node=>node.NodeParams.x+node.NodeParams.width))+100;
+  const routed=[];
+  const packets=[call("refine"),call("patch",{actions:[{action_type:"set_geometry",id:"@n1",geometry:{x:far}}]}),call("finish")];
+  const result=await runStudioAgent({document:doc,model,criticModel:"vision:1",provider:"ollama",whole:false,vision:true,
+    selection:scope,request:"Please inspect the layout and separate the selected overlapping box.",
+    infer:async request=>{routed.push([request.model,Boolean(request.images)]); return {...packet(packets.shift()),model:request.model};},
+    capture:async()=>({image:png,receipt:{image_sha256:"captured"}})});
+  assert.deepEqual(routed,[[model,false],["vision:1",true],["vision:1",true]]);
+  assert.equal(result.document.nodes[1].id,right.id);
+  assert.equal(result.document.nodes[1].NodeParams.x,far);
+});
+
+test("mixed patch edits share one detached transaction and validate typed connector scope",async()=>{
+  const {doc}=overlapping(), edge=doc.edges[0], target=doc.nodes.find(node=>node.id!==edge.source&&node.id!==edge.target);
+  const common={document:doc,model,provider:"ollama",whole:false,vision:false,
+    request:"Rename the destination and correct the selected connector.",
+    selection:{nodes:[target.id],edges:[edge.id]},maxTurns:1,
+    capture:async()=>({image:png,receipt:{image_sha256:"captured"}})};
+  const propose=destination=>async()=>packet(call("patch",{actions:[
+    {action_type:"set_label",kind:"node",id:"@n1",label:"Verified destination"},
+    {action_type:"update_relationship",edge:"@e1",source:edge.source,target:destination},
+  ]}));
+  const accepted=await runStudioAgent({...common,infer:propose("@n1")});
+  assert.equal(accepted.document.edges[0].target,target.id);
+  assert.deepEqual(accepted.document.edges[0].EdgeParams,edge.EdgeParams);
+  assert.equal(accepted.document.nodes.find(node=>node.id===target.id).label,"Verified destination");
+  const rejected=await runStudioAgent({...common,infer:propose("outside-scope")});
+  assert.equal(rejected.changed,false);
+  assert.deepEqual(rejected.document,doc);
 });

@@ -10,7 +10,8 @@ from diagramengine import Port, Update
 from diagramengine import reconstruction_reinspection as reader
 from diagramengine.raster_reconstruction import observe_image
 from diagramengine.reconstruction import reconstruct
-from diagramengine.reconstruction_optimizer import _restore_connection
+from diagramengine.reconstruction_feedback import action_region
+from diagramengine.reconstruction_optimizer import _restore_connection, _trial_identity
 
 np = pytest.importorskip("numpy")
 pytest.importorskip("PIL")
@@ -98,6 +99,7 @@ def test_one_local_patch_keeps_existing_ports_and_unrelated_native_nodes(monkeyp
     assert added["source"] == source and added["EdgeParams"]["direction"] == "directed"
     assert added["EdgeStyleParams"]["width"] == 1
     assert added["EdgeStyleParams"]["color"] == confirmed["origin"]["color"]
+    assert added["metadata"]["reconstructionReinspection"]["source_width_px"] == 1
 
 
 def test_rechecks_leave_shafts_near_ocr_text_unresolved(monkeypatch):
@@ -133,3 +135,51 @@ def test_local_probe_refuses_a_partially_visible_third_region():
     endpoints = [(30, 30, 50, 40), (150, 30, 50, 40)]
     assert reader._isolated_crop([], endpoints, 340, 280) == {"x": 18, "y": 18, "width": 194, "height": 64}
     assert reader._isolated_crop([(175, 66, 65, 40)], endpoints, 340, 280) is None
+
+
+def test_nested_harbor_keeps_three_independently_measured_head_directions(monkeypatch):
+    monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
+    fixture = Path(__file__).parent / "fixtures" / "reconstruction-benchmark" / "harbor-resilience.png"
+    evidence, proposal = observe_image(fixture.read_bytes())
+    with Image.open(fixture) as image:
+        pixels = np.asarray(image.convert("RGB"))
+    confirmed = reader.reinspect_faint_connections(pixels, evidence, proposal, lambda: False)
+    relations = _relations(item["connection"] for item in confirmed)
+    assert relations == [("node-103-169", "node-244-169", "directed"),
+                         ("node-435-169", "node-656-169", "directed"),
+                         ("node-656-169", "node-656-251", "directed")]
+    assert [item["connection"]["width"] for item in confirmed] == [1, 1, 1]
+    assert all(item["confirmations"]["nearest"]["stroke"]["width"] == 2 for item in confirmed)
+    assert [item["confirmations"]["lanczos"]["stroke"]["width"] for item in confirmed] == [4, 4, 2]
+    for item in confirmed:
+        crop = item["confirmations"]["nearest"]["working_crop"]
+        action = {"kind": "restore_connection", "evidence": item}
+        assert action_region(action) == [crop[key] for key in ("x", "y", "width", "height")]
+        unverified = deepcopy(action)
+        unverified["evidence"]["confirmations"]["lanczos"]["working_crop"] = {**crop, "x": crop["x"] + 1}
+        assert action_region(unverified) is None
+
+    read = reader._read_scaled
+
+    def dilate_both(image, method):
+        regions, strokes, scaled = read(image, method)
+        if method == Image.Resampling.NEAREST:
+            for stroke in strokes.values():
+                if stroke["axis"] == "horizontal":
+                    stroke["width"] = 3
+        return regions, strokes, scaled
+
+    monkeypatch.setattr(reader, "_read_scaled", dilate_both)
+    assert _relations(item["connection"] for item in reader.reinspect_faint_connections(
+        pixels, evidence, proposal, lambda: False)) == relations[2:]
+
+
+def test_unrelated_protection_updates_do_not_retry_an_identical_heading():
+    initial = {"kind": "recover_heading", "target": "heading", "parameters": {
+        "add_nodes": [{"id": "heading", "label": "Summary"}], "protected_edges": ["first"],
+    }}
+    guarded = deepcopy(initial)
+    guarded["parameters"]["protected_edges"].append("new verified edge")
+    assert _trial_identity(initial) == _trial_identity(guarded)
+    guarded["parameters"]["add_nodes"][0]["label"] = "Different heading"
+    assert _trial_identity(initial) != _trial_identity(guarded)
