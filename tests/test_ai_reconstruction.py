@@ -153,3 +153,15 @@ def test_critique_refuses_a_candidate_with_no_visible_comparison_row():
     assert ordered == [visible, hidden]
     assert receipts[1]["reason"] == "invalid_ranking"
     assert list(receipts[1]["candidates"]) == ["P1"]
+
+    calls = []
+
+    def source_only(request, **kwargs):
+        calls.append(request)
+        assert "Compare the Reference" not in request["prompt"]
+        return _response('{"choices":[]}')
+
+    ordered, receipts = _rank([visible, hidden], source_only, rendered=_SOURCE, require_visible_alternatives=True)
+    assert ordered == [visible, hidden] and len(calls) == 1
+    assert receipts[1]["status"] == "skipped"
+    assert receipts[1]["reason"] == "fewer_than_two_visible_choices"

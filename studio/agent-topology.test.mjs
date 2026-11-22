@@ -5,9 +5,10 @@ import {mkdtemp,rmdir,unlink,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {fileURLToPath,pathToFileURL} from "node:url";
+import {recoveryRegions} from "../tests/fixtures/prepared-recovery-regions.mjs";
 
 const packed=await build({stdin:{contents:`
-  export {compileAgentTopology,topologyPlanningPrompt} from "./studio/agent-topology.mjs";
+  export {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyFormat,preparedTopologyLimits,topologyPlanningPrompt} from "./studio/agent-topology.mjs";
   export {makeTemplate} from "./js/templates.js";
   export {parseData,stringifyData} from "./js/model.js";
 `,resolveDir:fileURLToPath(new URL("../",import.meta.url))},
@@ -15,7 +16,8 @@ const packed=await build({stdin:{contents:`
 const work=await mkdtemp(join(tmpdir(),"diagramengine-topology-test-"));
 const file=join(work,"agent-topology.mjs");
 await writeFile(file,packed.outputFiles[0].text);
-const {compileAgentTopology,topologyPlanningPrompt,makeTemplate,parseData,stringifyData}=await import(pathToFileURL(file));
+const {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyFormat,preparedTopologyLimits,
+  topologyPlanningPrompt,makeTemplate,parseData,stringifyData}=await import(pathToFileURL(file));
 await unlink(file);
 await rmdir(work);
 
@@ -122,4 +124,59 @@ test("a malformed plan refuses before constructing a native candidate",()=>{
   const original=blank();
   original.InteractionParams.connectable=false;
   assert.throws(()=>compileAgentTopology(original,base),/Connection editing is disabled/);
+});
+
+for (const size of [50,100,200]) test(`explicit prepared recovery authoring preserves ${size} declared native shapes`,t=>{
+  const initial=blank(), before=stringifyData(initial);
+  const proposal=recoveryRegions(size,preparedTopologyFormat);
+  const prepared=parsePreparedTopology(JSON.stringify(proposal));
+  const start=performance.now();
+  const {document,objectives}=compilePreparedTopology(initial,prepared);
+  const compileMs=performance.now()-start;
+  assert.equal(stringifyData(initial),before);
+  assert.deepEqual(prepared,proposal);
+  assert.equal(document.nodes.length,size);
+  assert.equal(objectives.connections,proposal.connections.length);
+  assert.equal(objectives.groups,proposal.groups.length);
+  assert.equal(document.LayoutParams.direction,"TB");
+  assert.equal(document.title,proposal.title);
+  assert.equal(document.id,initial.id);
+  assert.deepEqual(document.metadata,initial.metadata);
+  const groupId=i=>i===null?null:"generated-group-"+i;
+  const nodeId=i=>"generated-node-"+i;
+  assert.deepEqual(document.nodes.map(item=>[item.id,item.label,item.NodeParams.parent]),[
+    ...proposal.groups.map((group,i)=>[groupId(i+1),typeof group==="string"?group:group[0],
+      groupId(typeof group==="string"?null:group[1])]),
+    ...proposal.nodes.map(([label,parent],i)=>[nodeId(i+1),label,groupId(parent)]),
+  ]);
+  assert.deepEqual(document.edges.map(edge=>[edge.source,edge.target,edge.label,edge.EdgeParams.direction]),proposal.connections.map(
+    ([source,target,caption="",direction="directed"])=>[nodeId(source),nodeId(target),caption,direction],
+  ));
+  const parents=new Map(document.nodes.map(item=>[item.id,item.NodeParams]));
+  for (const {NodeParams:child} of document.nodes) if (child.parent!==null) {
+    const parent=parents.get(child.parent);
+    assert.ok(child.x>=0 && child.x+child.width<=parent.width);
+    assert.ok(child.y>=document.LayoutParams.header && child.y+child.height<=parent.height);
+  }
+  const serialized=stringifyData(document);
+  assert.deepEqual(parseData(serialized),document);
+  t.diagnostic(JSON.stringify({shapes:size,connectors:document.edges.length,groups:objectives.groups,
+    compile_ms:Number(compileMs.toFixed(1)),native_bytes:Buffer.byteLength(serialized)}));
+});
+
+test("prepared data is explicit and keeps the model's graph limit and native refusal behavior",()=>{
+  assert.equal(parsePreparedTopology("Build a recovery network."),null);
+  assert.equal(parsePreparedTopology('{"title":"Ordinary data"}'),null);
+  assert.throws(()=>parsePreparedTopology('{"format":"'+preparedTopologyFormat+'","nodes":[],"nodes":[]}'),/Duplicate JSON key/);
+  assert.throws(()=>parsePreparedTopology('{"format":"'+preparedTopologyFormat+'","title":"'+
+    '長'.repeat(preparedTopologyLimits.bytes/3+1)+'"}'),/128 KiB/);
+  const prepared=recoveryRegions(100,preparedTopologyFormat);
+  assert.throws(()=>compileAgentTopology(blank(),prepared),/listed optional fields/);
+  const {format,...inferred}=prepared;
+  assert.throws(()=>compileAgentTopology(blank(),inferred),/50 total nodes/);
+  assert.throws(()=>compilePreparedTopology(blank(),inferred),/explicit user request/);
+  assert.throws(()=>compilePreparedTopology(blank(),{...prepared,connections:[[1,"2"]]}),/unknown node number/);
+  assert.throws(()=>compilePreparedTopology(blank(),{...prepared,connections:Array(401).fill([1,2])}),/400 connections/);
+  assert.throws(()=>compilePreparedTopology(blank(),{...prepared,groups:Array(25).fill("Region")}),/24 groups/);
+  assert.throws(()=>compilePreparedTopology(blank(),{...prepared,nodes:Array(201).fill("Station")}),/200 total nodes/);
 });

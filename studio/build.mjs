@@ -7,7 +7,7 @@ process.chdir(studioDirectory);
 await mkdir("dist", {recursive: true});
 await build({
   absWorkingDir: studioDirectory,
-  entryPoints: ["main.mjs", "cli.mjs", "project.mjs", "runner.mjs"],
+  entryPoints: ["main.mjs", "cli.mjs", "project.mjs", "runner.mjs", "prepared-authoring-worker.mjs"],
   outdir: "dist", outExtension: {".js": ".mjs"}, platform: "node",
   format: "esm", bundle: true, external: ["electron"],
 });

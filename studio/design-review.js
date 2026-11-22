@@ -6,20 +6,24 @@ export function bindDesignReview({mount, prepare, receive, status, diagnostic}) 
   const profile = byId("profile"), body = byId("body"), scale = byId("scale");
   const keep = byId("keep-surfaces"), spacing = byId("spacing"), preserve = byId("selection");
   const views = [byId("before"), byId("after")];
-  const controls = [profile, body, scale, keep, spacing, preserve, byId("preview"), byId("cancel")];
-  let selection, stage, draft, busy = false;
+  const alternate=byId("alternate");
+  const controls = [profile, body, scale, keep, spacing, preserve, alternate, byId("preview"), byId("layout")];
+  let selection, stage, draft, busy = false, layoutBusy = false, layoutDraft=false;
 
   for (const [id, value] of Object.entries(designProfiles)) profile.add(new Option(value.name, id));
 
   function disableControls() {
     for (const control of controls) control.disabled = busy;
+    byId("cancel").disabled=busy && !layoutBusy;
     preserve.disabled ||= !selection?.nodes.length && !selection?.edges.length;
+    byId("apply").textContent=layoutDraft ? "Apply layout" : "Apply design";
     byId("apply").disabled = busy || !draft?.id;
   }
 
   function clearComparison() {
     draft = undefined;
-    for (const view of views) view.diagramEngine?.Destroy();
+    layoutDraft=false;
+    for (const view of views) { view.diagramEngine?.Destroy(); view.replaceChildren(); }
     byId("views").hidden = byId("fit").hidden = byId("fit-guide").hidden = true;
     byId("status").textContent = "Preview the profile to compare both diagrams.";
     byId("error").textContent = "";
@@ -84,18 +88,67 @@ export function bindDesignReview({mount, prepare, receive, status, diagnostic}) 
     }
   }
 
+  async function previewLayout() {
+    if (busy) return;
+    clearComparison();
+    busy=layoutBusy=true;
+    disableControls();
+    byId("status").textContent="Rendering and checking layout alternatives…";
+    try {
+      const token=await prepare();
+      if (!dialog.open) return;
+      const result=await window.studio.previewLayout(preserve.checked ? selection : {nodes:[],edges:[]},alternate.checked,token);
+      if (!dialog.open) return;
+      draft=result;
+      layoutDraft=true;
+      stage=result.id;
+      const reason={
+        motion_protected:"Animated objects keep their authored geometry.",
+        coverage_limit:"For this diagram, choose Multi-scale publication when exporting to editable PowerPoint.",
+        protected_scope:"The selected or protected shapes leave no eligible layout.",
+        incomplete_measurement:"Route or text coverage was incomplete. The current layout is retained.",
+      }[result.reason];
+      byId("status").textContent=reason ?? (result.id ?
+        `${result.name}. Minimum fitted text ${result.minimumBefore.toFixed(1)} to ${result.minimumAfter.toFixed(1)} px.` :
+        "No measured layout improved readability without a routing or text regression.")+
+        (result.needsPages ? " For more room, choose Multi-scale publication when exporting to editable PowerPoint." : "");
+      if (result.id) {
+        for (const [index,png] of [result.before,result.after].entries()) {
+          const image=document.createElement("img");
+          image.alt=index===0 ? "Current production render" : "Proposed production render";
+          image.src="data:image/png;base64,"+png;
+          views[index].replaceChildren(image);
+        }
+        byId("views").hidden=false;
+      }
+    } catch(error) {
+      if (dialog.open) { byId("status").textContent=""; errorText(error); }
+    } finally {
+      busy=layoutBusy=false;
+      disableControls();
+    }
+  }
+
   async function finish(apply) {
+    if (layoutBusy && !apply) {
+      await window.studio.cancelLayoutPreview();
+      stage=undefined;
+      dialog.close();
+      return;
+    }
     if (busy || (apply && !draft?.id)) return;
     busy = true;
     disableControls();
     try {
       if (apply) await prepare();
       const result = stage && await window.studio.designReview(stage, apply ? "apply" : "cancel");
+      const layout=layoutDraft;
       stage = undefined;
       dialog.close();
       if (apply) {
         await receive(result);
-        status("Design applied. Undo restores the previous design.");
+        status(layout ? "Layout applied. Undo restores the previous layout." :
+          "Design applied. Undo restores the previous design.");
       }
     } catch (error) {
       if (!dialog.open) diagnostic(error);
@@ -110,8 +163,9 @@ export function bindDesignReview({mount, prepare, receive, status, diagnostic}) 
   }
 
   profile.addEventListener("change", useProfile);
-  for (const input of [body, scale, keep, spacing, preserve]) input.addEventListener("input", clearComparison);
+  for (const input of [body, scale, keep, spacing, preserve, alternate]) input.addEventListener("input", clearComparison);
   byId("preview").onclick = preview;
+  byId("layout").onclick = previewLayout;
   byId("fit").onclick = () => fit(draft).catch(errorText);
   byId("cancel").onclick = () => finish(false);
   byId("apply").onclick = () => finish(true);

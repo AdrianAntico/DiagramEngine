@@ -8,7 +8,8 @@ import {readFile, writeFile, mkdir, rename, unlink} from "node:fs/promises";
 import {applyRevision, projectHistory, projectSnapshot, project, projectSaveName, fromNativeDiagram, load, saveWithHistory, effective, exportProject, check, updateVisual, updateSource, updateViewport, recoveryTarget, loadRecovery, saveRecovery, parseData, stringifyData, atomicFile, reviewBuild, chooseBuildConflict, sameReconstructionSource} from "./project.mjs";
 import {writeHandoff, previewAdoption, readText, replaceDiagram, verifyHandoff} from "./handoff.mjs";
 import {readClipboardReference, readReferenceFiles} from "./references.mjs";
-import {buildSource, requireBuildSource, exportPowerPoint, exportAgentPublication, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, inspectAgentRender, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
+import {buildSource, requireBuildSource, exportPowerPoint, exportAgentPublication, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, inspectAgentRender, reviewLayoutCandidates, compilePreparedAuthoring, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
+import {reviewNativeLayout} from "./layout-quality.mjs";
 import {requestDiagramProposal} from "./diagram-ai.mjs";
 import {runStudioAgent} from "./agent-job.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
@@ -20,7 +21,7 @@ const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
 let serial = Promise.resolve();
 let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame, stagedBuild;
-let pendingDesign = false, stagedDesign, pendingDependencies = false;
+let pendingDesign = false, stagedDesign, layoutController, pendingDependencies = false;
 let optimizationJob, operatorController, agentWorking, stagedAgent;
 function enqueue(action) {
   const next = serial.then(action);
@@ -677,6 +678,34 @@ app.whenReady().then(async () => {
         protected: preserve.nodes.length + preserve.edges.length};
     } finally { pendingDesign = false; }
   }, false);
+  request("previewLayout", async (selection, alternate, token) => {
+    if (token!==current.token) throw Error("The project changed. Reopen Visual design.");
+    if (pendingDesign || pendingOperator) throw Error("Finish the active preview first.");
+    const start=current.value, expected=current.token, path=file, before=effective(start);
+    if (typeof alternate!=="boolean") throw Error("Choose whether an alternate direction may be compared.");
+    const protectedSelection=designPreservation(before,null,selection);
+    const selectedEdges=new Set(protectedSelection.edges.map(key));
+    const preserve=[...protectedSelection.nodes,...before.edges.filter(edge=>selectedEdges.has(key(edge.id)))
+      .flatMap(edge=>[edge.source,edge.target])];
+    const controller=new AbortController();
+    layoutController=controller;
+    pendingDesign=true;
+    stagedDesign=null;
+    try {
+      const {document:after,...report}=await reviewNativeLayout(before,reviewLayoutCandidates,{
+        preserve,allowDirectionChange:alternate,signal:controller.signal,
+      });
+      await verifyReviewRevision(start,expected,path,"layout preview");
+      controller.signal.throwIfAborted();
+      const id=after ? randomUUID() : null;
+      if (id) {
+        assertLayerEdit(before,after);
+        stagedDesign={id,start,expected,path,proposal:updateVisual(start,after)};
+      }
+      return {id,...report};
+    } finally { pendingDesign=false; layoutController=undefined; }
+  }, false);
+  request("cancelLayoutPreview",()=>{ layoutController?.abort(Error("Layout preview canceled.")); },false);
   request("designReview", async (id, choice) => {
     const draft = stagedDesign;
     if (!draft || draft.id !== id) throw Error("This design preview has expired. Preview again.");
@@ -800,7 +829,7 @@ app.whenReady().then(async () => {
     if (expected !== current.token) throw Error("The project changed before starting the agent.");
     if (pendingReconstruction || pendingOperator || pendingDesign) throw Error("Finish the active Studio operation first.");
     if (!payload || typeof payload!=="object" || Array.isArray(payload))
-      throw Error("Provide a local model and agent task.");
+      throw Error("Provide an agent task and edit scope.");
     const {request:instruction,provider,model,criticModel=null,selection,whole,vision,refineOnly,sourceRevision=null} = payload;
     const snapshot = current.value, controller = new AbortController();
     const prepared=sourceRevision===null ? null : stagedBuild;
@@ -812,19 +841,20 @@ app.whenReady().then(async () => {
     operatorController = agentWorking = controller;
     try {
       if (prepared) await verifyReviewRevision(prepared.start,prepared.expected,prepared.path,"manifest agent review");
-      if (vision) {
-        const available=await requestAWInference({operation:"models",provider},{signal:controller.signal});
+      const verifyVision=async (id,{signal})=>{
+        const available=await requestAWInference({operation:"models",provider},{signal});
         if (!available.ok || available.provider!==provider || available.local!==true ||
-            !available.models?.some(entry=>entry.id===(criticModel??model) && entry.vision===true))
+            !available.models?.some(entry=>entry.id===id && entry.vision===true))
           throw Error("Choose a verified local vision model to inspect rendered images.");
-      }
+      };
       const publishProgress=progress=>{
         if (current.value!==snapshot || current.token!==expected || window.isDestroyed()) controller.abort("stale_revision");
         else window.webContents.send("studio:agent-progress",progress);
       };
       const result = await runStudioAgent({document:effective(snapshot),request:instruction,provider,model,criticModel,selection,
         whole,vision,refineOnly,preparedDocument:prepared ? effective(prepared.result.proposal) : null,
-        infer:requestAWInference,capture:inspectAgentRender,signal:controller.signal,
+        infer:requestAWInference,capture:inspectAgentRender,verifyVision,compilePrepared:compilePreparedAuthoring,
+        reviewLayout:(value,options)=>reviewNativeLayout(value,reviewLayoutCandidates,options),signal:controller.signal,
         onProgress:publishProgress,onDraft:({image})=>publishProgress({phase:"draft",image})});
       if (current.value!==snapshot || current.token!==expected) throw Error("The project changed during the run.");
       const id = randomUUID();

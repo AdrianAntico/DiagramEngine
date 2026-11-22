@@ -292,7 +292,7 @@ def ComparePreviews(candidates: dict[str, dict], output, *, width: int = 1440, h
 
 
 def _compare_previews(candidates, destination, width, height, minimum_label_size, channel, timeout,
-                      reference=None, attempts=None, *, polish=False, reflow=False, node="node"):
+                      reference=None, attempts=None, *, polish=False, reflow=False, node="node", interrupted=None):
     minimum, maximum = ((1, 4) if attempts is not None else (2, 4)) if reference is None else (1, 3)
     if not isinstance(candidates, dict) or not minimum <= len(candidates) <= maximum:
         _fail("Compare two to four named native candidates" if reference is None else
@@ -325,6 +325,8 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
         _mkdir(destination, rollback)
         with _browser(channel, timeout * 1000) as browser:
             for index, (name, value, native) in enumerate(candidates_to_render, 1):
+                if interrupted is not None and interrupted():
+                    raise InterruptedError("Layout comparison was canceled")
                 names.append(name)
                 folder = f"candidate-{index}"
                 report, artifacts = _render(browser, value, native, frame, minimum_label_size,
@@ -363,6 +365,8 @@ def _compare_previews(candidates, destination, width, height, minimum_label_size
                 entries.append(entry)
                 if polish:
                     reviewed[name] = value, report, entry, len(native)
+            if interrupted is not None and interrupted():
+                raise InterruptedError("Layout comparison was canceled")
             sheet = _contact_sheet(browser, names, pngs, frame, timeout * 1000)
             report = {
                 "format": "DiagramEnginePreviewComparison", "version": 1, "browser": browser.version,

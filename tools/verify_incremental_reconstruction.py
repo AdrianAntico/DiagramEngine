@@ -289,14 +289,18 @@ def _run_worker(command, work):
             return exit_code, _worker_peak(process)
 
 
-def _ai_evidence(report, model, critique):
+def _ai_evidence(report, model, critique, strategy):
     advice = report.get("ai") or {}
     phases = advice.get("phases", [])
     return {
         "requested_model": model,
+        "requested_strategy": strategy,
         "requested_mode": "source_and_render_critique" if critique else "source_vision",
         "status": advice.get("status", "no_receipt"),
         "fallback": advice.get("fallback"),
+        "episodes": advice.get("episodes"),
+        "calls": advice.get("calls"),
+        "routing": advice.get("routing", []),
         "phases": phases,
         "observed_models": sorted({phase["model"] for phase in phases
                                    if phase.get("provider") == "ollama" and phase.get("local") is True
@@ -312,7 +316,7 @@ def _ai_evidence(report, model, critique):
 
 
 def run(output, manifest, trial_limit, time_limit, *, inputs=None, selected=(), revision=None,
-        ai_model=None, ai_critique=False):
+        ai_model=None, ai_critique=False, ai_strategy="rank"):
     if ai_critique and not ai_model:
         raise ValueError("Render critique requires an explicit local model")
     manifest_bytes = manifest.read_bytes()
@@ -332,7 +336,7 @@ def run(output, manifest, trial_limit, time_limit, *, inputs=None, selected=(), 
         "declared_revision": revision, "package_version": metadata.version("diagramengine"),
         "installed_module_sha256": module_hashes, "manifest_sha256": sha256(manifest_bytes).hexdigest(),
         "trial_limit": trial_limit, "time_limit": time_limit, "selected_cases": list(selected), "python": sys.version,
-        "requested_ai_model": ai_model, "requested_ai_critique": ai_critique,
+        "requested_ai_model": ai_model, "requested_ai_critique": ai_critique, "requested_ai_strategy": ai_strategy,
     }, indent=2), encoding="utf8")
     reports = []
     for case in cases:
@@ -363,7 +367,7 @@ def run(output, manifest, trial_limit, time_limit, *, inputs=None, selected=(), 
         if case.get("normalize_lighting"):
             command.append("--normalize-lighting")
         if ai_model:
-            command.extend(["--ai-model", ai_model])
+            command.extend(["--ai-model", ai_model, "--ai-strategy", ai_strategy])
         if ai_critique:
             command.append("--ai-critique")
         started = perf_counter()
@@ -410,7 +414,7 @@ def run(output, manifest, trial_limit, time_limit, *, inputs=None, selected=(), 
                            **{key: report[key] for key in
                               ("initial_score", "score", "evaluated", "accepted", "issue_count", "stop_reason")})
             if ai_model:
-                receipt["ai"] = _ai_evidence(report, ai_model, ai_critique)
+                receipt["ai"] = _ai_evidence(report, ai_model, ai_critique, ai_strategy)
         reports.append(receipt)
         _write_results(output, reports)
 
@@ -430,9 +434,12 @@ if __name__ == "__main__":
     parser.add_argument("--case", action="append", default=[], help="Run only the named case. Repeat to select more cases")
     parser.add_argument("--revision", help="Git revision used to build the installed package")
     parser.add_argument("--ai-model", help="Explicit installed local model for comparing source-vision runs")
-    parser.add_argument("--ai-critique", action="store_true", help="Include the initial native render in local advice")
+    parser.add_argument("--ai-critique", action="store_true", help="Include the current native render in local advice")
+    parser.add_argument("--ai-strategy", choices=["rank", "hybrid"], default="rank",
+                        help="Rank initial repairs, or yield to source-confirmed links before optional advice")
     args = parser.parse_args()
     if args.ai_critique and not args.ai_model:
         parser.error("--ai-critique requires --ai-model")
     run(args.output.resolve(), args.manifest.resolve(), args.trials, args.seconds, inputs=args.inputs,
-        selected=args.case, revision=args.revision, ai_model=args.ai_model, ai_critique=args.ai_critique)
+        selected=args.case, revision=args.revision, ai_model=args.ai_model, ai_critique=args.ai_critique,
+        ai_strategy=args.ai_strategy)

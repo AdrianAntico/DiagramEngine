@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("studio", {
   projectHistory: invoke("projectHistory"), onHistory: on("history"),
   appearance: invoke("appearance"),
   previewDesign: invoke("previewDesign"), designReview: invoke("designReview"),
+  previewLayout: invoke("previewLayout"), cancelLayoutPreview: invoke("cancelLayoutPreview"),
   analyzeDependencies: invoke("analyzeDependencies"),
   references: invoke("references"), referenceContext: invoke("referenceContext"), removeReference: invoke("removeReference"),
   pasteReference: invoke("pasteReference"),

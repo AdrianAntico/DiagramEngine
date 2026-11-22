@@ -7,6 +7,7 @@ import {join, basename, dirname, isAbsolute} from "node:path";
 import {constants, existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {fileURLToPath} from "node:url";
+import {Worker} from "node:worker_threads";
 import {readBoundedFile} from "./read-file.mjs";
 import {effective, rebuilt, parseData, stringifyData, ViewportConflict} from "./project.mjs";
 
@@ -199,7 +200,7 @@ export async function reconstructionModels(visionOnly = false) {
   return parseData((await runDiagramTool("diagramengine.vision", args, {timeout: 10000})).stdout);
 }
 
-async function operatorTool(module, payload, args = [], signal, {limit = 256 * 1024, timeout = 85000} = {}) {
+async function operatorTool(module, payload, args = [], signal, {limit = 256 * 1024, responseLimit = 1024 * 1024, timeout = 85000} = {}) {
   const data = stringifyData(payload);
   if (Buffer.byteLength(data) > limit) throw Error("The local request exceeds the permitted size.");
   const work = await mkdtemp(join(tmpdir(), "diagramengine-operator-"));
@@ -214,7 +215,7 @@ async function operatorTool(module, payload, args = [], signal, {limit = 256 * 1
     await runDiagramTool(module, [input, output, ...args, ...(signal ? ["--cancel-file", cancellation] : [])],
       {timeout, cwd: work});
     if (signal?.aborted) throw Error("Local inference was canceled.");
-    const result = await readBoundedFile(output, 1024 * 1024, "Local operator response");
+    const result = await readBoundedFile(output, responseLimit, "Local operator response");
     return parseData(new TextDecoder("utf-8", {fatal: true}).decode(result));
   } finally {
     signal?.removeEventListener("abort", cancel);
@@ -227,6 +228,33 @@ export const requestAWInference = (request, {signal} = {}) => operatorTool("diag
   {limit: 4 * 1024 * 1024});
 export const inspectAgentRender = (request, {signal} = {}) => operatorTool("diagramengine.studio_agent_visual",
   request, [], signal, {limit: 2 * 1024 * 1024, timeout: 26000});
+export const reviewLayoutCandidates = (request, {signal} = {}) => operatorTool("diagramengine.studio_layout_review",
+  request, [], signal, {limit: 5 * 1024 * 1024, responseLimit: 3 * 1024 * 1024, timeout: 42000});
+
+export function compilePreparedAuthoring(document, topology, {signal} = {}) {
+  const deadline=AbortSignal.timeout(12000);
+  const stop=signal ? AbortSignal.any([signal,deadline]) : deadline;
+  stop.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL("./prepared-authoring-worker.mjs",import.meta.url),
+      {workerData:{document,topology}});
+    let settled=false;
+    const finish=(error,result)=>{
+      if (settled) return;
+      settled=true;
+      stop.removeEventListener("abort",cancel);
+      void worker.terminate();
+      if (error) reject(error);
+      else resolve(result);
+    };
+    const cancel=()=>finish(deadline.aborted ? Error("Prepared topology exceeded the compilation budget.") :
+      (stop.reason ?? Error("Prepared topology was canceled.")));
+    stop.addEventListener("abort",cancel,{once:true});
+    worker.once("message",({result,error})=>finish(error ? Error(error) : null,result));
+    worker.once("error",error=>finish(error));
+    worker.once("exit",()=>finish(Error("Prepared topology could not be compiled.")));
+  });
+}
 export const operatorCheckIntent = payload => operatorTool("diagramengine.operator_intent", payload);
 export const operatorSelectStrategy = payload => operatorTool("diagramengine.operator_intent", payload, ["--select-strategy"]);
 
@@ -369,7 +397,7 @@ export async function optimizeReference({reference, normalizeLighting, signal, o
     if (runningElectron) args.push("--node", process.execPath);
     if (normalizeLighting) args.push("--normalize-lighting");
     if (ai) {
-      args.push("--ai-model=" + ai.model);
+      args.push("--ai-model=" + ai.model, "--ai-strategy", "hybrid");
       if (ai.critique) args.push("--ai-critique");
     }
     let running = true, cancellation;

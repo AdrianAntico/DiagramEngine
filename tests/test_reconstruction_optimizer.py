@@ -9,7 +9,7 @@ from diagramengine import Open
 from diagramengine.reconstruction import reconstruct
 from diagramengine.reconstruction_feedback import compare_region
 from diagramengine.reconstruction_optimizer import _affected_objects, _apply, _assess, _caption_alignment
-from diagramengine.reconstruction_optimizer import optimize_reconstruction
+from diagramengine.reconstruction_optimizer import _hybrid_advice_window, _trial_identity, optimize_reconstruction
 
 pytest.importorskip("numpy")
 pytest.importorskip("PIL")
@@ -128,6 +128,81 @@ def test_optional_vision_prioritizes_one_native_trial_and_falls_back_on_invalid_
                                        ai_infer=infer("fabricated"))
     assert fallback["ai"]["fallback"] and fallback["diagram"] == baseline["diagram"]
     assert fallback["trajectory"][0]["action"] == baseline["trajectory"][0]["action"]
+
+
+def test_hybrid_only_advises_for_remaining_distinct_native_trials():
+    repair = {"kind": "restore_connection", "target": "source-link", "parameters": {"width": 2}}
+    first = {"kind": "align_outline", "target": "one", "parameters": {"x": 5},
+             "evidence": {"bounds": (12, 32, 80, 45)}}
+    variant = {**first, "parameters": {"x": 4}}
+    second = {**first, "target": "two", "evidence": {"bounds": (136, 32, 80, 45)}}
+    candidates = [repair, first, variant, second]
+    tried = {_trial_identity(repair)}
+    assert _hybrid_advice_window(candidates, set(), 4, 30, []) == ([], 0, "source_evidence_precedence")
+    assert _hybrid_advice_window(candidates, tried, 1, 30, []) == ([], 0, "fewer_than_two_trials")
+    assert _hybrid_advice_window(candidates[:-1], tried, 2, 30, []) == ([], 0, "fewer_than_two_choices")
+    assert _hybrid_advice_window(candidates, tried, 3, 12, [{"elapsed_seconds": 5}]) == (
+        [], 0, "budget_unavailable",
+    )
+    assert _hybrid_advice_window(candidates, tried, 3, 30, []) == ([first, second], 12, None)
+
+
+def test_hybrid_uses_latest_accepted_render_in_one_advisory_episode(monkeypatch):
+    from diagramengine import reconstruction_optimizer as optimizer
+
+    monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
+    source = _png([(23, 35, 72, 103), (106, 35, 155, 103),
+                   (189, 35, 238, 103), (272, 35, 321, 103)])
+    calls = []
+
+    def render(document, frame):
+        assert frame == _FRAME
+        return _png(_from_document(document, offset=3))
+
+    def defer_initial(candidates, attempted, remaining_trials, remaining_seconds, trajectory):
+        if not trajectory:
+            return [], 0, "source_evidence_precedence"
+        return _hybrid_advice_window(candidates, attempted, remaining_trials, remaining_seconds, trajectory)
+
+    def infer(request, *, timeout, interrupted):
+        assert 0 < timeout <= 12 and not interrupted()
+        calls.append(request)
+        return {"ok": True, "local": True, "provider": "ollama", "model": "fixture:1",
+                "finish_reason": "stop", "text": '{"choices":["P2"]}'}
+
+    monkeypatch.setattr(optimizer, "_hybrid_advice_window", defer_initial)
+    result = optimize_reconstruction(source, render, max_trials=4, max_seconds=30,
+                                     ai_model="fixture:1", ai_critique=True, ai_infer=infer, ai_strategy="hybrid")
+    advice = result["ai"]
+    assert advice["strategy"] == "hybrid" and advice["episodes"] == 1 and advice["calls"] == len(calls) == 2
+    assert advice["routing"] == [{"iteration": 1, "decision": "defer", "reason": "source_evidence_precedence"},
+                                 {"iteration": 2, "decision": "advise", "reason": None}]
+    first_trial, guided_trial, *_ = result["trajectory"]
+    assert first_trial["accepted"] and guided_trial["accepted"] and guided_trial["model_reordered"]
+    critique = advice["phases"][1]
+    assert critique["phase"] == "critique" and critique["rendered_sha256"] == first_trial["rendered_sha256"]
+    assert result["initial_png"] != result["png"] and len(result["trajectory"]) == 4
+
+
+def test_hybrid_one_trial_keeps_native_repair_without_model_calls(monkeypatch):
+    monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
+
+    def render(document, frame):
+        assert frame == _FRAME
+        return _png(_from_document(document, offset=3))
+
+    def infer(*args, **kwargs):
+        pytest.fail("A single remaining trial cannot justify optional advice")
+
+    source = _png(_BOXES)
+    baseline = optimize_reconstruction(source, render, max_trials=1)
+    result = optimize_reconstruction(source, render, max_trials=1, max_seconds=30,
+                                     ai_model="fixture:1", ai_infer=infer, ai_strategy="hybrid")
+    assert result["ai"]["status"] == "fewer_than_two_trials"
+    assert result["ai"]["episodes"] == result["ai"]["calls"] == 0
+    assert result["ai"]["phases"] == [] and result["ai"]["fallback"] is False
+    assert result["diagram"] == baseline["diagram"]
+    assert result["trajectory"][0]["action"] == baseline["trajectory"][0]["action"]
 
 
 def test_source_stroke_can_recover_rendered_visibility_without_changing_the_edge(monkeypatch):

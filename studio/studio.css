@@ -473,3 +473,4 @@ main[data-mode=reference] #code-pane { display:none; }
   border: 1px solid var(--border, #c8d6e3);
   border-radius: 8px;
 }
+.source-review-body #design-views img { display:block; width:100%; height:auto; object-fit:contain; }

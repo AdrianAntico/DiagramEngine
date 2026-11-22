@@ -2,6 +2,8 @@
 
 The active [competitive core-quality ledger](QUALITY-LEDGER.md) records concrete rendered weaknesses, verified improvements and the next engineering work.
 
+The [Studio layout and routing qualification](../docs/qualification/STUDIO-VISUAL-QUALITY.md) records the matched 10–200 object portfolio, content-sized readability improvements, prepared native authoring and source-first image routing. Next priorities are compact grouped layouts that preserve authored caption offsets, independent human editing trials and stronger topology recovery on unfamiliar references.
+
 The [first-impression qualification](../docs/qualification/FIRST-IMPRESSION.md) records the current Windows pilot, live manifest review, measured layout tradeoffs, and remaining adoption barriers.
 
 The [package delivery record](../docs/qualification/PACKAGE-DELIVERY.md) covers the packaged Commands workflow, bundled source execution, and native Office checks.

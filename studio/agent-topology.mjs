@@ -1,9 +1,9 @@
 import {assertLayerEdit} from "../js/desktop-layers.js";
-import {arrange, fitLabels, key, newEdge, newNode, schema, stringifyData, validate} from "../js/model.js";
+import {arrange, fitLabels, key, newEdge, newNode, parseData, schema, stringifyData, validate} from "../js/model.js";
 
-const maxNodes = 50;
-const maxEdges = 50;
-const maxGroups = 12;
+const inferredLimits = {nodes:50,edges:50,groups:12};
+export const preparedTopologyFormat = "diagramengine-prepared-topology-v1";
+export const preparedTopologyLimits = Object.freeze({nodes:200,edges:400,groups:24,bytes:128*1024});
 const nodeShapes = new Set(["rectangle","roundrect","ellipse","diamond","document","database","terminator",
   "input-output","subprocess","internal-storage","off-page","cloud","note"]);
 const layoutDirections = schema.params.LayoutParams.direction.choices;
@@ -16,6 +16,16 @@ const label = value => typeof value === "string" && value.trim() && value.length
 const index = (value,size) => Number.isSafeInteger(value) && value >= 1 && value <= size;
 const rows = (value,min,max) => Array.isArray(value) && value.length >= min && value.length <= max;
 const groupSizeFailure = error => /Invalid NodeParams\.(?:width|height)$/.test(error.message);
+
+export function parsePreparedTopology(request) {
+  if (typeof request !== "string" || !request.trimStart().startsWith("{")) return null;
+  const {bytes}=preparedTopologyLimits;
+  if (request.length>bytes || new TextEncoder().encode(request).byteLength>bytes)
+    throw Error("Prepared topology is limited to 128 KiB of UTF-8 JSON.");
+  const data=parseData(request);
+  if (!record(data) || data.format!==preparedTopologyFormat) return null;
+  return data;
+}
 
 export function topologyPlanningPrompt(request,{feedback}={}) {
   if (typeof request !== "string" || !request.trim() || request.length>2000)
@@ -95,7 +105,7 @@ function verifyDeclarations(groups,nodes,edges) {
   }
 }
 
-export function compileAgentTopology(blank,proposal) {
+function compileTopology(blank,proposal,limits) {
   blank=validate(blank);
   if (blank.nodes.length || blank.edges.length || !blank.EditorParams.editable)
     throw Error("This topology plan requires a blank editable diagram.");
@@ -104,8 +114,8 @@ export function compileAgentTopology(blank,proposal) {
     throw Error("Return a topology with nodes and connections and only the listed optional fields.");
   const {groups:groupRows=[],nodes:nodeRows,connections:edgeRows,direction=blank.LayoutParams.direction,
     publication=false,title=blank.title}=proposal;
-  if (!rows(groupRows,0,maxGroups) || !rows(nodeRows,1,maxNodes-groupRows.length) || !rows(edgeRows,0,maxEdges))
-    throw Error("Use up to 50 total nodes including groups, 12 groups, and 50 connections.");
+  if (!rows(groupRows,0,limits.groups) || !rows(nodeRows,1,limits.nodes-groupRows.length) || !rows(edgeRows,0,limits.edges))
+    throw Error(`Use up to ${limits.nodes} total nodes including groups, ${limits.groups} groups, and ${limits.edges} connections.`);
   if (!layoutDirections.includes(direction) || typeof publication!=="boolean" ||
       (Object.hasOwn(proposal,"title") && !label(title)))
     throw Error("Use a supported layout direction, boolean publication choice, and short title.");
@@ -160,4 +170,15 @@ export function compileAgentTopology(blank,proposal) {
   assertLayerEdit(blank,document);
   return {document,objectives:{nodes:nodes.length,groups:groups.length,connections:edges.length,
     direction,publicationRequested:publication,...(nestedDirection && {nestedDirection})}};
+}
+
+export function compileAgentTopology(blank,proposal) {
+  return compileTopology(blank,proposal,inferredLimits);
+}
+
+export function compilePreparedTopology(blank,prepared) {
+  if (!record(prepared) || prepared.format!==preparedTopologyFormat)
+    throw Error("Use the prepared topology format in an explicit user request.");
+  const {format,...proposal}=prepared;
+  return compileTopology(blank,proposal,preparedTopologyLimits);
 }

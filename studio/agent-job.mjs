@@ -5,7 +5,8 @@ import {assertLayerEdit} from "../js/desktop-layers.js";
 import {motionField} from "../js/motion.js";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {advancedTools, runAdvancedTool} from "./agent-native.mjs";
-import {compileAgentTopology, topologyPlanningPrompt} from "./agent-topology.mjs";
+import {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyLimits,topologyPlanningPrompt} from "./agent-topology.mjs";
+import {layoutRequest} from "./layout-quality.mjs";
 import {actionBrief, createRecordHandles, declaredScopedEdits, declaredTopology, explicitPublication, nativeEditTools, offeredTools, requestedTitle, resolveToolArguments, routineLayout, scopedRecords, taskFocus} from "./agent-planning.mjs";
 import {captionRepairActions, diagnosticContext, preservesVisualFindings, recommendedVisualCrop} from "./agent-visual-diagnostics.mjs";
 
@@ -165,15 +166,20 @@ function usage(response) {
   }));
 }
 
-export async function runStudioAgent({document, request, model, criticModel = null, provider, selection, whole, vision, refineOnly = false, preparedDocument = null,
-  infer, capture, signal, onProgress = ()=>{}, onDraft = ()=>{}, maxTurns = 4, timeout = 105000}) {
-  if (!text(request,2000) || !modelName(model) || (criticModel!==null && (!vision || !modelName(criticModel))) ||
+export async function runStudioAgent({document, request, model="", criticModel = null, provider, selection, whole, vision, refineOnly = false, preparedDocument = null,
+  infer, capture, reviewLayout, verifyVision, compilePrepared=compilePreparedTopology, signal,
+  onProgress = ()=>{}, onDraft = ()=>{}, maxTurns = 4, timeout = 105000}) {
+  const imported=parsePreparedTopology(request);
+  if ((!imported && !text(request,2000)) || (model!=="" && !modelName(model)) || (criticModel!==null && (!vision || !modelName(criticModel))) ||
       !["ollama","lm_studio"].includes(provider) || typeof whole !== "boolean" || typeof vision !== "boolean" ||
       typeof refineOnly !== "boolean" ||
       !shape(selection,["nodes","edges"]) || !Array.isArray(selection.nodes) || !Array.isArray(selection.edges))
     throw Error("Provide a local model, a request, and a native edit scope.");
   const before = validate(document);
-  if (!before.EditorParams.editable || before.nodes.length > 50 || before.edges.length > 50)
+  const measuredLayout=!imported && !preparedDocument && before.nodes.length && reviewLayout && layoutRequest(request);
+  if (imported && (before.nodes.length || before.edges.length))
+    throw Error("Open a blank editable diagram before compiling prepared topology.");
+  if (!before.EditorParams.editable || (!measuredLayout && (before.nodes.length > 50 || before.edges.length > 50)))
     throw Error("An agent run needs an editable diagram with at most 50 nodes and 50 connectors.");
   if (refineOnly && !before.nodes.length) throw Error("Create or open a diagram before refining its layout.");
   if (preparedDocument && (!whole || !refineOnly))
@@ -183,18 +189,18 @@ export async function runStudioAgent({document, request, model, criticModel = nu
     throw Error("Select objects to edit or choose Whole diagram.");
   for (const kind of ["nodes","edges"]) {
     const known = new Set(before[kind].map(item=>key(item.id)));
-    if (scoped[kind].length > 50 || scoped[kind].some(id=>!known.has(key(id))))
+    if ((!measuredLayout && scoped[kind].length > 50) || scoped[kind].some(id=>!known.has(key(id))))
       throw Error("The agent selection does not match the active diagram.");
   }
   const budget = AbortSignal.timeout(timeout);
   const stop = signal ? AbortSignal.any([signal,budget]) : budget;
   const actions = operatorActionFields();
   const trace = [], charges = [], calls = [], captures = [], attempts = new Set(), steps = [];
-  const handles = createRecordHandles(), focuses = taskFocus(request);
+  const handles = createRecordHandles(), focuses = imported ? [] : taskFocus(request);
   const started = performance.now();
-  const initialGeometry = measure(before);
+  const initialGeometry = measuredLayout && (before.nodes.length>75 || before.edges.length>150) ? {} : measure(before);
   let best = before, initial = initialGeometry, score = initial, seen = null, original = null, publication = null;
-  let modelView = null, planned = null, stage = refineOnly ? "refine" : "edit";
+  let modelView = null, planned = null, layoutInspection=null, stage = refineOnly ? "refine" : "edit";
   let feedback = null, reason = "iteration_budget", acceptedEdits = 0;
   const emit = (phase,message) => onProgress({phase,message,turns:charges.length});
   const checked = () => { stop.throwIfAborted(); };
@@ -205,8 +211,9 @@ export async function runStudioAgent({document, request, model, criticModel = nu
   const cached = new Map();
   const render = async (value, options = {}) => {
     checked();
-    if (value.nodes.length > 50 || value.edges.length > 50)
-      throw Error("Keep the agent draft within 50 nodes and 50 connectors.");
+    const limits=imported ? preparedTopologyLimits : {nodes:50,edges:50};
+    if (value.nodes.length > limits.nodes || value.edges.length > limits.edges)
+      throw Error(`Keep this draft within ${limits.nodes} nodes and ${limits.edges} connectors.`);
     const cacheKey=draftHash([value,options]);
     if (cached.has(cacheKey)) return cached.get(cacheKey);
     const time=performance.now();
@@ -221,7 +228,13 @@ export async function runStudioAgent({document, request, model, criticModel = nu
     return downstream;
   };
   const complete = (name, details={}) => steps.push({stage:name,...details});
+  const reviewedModels=new Set();
   const invoke = async (prompt, {turnModel=model, image=null, maxTokens=500, contextTokens=4096, purpose}) => {
+    if (!modelName(turnModel)) throw Error("Choose an installed model for a request that needs interpretation.");
+    if (image && verifyVision && !reviewedModels.has(turnModel)) {
+      await verifyVision(turnModel,{signal:stop});
+      reviewedModels.add(turnModel);
+    }
     if (Buffer.byteLength(prompt)>15500) throw Error("Use a smaller editable scope for this local agent.");
     const time=performance.now();
     let response;
@@ -302,9 +315,26 @@ export async function runStudioAgent({document, request, model, criticModel = nu
   const clean = () => Boolean(seen?.receipt?.quality) && Object.values(score).every(count=>count===0);
   const sizeOnly = () => Boolean(score.small_labels) &&
     Object.entries(score).every(([name,count])=>name==="small_labels" || count===0);
+  const checkLayout = async value => {
+    emit("render","Comparing native layouts against the same output frame.");
+    const report=await reviewLayout(value,{scope:whole ? null : currentScope(value).nodes,signal:stop});
+    checked();
+    layoutInspection=report;
+    const {document:choice,before:_,after:__,...facts}=report;
+    complete("layout_evaluated",facts);
+    if (choice) {
+      const quality=report.layouts.find(item=>item.id===report.selected);
+      const measures={...measure(choice),small_labels:quality.quality.smallLabels};
+      accept(choice,measures,{image:report.after,receipt:{image_sha256:quality.imageHash}},"measured_layout");
+    }
+    return report;
+  };
   let autoPublication = false;
   try {
-    if (before.nodes.length) {
+    if (measuredLayout) {
+      const report=await checkLayout(before);
+      reason=report.reason;
+    } else if (before.nodes.length) {
       emit("render","Rendering the active revision for inspection.");
       original = seen = await render(before);
       score = initial = renderedMeasures({...initialGeometry},original);
@@ -326,6 +356,28 @@ export async function runStudioAgent({document, request, model, criticModel = nu
           reason="explicit_operations_verified";
         }
       }
+    } else if (imported) {
+      emit("planning","Compiling the declared native groups and relationships.");
+      const compilationStart=performance.now();
+      const {document:compiled,objectives}=await compilePrepared(before,imported,{signal:stop});
+      checked();
+      const draft=validate(compiled);
+      planned=objectives;
+      complete("topology_compiled",{...objectives,source:"prepared_topology",
+        elapsed_ms:Math.round(performance.now()-compilationStart)});
+      emit("render","Rendering the prepared native diagram.");
+      try {
+        const observation=await render(draft);
+        accept(draft,renderedMeasures(measure(draft),observation),observation,"create_prepared");
+        reason="prepared_topology_verified";
+      } catch(error) {
+        if (stop.aborted) throw error;
+        best=draft;
+        score=measure(draft);
+        trace.push({tool:"render",status:"refused",message:"Full-page preview was unavailable. The declared native diagram is retained for review."});
+        reason="prepared_topology_review";
+      }
+      autoPublication=objectives.publicationRequested;
     } else {
       emit("planning","Creating an editable draft from the request.");
       const declared=declaredTopology(request);
@@ -362,7 +414,13 @@ export async function runStudioAgent({document, request, model, criticModel = nu
       accept(created.document,renderedMeasures(measure(created.document),observation),observation,"create");
       const [, , width, height]=observation.receipt.document_view_box ?? [];
       const layout=best.LayoutParams;
-      if (best.nodes.length>=7 && best.nodes.length<=24 && planned.groups===0 && score.small_labels>0 &&
+      if (reviewLayout && best.nodes.length>=7 && score.small_labels>0) {
+        try { await checkLayout(best); }
+        catch (error) {
+          if (stop.aborted) throw error;
+          trace.push({tool:"measured_layout",status:"refused",message:"The layout alternatives could not be measured."});
+        }
+      } else if (best.nodes.length>=7 && best.nodes.length<=24 && planned.groups===0 && score.small_labels>0 &&
           width>0 && height>0 && Math.max(width/height,height/width)>2.3 &&
           layout.algorithm==="dagre" && (layout.gap>22 || layout.rank_gap>28)) {
         try {
@@ -381,8 +439,9 @@ export async function runStudioAgent({document, request, model, criticModel = nu
       stage=needsAdvanced ? "edit" : "refine";
       if (!needsAdvanced && clean()) reason="checked_findings_resolved";
       else if (!needsAdvanced && sizeOnly()) reason="readability_review";
+      else if (!needsAdvanced && layoutInspection?.document && !layoutInspection.needsPages) reason="measured_layout";
     }
-    if (refineOnly && !vision && routineLayout(request)) {
+    if (reason==="iteration_budget" && refineOnly && !vision && routineLayout(request)) {
       for (let trial=0;trial<2;trial++) {
         const repair=evidencedRepairs(best,currentScope(),seen)[0];
         if (!repair || clean()) break;
@@ -395,6 +454,9 @@ export async function runStudioAgent({document, request, model, criticModel = nu
       }
       if (clean()) reason="checked_findings_resolved";
     }
+    if (reason==="iteration_budget" && !model && !criticModel && best!==before) reason="native_draft";
+    if (reason==="iteration_budget" && !model)
+      throw Error("Choose an installed model in Local model settings to interpret this request.");
     while (reason==="iteration_budget" && charges.length < maxTurns) {
       checked();
       const scope = currentScope();
@@ -550,9 +612,10 @@ export async function runStudioAgent({document, request, model, criticModel = nu
   return {
     document:best,publication,changed:!equalNative(before,best),changes:operatorChanges(before,best),
     motionChanged:!equalNative(before.metadata[motionField],best.metadata[motionField]),
-    before:original?.image??null,after:seen?.image??null,
+    before:original?.image??(measuredLayout ? layoutInspection?.before??null : null),after:seen?.image??null,
     receipt:{reason,provider,model,critic_model:criticModel,vision,turns:charges.length,usage:charges,trace,steps,calls,captures,
-      warnings:score.small_labels ? ["Some labels are small in the full-page view. Inspect the content at a larger zoom or publish detail pages."] : [],
+      warnings:layoutInspection?.needsPages || score.small_labels || (imported && !seen?.receipt?.quality)
+        ? ["Review dense labels at a larger zoom or publish detail pages."] : [],
       initial,final:score,elapsed_ms:Math.round(performance.now()-started)},
   };
 }

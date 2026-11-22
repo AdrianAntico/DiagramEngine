@@ -124,8 +124,8 @@ async function verify() {
     const sent = Date.now() + 8000;
     while (!calls.some(call => call.delayed) && Date.now() < sent) await new Promise(resolve => setTimeout(resolve,50));
     assert.ok(calls.some(call => call.delayed),"The real AW adapter must receive the cancellable request");
-    await button("Cancel inference").click();
-    await button("Cancel inference").waitFor({state:"hidden"});
+    await button("Cancel request").click();
+    await button("Cancel request").waitFor({state:"hidden"});
     assert.deepEqual(await native(),edited);
     assert.deepEqual(errors,[]);
     let assisted = null;
@@ -145,7 +145,8 @@ async function verify() {
       await page.waitForFunction(() => !document.querySelector("#apply-reconstruction").disabled, null, {timeout:60000});
       const draft = await page.$eval("#reconstruction-preview-diagram", root => root.diagramEngine.Save());
       assert.ok(draft.nodes.length);
-      assert.ok(calls.some(call => call.images === 1), "AW must receive the bounded vision payload");
+      assert.equal(calls.filter(call=>call.images).length,2,
+        "Distinct local alternatives allow one source-ranking and render-critique episode");
       assert.deepEqual(await native(),edited);
       await capture("02-assisted-draft.png");
       await button("Use this diagram").click();

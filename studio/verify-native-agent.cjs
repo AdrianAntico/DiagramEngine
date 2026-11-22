@@ -189,7 +189,7 @@ async function run() {
     const deadline=Date.now()+12000;
     while(!calls.some(entry=>entry.delayed)&&Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,80));
     assert.ok(calls.some(entry=>entry.delayed),"The cancellable request reached AWGenAI");
-    await button("Cancel inference").click();
+    await button("Cancel request").click();
     await page.getByText("Agent run canceled.",{exact:true}).waitFor();
     assert.deepEqual(await native(),finished);
     available=false;

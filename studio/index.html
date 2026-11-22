@@ -68,12 +68,12 @@
       <summary>Assistant edits</summary>
       <details id="operator-local">
         <summary>Describe an edit</summary>
-        <p>Describe a new diagram on an empty canvas, or select the existing objects you want to change. Review the preview before applying it.</p>
+        <p>Describe a diagram, paste prepared topology on a blank canvas, or select the objects you want to change. Review the preview before applying it.</p>
         <label for="operator-request">What should change?</label>
-        <textarea id="operator-request" rows="3" maxlength="2000" placeholder='Rename "Review" to "Final review".'></textarea>
+        <textarea id="operator-request" rows="3" maxlength="131072" placeholder='Rename "Review" to "Final review".'></textarea>
         <button id="operator-propose" type="button" disabled>Preview request</button>
         <button id="agent-run" type="button" class="accent" disabled>Run agent</button>
-        <button id="operator-cancel" type="button" hidden>Cancel inference</button>
+        <button id="operator-cancel" type="button" hidden>Cancel request</button>
         <p id="operator-strategy" role="status"></p>
         <div id="agent-source-note" hidden>
           <span>Prepared manifest update is included in the agent draft.</span>
@@ -89,7 +89,7 @@
         </details>
         <details>
           <summary>Local model settings</summary>
-          <p>Choose a local provider and installed model. When allowed, the selected vision model also receives the rendered diagram.</p>
+          <p>Choose an installed model for open-ended requests. Prepared topology and measured layout work without a model. When enabled, a vision model can inspect rendered diagrams.</p>
           <div class="agent-fields">
             <label>Provider <select id="agent-provider"><option value="ollama">Ollama</option></select></label>
             <label>Operator model <select id="operator-model" disabled></select></label>
@@ -406,8 +406,9 @@
       <label><input id="design-keep-surfaces" type="checkbox"> Keep current colors and effects</label>
       <label><input id="design-spacing" type="checkbox"> Use profile spacing for future layouts</label>
       <label><input id="design-selection" type="checkbox" aria-describedby="design-guide"> Preserve selected styles</label>
+      <label><input id="design-alternate" type="checkbox"> Compare an alternate layout direction</label>
     </div>
-    <p id="design-guide">Protected objects keep their style records and can inherit the new diagram colors.</p>
+    <p id="design-guide">Protected objects keep their style records and can inherit the new diagram colors. Layout preview also keeps the selected shapes and connector endpoints in place.</p>
     <p id="design-status" role="status">Preview the profile to compare both diagrams.</p>
     <section id="design-views" aria-label="Design comparison" hidden>
       <section aria-label="Current design"><h3>Current design</h3><div id="design-before"></div></section>
@@ -419,6 +420,7 @@
   <footer class="source-review-choices">
     <button id="design-cancel" type="button">Cancel</button>
     <button id="design-preview" type="button">Preview design</button>
+    <button id="design-layout" type="button">Preview layout</button>
     <button id="design-apply" type="button" class="accent" disabled>Apply design</button>
   </footer>
   <div id="design-error" role="alert"></div>

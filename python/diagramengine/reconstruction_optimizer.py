@@ -603,6 +603,35 @@ def _trial_identity(action):
     return stable_digest([action["kind"], action["target"], parameters])
 
 
+def _hybrid_advice_window(candidates, attempted, remaining_trials, remaining_seconds, trajectory):
+    pending = {}
+    for action in candidates:
+        identity = _trial_identity(action)
+        if identity not in attempted:
+            pending.setdefault(identity, action)
+    if any(action["kind"] == "restore_connection" for action in pending.values()):
+        return [], 0, "source_evidence_precedence"
+    if remaining_trials < 2:
+        return [], 0, "fewer_than_two_trials"
+    # The model sees only the repair kind and source region. Full and half
+    # native adjustments of one footprint are indistinguishable in that menu.
+    visible_choices = {}
+    for action in pending.values():
+        region = action_region(action)
+        if region is not None and max(region[2:]) >= 2:
+            choice = action["kind"], tuple(round(value, 2) for value in region)
+            visible_choices.setdefault(choice, action)
+    if len(visible_choices) < 2:
+        return [], 0, "fewer_than_two_choices"
+    # Leave time for at least two native render and validation passes. A costly
+    # observed pass is more informative than a fixed warm-render expectation.
+    slowest_trial = max((trial["elapsed_seconds"] for trial in trajectory), default=0)
+    timeout = min(12, remaining_seconds - max(5, 2 * slowest_trial))
+    if timeout < 3:
+        return [], 0, "budget_unavailable"
+    return list(visible_choices.values()), timeout, None
+
+
 def _target_kind(action):
     return "edge" if action["kind"] in _EDGE_PATCHES else "node"
 
@@ -798,14 +827,17 @@ def _assess_png(png, rendered_rgb, reference_rgb, observations, proposal, *,
 def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_seconds=20, node="node",
                             on_progress=None, on_accept=None, interrupted=None,
                             normalize_lighting=False, rectification=None,
-                            ai_model=None, ai_critique=False, ai_infer=None, on_review_image=None):
+                            ai_model=None, ai_critique=False, ai_infer=None, on_review_image=None,
+                            ai_strategy="rank"):
     """Compile a local source once and measure bounded edits to one native diagram.
 
     The renderer receives the document and a frame with width, height, and
     native_units_per_pixel. Its PNG must cover that exact source or rectified
     pixel space. Unsuccessful trials cannot change the returned native document.
     Progress contains native diagrams only for the initial and accepted steps.
-    The timing budget is checked between perception/render calls.
+    The timing budget is checked between perception/render calls. The hybrid
+    advisory strategy yields to source-confirmed links and preserves native
+    trial time before considering one optional advisory episode.
     """
     if type(max_trials) is not int or not 0 <= max_trials <= 24:
         raise ValueError("Use between zero and 24 reconstruction trials")
@@ -813,6 +845,8 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
         raise ValueError("Use a reconstruction budget of zero to 60 seconds")
     if type(ai_critique) is not bool or (ai_model is None and ai_critique):
         raise ValueError("Choose a local model to enable visual critique")
+    if not isinstance(ai_strategy, str) or ai_strategy not in ("rank", "hybrid"):
+        raise ValueError("Choose the rank or hybrid advisory strategy")
     started = monotonic()
     elapsed = lambda: monotonic() - started
 
@@ -855,8 +889,12 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     attempted = set()
     evaluated_images = set()
     history = IssueHistory()
-    advice = None if ai_model is None else {"model": ai_model, "critique": ai_critique,
-                                          "status": "not_needed", "fallback": False, "phases": []}
+    advice = None if ai_model is None else {
+        "model": ai_model, "critique": ai_critique, "strategy": ai_strategy,
+        "status": "not_needed", "fallback": False, "phases": [],
+        "calls": 0, "episodes": 0, "routing": [],
+    }
+
     def should_stop():
         return canceled() or elapsed() >= max_seconds
 
@@ -915,43 +953,78 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                 break
             candidates = _candidates(best, assessment, factor, reinspection, structure_hypotheses,
                                      headings, splits, retirements)
-            advised = False
-            if advice is not None and iteration == 1 and candidates:
-                timeout = min(45, max(0, max_seconds - elapsed() - 5))
-                if timeout >= 1:
-                    from .ai_reconstruction import rank_actions
-                    from .host_inference import request_aw
-
-                    notify("advising", "Asking the selected local model to review supported corrections.")
-                    phase_started = monotonic()
-                    source_image = image_bytes
-                    if rectification is not None or normalize_lighting:
-                        _, image_type = _raster_dependencies()
-                        prepared = BytesIO()
-                        image_type.fromarray(reference_rgb).save(prepared, format="PNG")
-                        source_image = prepared.getvalue()
-                    ranked, phases = rank_actions(
-                        candidates, model=ai_model, source=source_image,
-                        rendered=initial_png if ai_critique else None,
-                        infer=ai_infer if ai_infer is not None else request_aw,
-                        timeout=timeout, interrupted=canceled, on_review_image=on_review_image,
+            reordered_first = None
+            eligible = []
+            if advice is not None and not advice["episodes"]:
+                if ai_strategy == "hybrid":
+                    eligible, timeout, reason = _hybrid_advice_window(
+                        candidates, attempted, max_trials - iteration + 1,
+                        max_seconds - elapsed(), trajectory,
                     )
-                    timings["local_ai"] = monotonic() - phase_started
-                    statuses = {phase["status"] for phase in phases}
-                    fallback = "fallback" in statuses
-                    if "ranked" in statuses:
-                        advised = ranked[0] is not candidates[0]
-                        candidates = ranked
-                        status = "ranked"
-                    elif "canceled" in statuses:
-                        status = "canceled"
-                    elif fallback:
-                        status = "fallback"
+                    decision = "advise" if reason is None else (
+                        "defer" if reason == "source_evidence_precedence" else "skip"
+                    )
+                    advice["routing"].append({"iteration": iteration, "decision": decision, "reason": reason})
+                    if reason is not None:
+                        advice["status"] = reason
+                elif iteration == 1 and candidates:
+                    timeout = min(45, max(0, max_seconds - elapsed() - 5))
+                    if timeout >= 1:
+                        eligible = candidates
+                        advice["routing"].append({"iteration": iteration, "decision": "advise", "reason": None})
                     else:
-                        status = "abstained" if "abstained" in statuses else "not_needed"
-                    advice.update(status=status, fallback=fallback, phases=phases)
+                        advice["routing"].append(
+                            {"iteration": iteration, "decision": "skip", "reason": "budget_unavailable"}
+                        )
+                        advice.update(status="budget_unavailable", fallback=True)
+
+            if eligible:
+                from .ai_reconstruction import rank_actions
+                from .host_inference import request_aw
+
+                advice["episodes"] += 1
+                notify("advising", "Asking the selected local model to review supported corrections.")
+                phase_started = monotonic()
+                source_image = image_bytes
+                if rectification is not None or normalize_lighting:
+                    _, image_type = _raster_dependencies()
+                    prepared = BytesIO()
+                    image_type.fromarray(reference_rgb).save(prepared, format="PNG")
+                    source_image = prepared.getvalue()
+                infer = ai_infer if ai_infer is not None else request_aw
+
+                def counted_infer(*args, **kwargs):
+                    advice["calls"] += 1
+                    return infer(*args, **kwargs)
+
+                ranked, phases = rank_actions(
+                    eligible, model=ai_model, source=source_image,
+                    rendered=best_png if ai_critique else None,
+                    infer=counted_infer, timeout=timeout, interrupted=canceled,
+                    on_review_image=on_review_image, require_visible_alternatives=ai_strategy == "hybrid",
+                )
+                timings["local_ai"] = monotonic() - phase_started
+                statuses = {phase["status"] for phase in phases}
+                fallback = "fallback" in statuses
+                if "ranked" in statuses:
+                    if ranked[0] is not eligible[0]:
+                        reordered_first = ranked[0]
+                    if ai_strategy == "hybrid":
+                        # Replace only the offered entries. Other native repair
+                        # options keep their original place in the trial order.
+                        offered = {id(action) for action in eligible}
+                        preferred = iter(ranked)
+                        candidates = [next(preferred) if id(action) in offered else action for action in candidates]
+                    else:
+                        candidates = ranked
+                    status = "ranked"
+                elif "canceled" in statuses:
+                    status = "canceled"
+                elif fallback:
+                    status = "fallback"
                 else:
-                    advice.update(status="budget_unavailable", fallback=True)
+                    status = "abstained" if "abstained" in statuses else "not_needed"
+                advice.update(status=status, fallback=fallback, phases=phases)
             if should_stop():
                 stop = "canceled" if canceled() else "time_budget"
                 break
@@ -1042,7 +1115,7 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
                       "region_before": region_before, "region_after": region_after, "addressed_issues": related,
                       "candidate_opened_issues": added_issues, "candidate_resolved_issues": resolved_issues,
                       "rendered_sha256": output_digest, "elapsed_seconds": monotonic() - trial_started}
-            if advised:
+            if action is reordered_first:
                 record["model_reordered"] = True
             trajectory.append(record)
             history.attempted(related, iteration, action["kind"], reason, accepted)

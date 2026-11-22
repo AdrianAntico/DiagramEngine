@@ -204,7 +204,9 @@ def main():
     optimize.add_argument("--node", default="node", help="Node executable used by native construction")
     optimize.add_argument("--ai-model", help="Installed local vision model for reviewing evidence-supported corrections")
     optimize.add_argument("--ai-critique", action="store_true",
-                          help="Also let the selected local model review the initial production render")
+                          help="Also let the selected local model review the current production render")
+    optimize.add_argument("--ai-strategy", choices=["rank", "hybrid"], default="rank",
+                          help="Rank initial repairs, or yield to source-confirmed links before optional advice")
     _preparation_options(optimize)
     frame = commands.add_parser("frame", help="Suggest a board frame for review without rectifying it")
     frame.add_argument("input")
@@ -223,7 +225,8 @@ def main():
                                    node=args.node, channel=args.browser, max_trials=args.max_trials,
                                    max_seconds=args.max_seconds, rectification=rectification,
                                    normalize_lighting=args.normalize_lighting,
-                                   ai_model=args.ai_model, ai_critique=args.ai_critique)
+                                   ai_model=args.ai_model, ai_critique=args.ai_critique,
+                                   ai_strategy=args.ai_strategy)
         else:
             if args.command == "frame":
                 from .raster_reconstruction import suggest_rectification

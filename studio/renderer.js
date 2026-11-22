@@ -591,14 +591,14 @@ function showOperatorPreview({context, result}, validation = null, run = null) {
 }
 
 function refreshOperatorPropose() {
-  operatorPropose.disabled = operatorPending || !operatorRequest.value.trim();
-  agentRun.disabled = operatorPending || !operatorRequest.value.trim() || !operatorModel.value;
+  operatorPropose.disabled = operatorPending || !operatorRequest.value.trim() || operatorRequest.value.length>2000;
+  agentRun.disabled = operatorPending || !operatorRequest.value.trim();
   agentCritic.disabled = operatorPending;
   agentVision.disabled = operatorPending || (!agentCritic.value && operatorModel.selectedOptions[0]?.dataset.vision!=="true");
   operatorCancel.hidden = !operatorPending;
 }
 operatorCancel.onclick = () => {
-  operatorStatus.textContent = "Canceling local inference…";
+  operatorStatus.textContent = "Canceling the request…";
   void window.studio.operatorCancel().catch(diagnostic);
 };
 function resetOperatorRequest() {
@@ -719,9 +719,17 @@ agentRun.onclick = async () => {
         : result.receipt.warnings?.[0] ?? "Agent draft ready. Review the rendered diagram before applying.";
     } else {
       const last=result.receipt.trace.at(-1);
+      const layoutStatus={
+        coverage_limit:"For this diagram, choose Multi-scale publication when exporting to editable PowerPoint.",
+        motion_protected:"Animated objects keep their authored geometry.",
+        incomplete_measurement:"Route or text coverage was incomplete. The current layout is retained.",
+        no_safe_improvement:"No measured layout improved readability without a routing or text regression.",
+      }[result.receipt.reason];
       operatorStatus.textContent=result.publicationReady ? "The publication draft is ready for review." :
+        layoutStatus ??
+        (
         last?.code ? last.message :
-        "The agent found no applicable change to keep.";
+        "The agent found no applicable change to keep.");
     }
   } catch (error) { clearOperatorPreview(operatorMessage(error)); }
   finally {
@@ -1132,7 +1140,7 @@ const resetPreview = byId("reset-reconstruction-edits");
 const review = byId("reconstruction-review");
 const providerHelp = {
   raster: "Reads supported boxes, diamonds and ovals on this computer. Check all recognized labels and connectors.",
-  ollama: "The offline draft stays editable. AW sends the selected image to local Ollama to review supported corrections.",
+  ollama: "Studio checks source evidence before asking local Ollama to compare distinct corrections.",
   proposal: "Open a structured JSON proposal from another interpreter. Studio validates the proposal locally.",
 };
 const boardFramePanel = byId("board-frame-confirmation");
@@ -1741,6 +1749,8 @@ function finishDirectDraft(job, result) {
     result.stopped ? "Conversion stopped. The best available draft is ready to edit." :
     result.interrupted ? "Conversion ended early. The best available draft is ready to edit." :
     result.aiStatus?.fallback ? "Local AI advice was unavailable for part of the review. The editable draft is ready." :
+    result.aiStatus?.strategy === "hybrid" && result.aiStatus.calls === 0 ?
+      "Draft ready to edit. This review used source evidence." :
     "Draft ready to edit.";
   referenceFeedback(message);
   updateReconstructionEditControls();

@@ -93,7 +93,7 @@ def _usage(response):
 
 
 def _rank_phase(phase, image, ordered, actions, model, infer, deadline, interrupted, *,
-                reference=None, on_review_image=None):
+                reference=None, on_review_image=None, require_visible_alternatives=False):
     receipt = {"phase": phase}
     if interrupted():
         return ordered, {**receipt, "status": "canceled", "reason": "canceled"}
@@ -110,6 +110,8 @@ def _rank_phase(phase, image, ordered, actions, model, infer, deadline, interrup
         receipt["rendered_sha256"] = sha256(image).hexdigest()
         image, visible = comparison
         menu = [item for item in menu if item["id"] in visible]
+        if require_visible_alternatives and len(menu) < 2:
+            return ordered, {**receipt, "status": "skipped", "reason": "fewer_than_two_visible_choices"}
     image_data = _image(image)
     if image_data is None:
         return ordered, {**receipt, "status": "fallback", "reason": "unsupported_or_oversized_image"}
@@ -156,7 +158,8 @@ def _rank_phase(phase, image, ordered, actions, model, infer, deadline, interrup
     }
 
 
-def rank_actions(actions, *, model, source, rendered=None, infer, timeout, interrupted, on_review_image=None):
+def rank_actions(actions, *, model, source, rendered=None, infer, timeout, interrupted, on_review_image=None,
+                 require_visible_alternatives=False):
     """Prioritize existing candidates with a source image and optional render critique."""
     original = list(actions)
     if not isinstance(model, str) or not _MODEL_ID.fullmatch(model):
@@ -170,6 +173,7 @@ def rank_actions(actions, *, model, source, rendered=None, infer, timeout, inter
     phases = [("source", source)] if rendered is None else [("source", source), ("critique", rendered)]
     for phase, image in phases:
         ordered, receipt = _rank_phase(phase, image, ordered, indexed, model, infer, deadline, interrupted,
-                                       reference=source, on_review_image=on_review_image)
+                                       reference=source, on_review_image=on_review_image,
+                                       require_visible_alternatives=require_visible_alternatives)
         receipts.append(receipt)
     return [*(indexed[identity] for identity in ordered), *original[_CANDIDATE_LIMIT:]], receipts
