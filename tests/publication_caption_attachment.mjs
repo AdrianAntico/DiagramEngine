@@ -45,5 +45,28 @@ assert.notEqual(joint.document.edges[1].EdgeParams.label_offset_x,0,'Make room b
 assert.deepEqual(m.captionReview(joint.document,{footprints}).problems,[]);
 assert.deepEqual(joint.document.nodes,packed.nodes);
 assert.deepEqual(joint.document.edges.map(e=>[e.id,e.source,e.target,e.EdgeParams.waypoints]),packed.edges.map(e=>[e.id,e.source,e.target,e.EdgeParams.waypoints]));
+const jointCaptions=m.captionGeometry(joint.document,footprints).captions;
+function routePoints(document){
+ const {world,index}=m.captionGeometry(document,footprints),context=m.routeContext(document);
+ return document.edges.map(edge=>{
+  const source=index.get(m.key(edge.source)),target=index.get(m.key(edge.target));
+  const ports=m.edgePorts(edge,source,world.get(m.key(source.id)),target,world.get(m.key(target.id)),document.LayoutParams);
+  return m.edgePath(edge,...ports,false,context)[3].points;
+ });
+}
+const routes=routePoints(joint.document);
+assert.deepEqual(routes,routePoints(packed));
+const [owningWire,adjacentWire]=routes;
+assert.equal(m.routeCaptionGap(jointCaptions[0],adjacentWire),16,'Centering the plate also makes it easier to distinguish the neighboring wire');
+assert.equal(m.separateCaptions(joint.document,null,{footprints,routeFrame:frame}).moved,0);
 assert.ok(Object.is(joint.document.metadata.zero,-0));assert.equal(packed.edges[0].EdgeParams.label_offset_y,130);
 console.log('Two competing labels clear both wires simultaneously with identical routes and signed zero');
+
+const clippedFrame={...frame,top:10};
+const clipped=m.separateCaptions(packed,null,{footprints,routeFrame:clippedFrame});
+const clippedCaption=m.captionGeometry(clipped.document,footprints).captions[0];
+assert.equal(clipped.moved,2);
+assert.equal(clippedCaption.y,clippedFrame.top,'Use the available off-center placement when centering would clip');
+assert.equal(m.routeCaptionGap(clippedCaption,owningWire),0);
+assert.deepEqual(m.captionReview(clipped.document,{footprints}).problems,[]);
+console.log('Frame boundary permits the nearest attached off-center plate when a centered plate would clip');

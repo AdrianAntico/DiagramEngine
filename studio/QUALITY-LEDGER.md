@@ -1,6 +1,8 @@
 # Competitive core-quality ledger
 
-Current priority is professional diagram quality, layout, authoring and publication. Specialized assistive-technology qualification follows those capabilities; ordinary keyboard behavior and accessibility semantics remain required.
+Current priority is professional diagram quality, layout, authoring and publication. Specialized assistive-technology qualification follows those capabilities. Ordinary keyboard behavior and accessibility semantics remain required.
+
+Joint caption placement now favors the center of its own connector when multiple slots keep the plate attached. In matching 960 × 115 Chrome renders with measured text footprints, center displacement fell from 11.80 to 0 diagram units and neighboring connector clearance increased from 4.00 to 15.80. The routes, signed zero and distinct numeric and text identities are preserved. A constrained frame still accepts an off-center plate when centering would clip. The six focused caption and routing suites passed, including the original [joint assignment regression](../tests/publication_caption_attachment.mjs).
 
 | Area | Verified progress | Remaining practical gap |
 | --- | --- | --- |

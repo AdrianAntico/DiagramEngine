@@ -712,13 +712,21 @@ function coordinateRouteCaptions(labels,nearby,routeBoxes,gap,frame,repairConfli
      if(!inside(p,bounds)||!inside(p,frame)||fixed.some(o=>overlaps(p,o,spacing(o))))continue;
      const distance=routeCaptionGap(p,points);
      if(distance>maxGap+1e-8)continue;
-     seen.set(x+'|'+y,{...p,distance,move:Math.hypot(x-box.x,y-box.y)});
+     const location=x+'|'+y;
+     if(seen.has(location))continue;
+     seen.set(location,{...p,distance,move:Math.hypot(x-box.x,y-box.y)});
     }
     if(work>budget)break;
    }
    if(work>budget)break;
   }
-  return options[i]=[...seen.values()].sort((a,b)=>a.distance-b.distance||a.move-b.move);
+  // A wire can touch the edge of a plate. When plate gaps are equal, place
+  // the label center closer to its own wire before minimizing movement.
+  const candidates=[...seen.values()];
+  for(const p of candidates){
+   p.centerGap=routeCaptionGap({x:p.x+p.width/2,y:p.y+p.height/2,width:0,height:0},points);
+  }
+  return options[i]=candidates.sort((a,b)=>a.distance-b.distance||a.centerGap-b.centerGap||a.move-b.move);
  }
  function assign(i,candidate,changes,depth){
   if(++work>budget||changes.size>=4)return null;
