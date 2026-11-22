@@ -27,6 +27,15 @@ def _faint_flowchart():
     return np.asarray(thumbnail), evidence, proposal
 
 
+def _relations(records):
+    return [(item["source"], item["target"], item["direction"]) for item in records]
+
+
+_MEASURED_FIRST = ("node-23-30", "node-182-30", "directed")
+_REINSPECTED_HORIZONTAL = ("node-182-30", "node-342-30", "directed")
+_REINSPECTED_VERTICAL = ("node-182-30", "node-182-135", "directed")
+
+
 def test_both_scaled_readings_confirm_without_ocr_or_mutating_original(monkeypatch):
     monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
     pixels, evidence, proposal = _faint_flowchart()
@@ -38,15 +47,13 @@ def test_both_scaled_readings_confirm_without_ocr_or_mutating_original(monkeypat
                  "refine_record_labels", "read_frame_titles"):
         monkeypatch.setattr("diagramengine.raster_reconstruction." + name, unexpected_ocr)
     before = deepcopy((evidence, proposal))
-    assert proposal["connections"] == [] and len(evidence["strokes"]) == 3
+    assert _relations(proposal["connections"]) == [_MEASURED_FIRST]
     confirmed = reader.reinspect_faint_connections(pixels, evidence, proposal, lambda: False)
-    assert len(confirmed) == 3
+    assert _relations(item["connection"] for item in confirmed) == [_REINSPECTED_HORIZONTAL, _REINSPECTED_VERTICAL]
     assert all(set(item["confirmations"]) == {"nearest", "lanczos"} for item in confirmed)
-    assert [item["origin"] for item in confirmed] == evidence["strokes"]
-    assert [item["connection"]["width"] for item in confirmed] == [1, 1, 1]
-    assert [(item["connection"]["source"], item["connection"]["target"]) for item in confirmed] == [
-        ("node-23-30", "node-182-30"), ("node-182-30", "node-342-30"), ("node-182-30", "node-182-135"),
-    ]
+    assert all(item["origin"] in evidence["strokes"] and item["origin"]["proposal_connection"] is None
+               for item in confirmed)
+    assert [item["connection"]["width"] for item in confirmed] == [1, 1]
     assert (evidence, proposal) == before
 
 
@@ -58,7 +65,7 @@ def test_disagreeing_resamples_do_not_attach_a_direction(monkeypatch):
     def contradict(image, method):
         regions, strokes, scaled = read(image, method)
         if method == Image.Resampling.LANCZOS:
-            opposite = scaled["connections"][0]
+            opposite = next(edge for edge in scaled["connections"] if strokes[edge["id"]]["axis"] == "vertical")
             opposite["source"], opposite["target"] = opposite["target"], opposite["source"]
             for endpoint in strokes[opposite["id"]]["ends"]:
                 endpoint["arrowhead"] = not endpoint["arrowhead"]
@@ -66,7 +73,7 @@ def test_disagreeing_resamples_do_not_attach_a_direction(monkeypatch):
 
     monkeypatch.setattr(reader, "_read_scaled", contradict)
     confirmed = reader.reinspect_faint_connections(pixels, evidence, proposal, lambda: False)
-    assert [item["origin"]["id"] for item in confirmed] == ["stroke-2", "stroke-3"]
+    assert _relations(item["connection"] for item in confirmed) == [_REINSPECTED_HORIZONTAL]
 
 
 def test_one_local_patch_keeps_existing_ports_and_unrelated_native_nodes(monkeypatch):
@@ -75,7 +82,9 @@ def test_one_local_patch_keeps_existing_ports_and_unrelated_native_nodes(monkeyp
     confirmed, *_ = reader.reinspect_faint_connections(pixels, evidence, proposal, lambda: False)
     initial = reconstruct(proposal)
     source = confirmed["connection"]["source"]
-    original = Update(initial, target=source, ports=[Port("existing", side="right", offset=0.25)])
+    existing = next(node for node in initial["nodes"] if node["id"] == source)["ports"]
+    original = Update(initial, target=source, ports=[*(Port(**port) for port in existing),
+                                                    Port("existing", side="right", offset=0.25)])
     unchanged = deepcopy(original)
     updated = _restore_connection(original, confirmed["connection"], confirmed["origin"])
     assert original == unchanged
@@ -84,7 +93,8 @@ def test_one_local_patch_keeps_existing_ports_and_unrelated_native_nodes(monkeyp
     assert before[source]["ports"] == after[source]["ports"][:-1]
     assert all(before[identity] == after[identity] for identity in before
                if identity not in (source, confirmed["connection"]["target"]))
-    added, = updated["edges"]
+    *retained, added = updated["edges"]
+    assert retained == original["edges"]
     assert added["source"] == source and added["EdgeParams"]["direction"] == "directed"
     assert added["EdgeStyleParams"]["width"] == 1
     assert added["EdgeStyleParams"]["color"] == confirmed["origin"]["color"]
@@ -93,9 +103,9 @@ def test_one_local_patch_keeps_existing_ports_and_unrelated_native_nodes(monkeyp
 def test_rechecks_leave_shafts_near_ocr_text_unresolved(monkeypatch):
     monkeypatch.setattr("diagramengine.raster_reconstruction._read_words", lambda _: [])
     pixels, evidence, proposal = _faint_flowchart()
-    evidence["text"].append({"text": "approval", "bounds": [161, 47, 16, 10], "line": 0, "region": None})
+    evidence["text"].append({"text": "approval", "bounds": [303, 47, 16, 10], "line": 0, "region": None})
     confirmed = reader.reinspect_faint_connections(pixels, evidence, proposal, lambda: False)
-    assert [item["origin"]["id"] for item in confirmed] == ["stroke-2", "stroke-3"]
+    assert _relations(item["connection"] for item in confirmed) == [_REINSPECTED_VERTICAL]
 
 
 def test_isolated_crops_confirm_thin_routes_in_a_larger_image(monkeypatch):
@@ -107,8 +117,11 @@ def test_isolated_crops_confirm_thin_routes_in_a_larger_image(monkeypatch):
     image.save(output, format="PNG")
     evidence, proposal = observe_image(output.getvalue())
     confirmed = reader.reinspect_faint_connections(np.asarray(image), evidence, proposal, lambda: False)
-    assert proposal["connections"] == [] and len(confirmed) == 3
-    assert all(item["connection"]["source"].startswith("node-") for item in confirmed)
+    assert _relations(proposal["connections"]) == [("node-123-170", "node-282-170", "directed")]
+    assert _relations(item["connection"] for item in confirmed) == [
+        ("node-282-170", "node-442-170", "directed"),
+        ("node-282-170", "node-282-275", "directed"),
+    ]
     for item in confirmed:
         nearest, lanczos = (item["confirmations"][method] for method in ("nearest", "lanczos"))
         assert nearest["working_crop"] == lanczos["working_crop"]
