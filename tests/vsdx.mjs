@@ -97,7 +97,7 @@ assert.deepEqual(l.nodes[2].ports.map(p=>[p.side,p.offset]),[['top',.81818181297
 assert.deepEqual(JSON.parse(literal(xml,true).stdout),d);
 const unsupported=literal(xml.replace('exitPerimeter=0;','exitPerimeter=0;exitDx=2;'));
 assert.equal(unsupported.status,1);
-assert.match(unsupported.stderr,/Perimeter=0 and zero offsets/);
+assert.match(unsupported.stderr,/requires zero offsets/);
 const groupedTarget=readFileSync(new URL('fixtures/drawio/grouped-target-reexport.drawio',import.meta.url),'utf8');
 const targetResult=literal(groupedTarget);
 assert.equal(targetResult.status,0,targetResult.stderr);

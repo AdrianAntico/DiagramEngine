@@ -927,6 +927,10 @@ export function portPoint(g,side,offset){
   const cross=.5+(low?-1:1)*Math.sqrt(offset*(1-offset));
   return horizontal?{x:g.width*cross,y}:{x,y:g.height*cross};
  }
+ if(g.shape==='diamond'){
+  const inset=Math.abs(offset-.5),cross=low?inset:1-inset;
+  return horizontal?{x:g.width*cross,y}:{x,y:g.height*cross};
+ }
  if(g.shape==='cloud')return cloudPort(g,horizontal,low,offset);
  if(g.shape==='terminator'){
   const rx=g.width*3475/21600,ry=g.height/2,length=horizontal?g.height:g.width;

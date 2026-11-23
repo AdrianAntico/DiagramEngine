@@ -1,6 +1,6 @@
 import dot from '@dagrejs/graphlib-dot';
 import {XMLParser,XMLValidator} from 'fast-xml-parser';
-import {clone,defaults,newNode,newEdge,stringifyData,validate,parseJSON,key,fail,theme,contentHeader,positions,sectionOwner,translateWaypoints,schema,arrange,defaultSides} from './model';
+import {clone,defaults,newNode,newEdge,stringifyData,validate,parseJSON,key,fail,theme,contentHeader,positions,sectionOwner,translateWaypoints,schema,arrange,defaultSides,portPoint} from './model';
 
 import {importBpmn,exportBpmn} from './bpmn';
 const formats=['mermaid','dot','drawio','bpmn'];
@@ -48,43 +48,76 @@ function parseDrawioXML(text){
 }
 const fixedAttachmentFields=['X','Y','Dx','Dy','Perimeter'];
 const fixedAttachmentKeys=['exit','entry'].flatMap(prefix=>fixedAttachmentFields.map(field=>prefix+field));
+const fixedAttachmentShapes=new Set(['rectangle','roundrect','diamond']);
+const attachmentTolerance=8*Number.EPSILON;
+const drawioCoordinate=value=>Object.is(value,-0)?'-0.0':String(value);
 function drawioFixedPort(node,id,prefix){
- if(id===null||node.NodeParams.shape!=='rectangle')return '';
+ const {shape}=node.NodeParams;
+ if(id===null||!fixedAttachmentShapes.has(shape))return '';
  const p=node.ports.find(port=>port.id===id);
- const x=p.side==='left'?0:p.side==='right'?1:p.offset;
- const y=p.side==='top'?0:p.side==='bottom'?1:p.offset;
- return prefix+'X='+x+';'+prefix+'Y='+y+';'+prefix+'Perimeter=0;';
+ const {x,y}=portPoint({shape,width:1,height:1},p.side,p.offset);
+ return prefix+'X='+drawioCoordinate(x)+';'+prefix+'Y='+drawioCoordinate(y)+';'+prefix+'Perimeter=0;';
 }
-function importDrawioFixedPort(node,style,prefix,id){
+function importDrawioFixedPort(node,style,prefix,id,rhombusPerimeter){
  if(!fixedAttachmentFields.some(field=>Object.hasOwn(style,prefix+field)))return null;
- if(node?.NodeParams.shape!=='rectangle')fail('Fixed drawio attachment requires a rectangular endpoint');
+ const shape=node?.NodeParams.shape;
+ if(!fixedAttachmentShapes.has(shape))fail('Fixed drawio attachment requires a rectangle, rounded rectangle or diamond');
  const coordinate=field=>{
   const raw=style[prefix+field];
   if(typeof raw!=='string'||!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(raw))fail('Missing or invalid '+prefix+field+' attachment coordinate');
   const value=Number(raw);
-  if(!(value>=0&&value<=1))fail(prefix+field+' must be within the endpoint rectangle');
+  if(!(value>=0&&value<=1))fail(prefix+field+' attachment coordinate must be between 0 and 1');
   return value;
  };
- const x=coordinate('X'),y=coordinate('Y');
- if(style[prefix+'Perimeter']!=='0'||['Dx','Dy'].some(field=>Object.hasOwn(style,prefix+field)&&
-   !/^[-+]?0(?:\.0+)?$/.test(style[prefix+field])))
-  fail('Fixed drawio attachment requires Perimeter=0 and zero offsets');
- const side=x===0?'left':x===1?'right':y===0?'top':y===1?'bottom':null;
- if(side===null)fail('Fixed drawio attachment must lie on the rectangle perimeter');
- const offset=side==='left'||side==='right'?y:x;
+ let x=coordinate('X'),y=coordinate('Y');
+ const perimeter=style[prefix+'Perimeter']??'1';
+ if(!['0','1'].includes(perimeter))fail('Fixed drawio attachment requires Perimeter=0 or 1');
+ for(const field of ['Dx','Dy']){
+  if(Object.hasOwn(style,prefix+field)&&!/^[-+]?(?:0+\.?0*|\.0+)(?:e[-+]?\d+)?$/i.test(style[prefix+field]))
+   fail('Fixed drawio attachment requires zero offsets');
+ }
+ if(perimeter==='1'){
+  const dx=x-.5,dy=y-.5;
+  if(rhombusPerimeter&&dx===0)y=dy<0?0:1;
+  else if(rhombusPerimeter&&dy===0)x=dx<0?0:1;
+  else if(dx===0&&dy===0)x=1;
+  else{
+   const radius=rhombusPerimeter?Math.abs(dx)+Math.abs(dy):Math.max(Math.abs(dx),Math.abs(dy));
+   // Drawio intersects the diamond with the segment to its center. An
+   // interior diagonal point falls back to center, which has no native site.
+   if(rhombusPerimeter&&radius<.5)fail('Fixed drawio attachment resolves inside the diamond');
+   if(radius!==.5){
+    x=.5+dx*.5/radius;
+    y=.5+dy*.5/radius;
+   }
+  }
+ }
+ const horizontal=Math.abs(x-.5)>=Math.abs(y-.5);
+ const side=horizontal?(x<.5?'left':'right'):(y<.5?'top':'bottom');
+ const offset=horizontal?y:x;
+ const point=portPoint({shape,width:1,height:1},side,offset);
+ const tolerance=perimeter==='1'||shape==='diamond'?attachmentTolerance:0;
+ if(Math.abs(point.x-x)>tolerance||Math.abs(point.y-y)>tolerance)
+  fail('Fixed drawio attachment cannot be represented on the native shape perimeter');
  node.ports.push({...defaults('Port'),id,side,offset});
  return id;
 }
 function readDrawioStyle(text,vertex){
  if(text.startsWith(';'))fail('Drawio styles with disabled defaults are unsupported');
  const style=Object.create(null);
+ let namedRhombus=false;
  for(const item of text.split(';').filter(Boolean)){
   const i=item.indexOf('=');
   if(i<0&&!(vertex&&item==='rhombus'))fail('Unsupported named drawio style');
   const key=i<0?'shape':item.slice(0,i),value=i<0?item:item.slice(i+1);
   if(Object.hasOwn(style,key))fail('Duplicate drawio style');
+  if(i<0){
+   if(Object.hasOwn(style,'perimeter')&&style.perimeter!=='rhombusPerimeter')fail('Unsupported drawio perimeter before named rhombus style');
+   namedRhombus=true;
+  }
   style[key]=value;
  }
+ if(namedRhombus&&!Object.hasOwn(style,'perimeter'))style.perimeter='rhombusPerimeter';
  requireKeys(style,['shape','shapeInside','html','whiteSpace','rounded','fillColor','strokeColor','fontColor','fontSize','fontFamily','strokeWidth','dashed','edgeStyle','startArrow','endArrow','fontStyle','boundedLbl','backgroundOutline','size','dx','dy','perimeter','arcSize','flipV','orthogonalLoop','jettySize','defaultLabelBackgroundColor','labelPadding',...(!vertex?fixedAttachmentKeys:[])],'drawio style');
  if(Object.hasOwn(style,'shapeInside')&&!(vertex&&style.shape==='rhombus'&&style.shapeInside==='1'))
   fail('Unsupported drawio inside-label style');
@@ -139,6 +172,7 @@ const drawioFlowchart={
 const flowchartFromDrawio=Object.fromEntries(Object.entries(drawioFlowchart).map(([shape,native])=>[native,shape]));
 function drawioFlowchartGeometry(g){
  switch(g.shape){
+  case 'diamond':return 'perimeter=rhombusPerimeter;';
   case 'input-output':return 'size=0.2;perimeter=parallelogramPerimeter;';
   case 'subprocess':return 'size=0.125;';
   case 'internal-storage':return 'dx='+g.width/8+';dy='+g.height/8+';';
@@ -163,6 +197,11 @@ function validateDrawioFlowchartStyle(style,vertex){
  if(native==='trapezoid'?style.flipV!=='1':Object.hasOwn(style,'flipV'))fail('Unsupported drawio vertical shape flip');
  for(const name of ['size','dx','dy','perimeter','arcSize']){
   if(!Object.hasOwn(style,name)||vertex&&style.shape==='cylinder3'&&name==='size')continue;
+  if(name==='perimeter'&&vertex){
+   const shape=style.shape??'rectangle';
+   if((shape==='rectangle'||shape==='rhombus')&&style.perimeter==='rectanglePerimeter'||
+       shape==='rhombus'&&style.perimeter==='rhombusPerimeter')continue;
+  }
   const rule=accepted[name];
   if(typeof rule==='string'){
    if(style[name]!==rule)fail('Unsupported drawio flowchart perimeter');
@@ -173,8 +212,7 @@ function validateDrawioFlowchartStyle(style,vertex){
 
 function drawioWaypoints(points){
  if(!points.length)return '';
- const coordinate=value=>Object.is(value,-0)?'-0.0':String(value);
- return '<Array as="points">'+points.map(([x,y])=>'<mxPoint x="'+coordinate(x)+'" y="'+coordinate(y)+'"/>').join('')+'</Array>';
+ return '<Array as="points">'+points.map(([x,y])=>'<mxPoint x="'+drawioCoordinate(x)+'" y="'+drawioCoordinate(y)+'"/>').join('')+'</Array>';
 }
 function readDrawioWaypoints(value){
  if(value===undefined)return [];
@@ -470,17 +508,19 @@ export async function importInterchange(text,format,preserve=true,inflate=inflat
   if(!model?.root)fail('drawio requires one mxGraphModel page');
   for(const [where,value,child]of [['mxfile',parsed.mxfile,'diagram'],['diagram',diagram,'mxGraphModel'],['mxGraphModel',model,'root']])if(value){if(typeof value!=='object'||Array.isArray(value))fail('Malformed drawio '+where);requireKeys(value,[child,...Object.keys(value).filter(k=>k.startsWith('@_'))],'drawio '+where);const attributes=Object.fromEntries(Object.entries(value).filter(([k])=>k.startsWith('@_')));if(Object.keys(attributes).length){d.metadata.interchange[where]=attributes;}}
   requireKeys(model.root,['mxCell'],'drawio root');let cells=model.root.mxCell;if(!cells)fail('drawio contains no cells');if(!Array.isArray(cells))cells=[cells];const ids=new Set();for(const c of cells){if(typeof c['@_id']!=='string'||ids.has(c['@_id']))fail('Duplicate or missing drawio identity');ids.add(c['@_id']);}const baseCells=cells.filter(c=>!c['@_vertex']&&!c['@_edge']);for(const c of baseCells){requireKeys(c,['@_id','@_parent'],'drawio base cell');if(!['0','1'].includes(c['@_id']))fail('Multiple drawio layers are unsupported');}const containers=new Set(baseCells.map(c=>c['@_id']));const nodes=new Map(),fixed=[],groupedRoutes=[],plainGroups=new Set();
+  const rhombusPerimeters=new Set();
   for(const c of cells){if(c['@_vertex']!=='1'&&c['@_edge']!=='1')continue;requireKeys(c,['@_id','@_value','@_vertex','@_edge','@_parent','@_style','@_source','@_target','@_connectable','mxGeometry'],'drawio cell');const vertex=c['@_vertex']==='1',plain=vertex&&/^group;?$/.test(c['@_style']||'');
    if(c['@_connectable']!==undefined&&(!plain||c['@_connectable']!=='0'))fail('Unsupported drawio connectable setting');
    const style=plain?{shape:'group'}:readDrawioStyle(c['@_style']||'',vertex),label=readDrawioLabel(c['@_value']||'',style);
+   if(vertex&&style.perimeter==='rhombusPerimeter')rhombusPerimeters.add(c['@_id']);
    if(plain&&label)fail('A plain drawio group must be unlabelled');validateDrawioFlowchartStyle(style,c['@_vertex']==='1');if(Object.hasOwn(style,'boundedLbl')||Object.hasOwn(style,'backgroundOutline')||style.shape==='cylinder3'&&Object.hasOwn(style,'size')){if(c['@_vertex']!=='1'||style.shape!=='cylinder3'||(style.boundedLbl??'1')!=='1'||(style.backgroundOutline??'1')!=='1'||(style.size??'15')!=='15')fail('Unsupported drawio cylinder geometry');}if(style.fontStyle&&style.fontStyle!=='0'&&style.fontStyle!=='1')fail('Only plain or bold drawio fontStyle is supported');if(style.rounded&&!['0','1'].includes(style.rounded))fail('Unsupported drawio rounded style');if(style.whiteSpace&&style.whiteSpace!=='wrap')fail('Unsupported drawio whiteSpace');const g=c.mxGeometry;if(!g||typeof g!=='object')fail('Missing drawio geometry');requireKeys(g,['@_x','@_y','@_width','@_height','@_as','@_relative',...(c['@_edge']==='1'?['Array']:[])],'drawio geometry');
    if(g['@_as']&&g['@_as']!=='geometry')fail('Unsupported drawio geometry role');if(c['@_vertex']==='1'){if(g['@_relative']&&g['@_relative']!=='0')fail('Relative drawio vertex geometry is unsupported');const shape={rectangle:style.rounded==='1'?'roundrect':'rectangle',ellipse:'ellipse',rhombus:'diamond',document:'document',cylinder3:'database',swimlane:'group',group:'group',note:'note',...flowchartFromDrawio}[style.shape||'rectangle'];if(!shape)fail('Unsupported drawio shape');const n=newNode(c['@_id'],label,num(g['@_x'],'drawio x')??0,num(g['@_y'],'drawio y')??0,shape);if(g['@_width']!==undefined)n.NodeParams.width=num(g['@_width'],'drawio width');if(g['@_height']!==undefined)n.NodeParams.height=num(g['@_height'],'drawio height');const parent=c['@_parent'];n.NodeParams.parent=parent&&!containers.has(parent)?parent:null;for(const [field,target] of [['fillColor','fill'],['strokeColor','border_color'],['fontColor','color'],['fontFamily','font_family']])if(style[field]!==undefined)n.NodeStyleParams[target]=style[field];if(style.fontStyle==='1')n.NodeStyleParams.font_weight=700;if(style.fontSize)n.NodeStyleParams.font_size=num(style.fontSize,'font size');if(style.strokeWidth)n.NodeStyleParams.border_width=num(style.strokeWidth,'stroke width');if(style.dashed==='1')n.NodeStyleParams.border_style='dashed';if(plain){Object.assign(n.NodeStyleParams,{opacity:0,shadow:false,border_width:0});plainGroups.add(n.id);}nodes.set(n.id,n);d.nodes.push(n);
    }else{if((num(g['@_x'],'edge label x')??0)!==0||(num(g['@_y'],'edge label y')??0)!==0)fail('Relative drawio edge-label positions are unsupported');if(!c['@_source']||!c['@_target'])fail('Unattached drawio edges are unsupported');const e=edge(c['@_id'],c['@_source'],c['@_target'],label);if(style.edgeStyle&&!['none','orthogonalEdgeStyle'].includes(style.edgeStyle))fail('Unsupported drawio route');e.EdgeParams.routing=style.edgeStyle==='orthogonalEdgeStyle'?'orthogonal':'straight';for(const a of ['startArrow','endArrow'])if(Object.hasOwn(style,a)&&!['none','classic','block'].includes(style[a]))fail('Unsupported drawio arrow');const start=(style.startArrow??'none')!=='none',end=(style.endArrow??'classic')!=='none';e.EdgeParams.direction=start&&end?'bidirectional':start||end?'directed':'undirected';e.EdgeParams.waypoints=readDrawioWaypoints(g.Array);fixed.push({edge:e,style,reversed:start&&!end});if(start&&!end){[e.source,e.target]=[e.target,e.source];e.EdgeParams.waypoints.reverse();}if(style.strokeColor)e.EdgeStyleParams.color=style.strokeColor;if(style.strokeWidth)e.EdgeStyleParams.width=num(style.strokeWidth,'stroke width');if(e.EdgeParams.waypoints.length&&!containers.has(c['@_parent']))groupedRoutes.push({index:d.edges.length,parent:c['@_parent']});d.edges.push(e);}
   }
   for(const [i,{edge:e,style,reversed}] of fixed.entries()){
    if(plainGroups.has(e.source)||plainGroups.has(e.target))fail('A plain drawio group cannot be an attached endpoint');
-   e.EdgeParams.source_port=importDrawioFixedPort(nodes.get(e.source),style,reversed?'entry':'exit','drawio-'+i+'-source');
-   e.EdgeParams.target_port=importDrawioFixedPort(nodes.get(e.target),style,reversed?'exit':'entry','drawio-'+i+'-target');
+   e.EdgeParams.source_port=importDrawioFixedPort(nodes.get(e.source),style,reversed?'entry':'exit','drawio-'+i+'-source',rhombusPerimeters.has(e.source));
+   e.EdgeParams.target_port=importDrawioFixedPort(nodes.get(e.target),style,reversed?'exit':'entry','drawio-'+i+'-target',rhombusPerimeters.has(e.target));
   }
   if(groupedRoutes.length){
    const world=positions(validate(d));

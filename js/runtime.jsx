@@ -292,16 +292,17 @@ function portAccessibleText(port){
  return (port.direction==='input'?'Input':port.direction==='output'?'Output':'Bidirectional')+' port '+(port.label||port.id)+(port.value_type?' : '+port.value_type:' (untyped)');
 }
 
-const ellipseHandleShift={left:[0,.5],right:[1,.5],top:[.5,0],bottom:[.5,1]};
-const fractionalEllipsePort=(g,p)=>g.shape==='ellipse'&&p.offset!==.5;
+const outwardHandleShift={left:[0,.5],right:[1,.5],top:[.5,0],bottom:[.5,1]};
+const hasFractionalContour=g=>g.shape==='ellipse'||g.shape==='diamond';
+const fractionalContourPort=(g,p)=>hasFractionalContour(g)&&p.offset!==.5;
 
 function handlePosition(g,p){
- const ellipse=fractionalEllipsePort(g,p);
- if(!ellipse&&!contouredStencil(g.shape))return p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'};
+ const contour=fractionalContourPort(g,p);
+ if(!contour&&!contouredStencil(g.shape))return p.side==='left'||p.side==='right'?{top:p.offset*100+'%'}:{left:p.offset*100+'%'};
  const {x,y}=portPoint(g,p.side,p.offset);
  // React Flow uses the outward edge of the handle to start the path.
- // Retain the clickable dot while placing that edge at the exact ellipse.
- const [dx,dy]=ellipse?ellipseHandleShift[p.side]:[.5,.5];
+ // Retain the clickable dot while placing that edge on the contour.
+ const [dx,dy]=contour?outwardHandleShift[p.side]:[.5,.5];
  return {left:x,top:y,right:'auto',bottom:'auto',transform:'translate('+(-dx*100)+'%,'+(-dy*100)+'%)'};
 }
 
@@ -322,7 +323,7 @@ function projectedHandles(node,direction,radial){
  return canvasPorts(node,direction,radial).map(p=>{
   const g=node.NodeParams,size=p.derived?0:6;
   const {x,y}=portPoint(g,p.side,p.offset);
-  const [dx,dy]=fractionalEllipsePort(g,p)?ellipseHandleShift[p.side]:[.5,.5];
+  const [dx,dy]=fractionalContourPort(g,p)?outwardHandleShift[p.side]:[.5,.5];
   return {id:handleId(p),type:p.direction==='input'?'target':'source',
    position:sides[p.side],x:x-size*dx,y:y-size*dy,width:size,height:size};
  });
@@ -391,7 +392,7 @@ const DiagramNode=memo(({id,data,selected})=>{const n=useSyncExternalStore(data.
 
  {selected&&data.editable&&<NodeResizer minWidth={schema.params.NodeParams.width.min} minHeight={schema.params.NodeParams.height.min} isVisible onResizeStart={()=>data.gesture()} onResize={(_,v)=>data.resize(n.id,v,false)} onResizeEnd={(_,v)=>data.resize(n.id,v,true)}/>}
 
- {(contouredStencil(g.shape)||(g.shape==='ellipse'&&n.ports.some(p=>p.offset!==.5)))&&<ContourHandleSync id={id} g={g} ports={n.ports} direction={data.direction}/>}
+ {(contouredStencil(g.shape)||(hasFractionalContour(g)&&n.ports.some(p=>p.offset!==.5)))&&<ContourHandleSync id={id} g={g} ports={n.ports} direction={data.direction}/>}
  <Shape paint={data.scope+'-paint-'+id} g={g} s={n.NodeContentParams.kind==='bpmn-end'?{...s,border_width:s.border_width*3}:s} t={t}/>{n.NodeContentParams.kind==='bpmn-timer-catch'&&<svg data-bpmn-marker="timer" className="de-node-shape" viewBox="0 0 100 100" aria-hidden="true" style={{pointerEvents:'none'}}><g fill="none" stroke={s.border_color||t.accent} strokeWidth="2"><circle cx="50" cy="50" r="43"/><circle cx="50" cy="50" r="21"/><path d="M50 37V50l10 6"/></g></svg>}{gatewayMarker&&<svg data-bpmn-marker={gatewayMarker} className="de-node-shape" viewBox="0 0 100 100" aria-hidden="true" style={{pointerEvents:'none'}}><g fill="none" stroke={s.border_color||t.accent} strokeWidth="2">{gatewayMarker==='inclusive'?<circle cx="50" cy="50" r="13" vectorEffect="non-scaling-stroke"/>:<path d={gatewayMarker==='parallel'?'M37 50H63M50 37V63':'M37 37l26 26M63 37L37 63'} vectorEffect="non-scaling-stroke"/>}</g></svg>}{image&&<img className="de-node-image" src={n.ImageParams.src} alt={n.ImageParams.alt} style={{objectFit:n.ImageParams.fit}} draggable={false}/>}
 
  {sections.length?<div className="de-node-compartments">{sections.map((v,i)=><div key={v.role} data-content-role={v.role} role={v.role!=='header'&&data.editable?'button':undefined} tabIndex={v.role!=='header'&&data.editable?0:undefined} aria-label={v.role!=='header'&&data.editable?'Edit '+v.role+' for '+n.label:undefined} title={v.role!=='header'&&data.editable?'Double-click or press Enter to edit this compartment':undefined} onDoubleClick={event=>{if(v.role!=='header'&&data.editable){event.stopPropagation();data.contentEdit(n.id,v.role);}}} onKeyDown={event=>{if(v.role!=='header'&&data.editable&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();data.contentEdit(n.id,v.role);}}} className={'de-content-'+v.role} style={{height:v.height,...(v.padding?{paddingTop:v.padding.top-(i?s.border_width:0),paddingBottom:v.padding.bottom,paddingInline:v.padding.x}:{}),borderTop:i?s.border_width+'px '+s.border_style+' '+(s.border_color||t.accent):undefined,fontWeight:v.role==='header'?s.font_weight:400}}>{v.lines.join('\n')}</div>)}</div>:<div className={"de-node-label"+(image&&n.label?" de-image-label":"")} style={external?{position:'absolute',left:external.x,top:external.y,width:external.width,maxWidth:'none',maxHeight:'none',padding:0,overflow:'visible'}:bpmnTask?{padding:'4px 6px'}:image&&n.label?{backgroundColor:s.fill||t.node}:s.label_angle&&g.shape!=='group'?{transform:`rotate(${s.label_angle}deg)`}:undefined}>{n.label}</div>}{g.shape==='note'&&<span className="de-note-fold"/>}
