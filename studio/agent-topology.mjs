@@ -737,7 +737,20 @@ export function splitStagedRelationshipWork(source,inventory,batches) {
   const fixed=connections.length ? stagedLinks(inventory,units,{connections}) : null;
   if (fixed) fixed.evidence=new Set(units.filter(unit=>unit.closed).map(unit=>unit.id));
   if (fixed) prohibitNamedConnections(source,inventory,fixed.rows.map(([source,target,,direction])=>({source,target,direction})));
-  return {fixed,open:batches.map(batch=>batch.filter(unit=>!unit.closed)).filter(batch=>batch.length)};
+  const open=batches.map(batch=>batch.filter(unit=>!unit.closed)).filter(batch=>batch.length);
+  // The time and output budget depend on the clauses still needing review.
+  // Split one unusually dense batch without adding a call for each object.
+  if (open.length===1 && open[0].length>=8) {
+    const batch=open[0];
+    const weights=batch.map(unit=>unit.endpoints.size);
+    const total=weights.reduce((sum,size)=>sum+size,0);
+    if (total>45) {
+      let split=0, cumulative=0;
+      while (split<batch.length-1 && cumulative<total/2) cumulative+=weights[split++];
+      return {fixed,open:[batch.slice(0,split),batch.slice(split)]};
+    }
+  }
+  return {fixed,open};
 }
 
 export function stagedSourceReview(inventory,batches) {

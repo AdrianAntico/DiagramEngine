@@ -117,6 +117,23 @@ test("a counted container outline uses exact native membership without treating 
   ]) assert.equal(recoverClosedInventory(source(text),{outlineOnly:true}),null);
 });
 
+test("a dense unresolved relationship batch splits on clause boundaries",()=>{
+  const origins=Array.from({length:16},(_,index)=>"Station "+(index+1));
+  const makeRequest=labels=>labels.map(name=>name+" routes reports to Review desk via Transfer log.").join("\n");
+  const checkWork=labels=>{
+    const source=stagedTopologySource(makeRequest(labels));
+    const inventory=stagedInventory(source,{nodes:[...labels,"Review desk","Transfer log"]});
+    const batches=stagedLinkBatches(source,inventory);
+    assert.equal(batches.length,1);
+    const {fixed,open}=splitStagedRelationshipWork(source,inventory,batches);
+    assert.equal(fixed,null);
+    assert.deepEqual(open.flat(),batches.flat());
+    return open.map(batch=>batch.length);
+  };
+  assert.deepEqual(checkWork(origins.slice(0,10)),[10]);
+  assert.deepEqual(checkWork(origins),[8,8]);
+});
+
 test("qualified clauses cannot warrant extra arrows in the exact source relationship path",()=>{
   const request=[
     "Intake sends to Review and has no connection to Archive.",
