@@ -72,6 +72,31 @@ class RasterPhotoTest(TestCase):
         self.assertEqual(len(result["document"]["nodes"]), 2)
         self.assertEqual(result["document"]["edges"], [])
 
+    def test_gap_closure_keeps_a_separately_observed_field_inside_a_frame(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (440, 320), "#eeeae2")
+        pen = ImageDraw.Draw(image)
+        pen.rectangle((52, 34, 379, 279), outline="#292521", width=2)
+        # A short break in the left side of an independent inner outline.
+        pen.line([(111, 148), (112, 178), (259, 183), (261, 107), (109, 102), (111, 144)],
+                 fill="#292521", width=2)
+        # These strokes meet the frame and cannot provide an independent field.
+        pen.line([(379, 194), (410, 194), (410, 251), (379, 251)], fill="#292521", width=2)
+        buffer = BytesIO()
+        image.save(buffer, format="PNG")
+        pixels = buffer.getvalue()
+        observations, proposal = observe_image(pixels, normalize_lighting=True, read_text=False)
+        repaired, = [region for region in observations["regions"] if region.get("outline_preparation") ==
+                     "bounded_gap_closure"]
+        self.assertAlmostEqual(repaired["bounds"][0], 109, delta=3)
+        self.assertAlmostEqual(repaired["bounds"][1], 102, delta=3)
+        self.assertAlmostEqual(repaired["bounds"][2], 152, delta=5)
+        self.assertAlmostEqual(repaired["bounds"][3], 81, delta=5)
+        self.assertEqual(proposal["connections"], [])
+        self.assertFalse(any(region.get("outline_preparation") == "bounded_gap_closure"
+                             for region in observe_image(pixels, read_text=False)[0]["regions"]))
+
     def test_large_photo_retains_reference_identity_and_uses_same_feedback_frame(self):
         from PIL import Image
 

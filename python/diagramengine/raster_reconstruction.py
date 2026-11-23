@@ -2280,12 +2280,17 @@ def _paper_outlines(ink, contrast, boxes, detected, np, Image):
         return Image.fromarray(mask).convert("L")
 
     nearby = np.asarray(monochrome(ink).filter(ImageFilter.MaxFilter(11))) > 0
+    established = (*boxes, *detected)
     chosen = {}
     for level, window in ((26, 3), (30, 5)):
         closed = monochrome(contrast >= level).filter(ImageFilter.MaxFilter(window))
         closed = np.asarray(closed.filter(ImageFilter.MinFilter(window))) > 0
         for box, contour in _enclosed_outlines(closed, boxes, np).items():
-            if contour.sketch is None or any(_overlap(box, other) for other in (*boxes, *detected, *chosen)):
+            if contour.sketch is None or any(_overlap(box, other) for other in chosen):
+                continue
+            # Confirm a distinct closed field inside an established outline.
+            # Crossing, coincident and barely inset boundaries remain ambiguous.
+            if any(_overlap(box, other) and not _contains(other, box, inset=6) for other in established):
                 continue
             if _observed_sides(contour.sketch.points, nearby, np):
                 chosen[box] = contour
