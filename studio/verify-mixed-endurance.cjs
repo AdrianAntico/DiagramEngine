@@ -283,6 +283,8 @@ async function verify(executable, evidence, fixture, count = "6") {
         assert.deepEqual(await native(page),expected);
         durable = structuredClone(expected);
         const projectHash = hash(await readFile(project));
+        const full = button(page,"Full diagram");
+        if (await full.isVisible()) await full.press("Enter");
         await locate(expected.nodes.find(node=>node.id==="1").label);
         await field.fill("Normalize — unsaved recovered label");
         const recoveryEdit = await modelKey(page,field,"Control+Enter");
