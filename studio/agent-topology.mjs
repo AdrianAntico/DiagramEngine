@@ -366,7 +366,7 @@ function statedParents(units,groups,nodes) {
 const bareListSeparator=/^(?:,\s*(?:and)?|and)$/i;
 const positiveDirection=value=>!/\b(?:no|not|never|without|rather than|instead of|except|unless|only after|via|through|if|whether|could|might|asks?|expects?)\b/i.test(value);
 const directPredicate=value=>positiveDirection(value) &&
-  /^(?:(?:also|alone|solely|directly)\s+)?(?:feeds?|calls?|triggers?|controls?|assigns?|suppl(?:y|ies)|(?:is (?:an?|the) input|are (?:separate )?inputs) to|(?:sends?|routes?|forwards?|suppl(?:y|ies)|pass(?:es)?|delivers?|directs?|writes?|publish(?:es)?|submits?|reports?)(?:\s+[^,;.!?]+)?\s+to)$/i.test(value);
+  /^(?:(?:also|alone|solely|directly)\s+)?(?:feeds?|calls?|triggers?|controls?|assigns?|suppl(?:y|ies)|go(?:es)? to|(?:is (?:an?|the) input|are (?:separate )?inputs) to|(?:sends?|routes?|forwards?|suppl(?:y|ies)|pass(?:es)?|delivers?|directs?|writes?|publish(?:es)?|submits?|reports?)(?:\s+[^,;.!?]+)?\s+to)$/i.test(value);
 const unqualifiedSource=value=>positiveDirection(value) &&
   !/\b(?:or|before|after|although|while|when|until|because|between|on behalf of|may|can|should|would)\b/i.test(value);
 const reversePredicate=value=>unqualifiedSource(value) &&
@@ -606,6 +606,10 @@ const pairedSubject=new RegExp("^both\\s+("+cohortRole+")\\s+(.+)$","iu");
 const passiveRecord=/^(is|are)\s+(filed|recorded|registered|logged|listed|deposited)\s+in$/i;
 const namedContext=/^(?:identif(?:y|ies)|allocates?|prepares?|specif(?:y|ies)|provides?|requests?)\s+[^,;.!?]+\s+for$/i;
 
+const positiveNamedAction=value=>unqualifiedSource(value) && !incompleteList.test(value) &&
+  !/^(?:rejects?|excludes?|denies?|ignores?|omits?|replaces?)$/i.test(value) &&
+  (/^[\p{L}]+$/u.test(value) || explicitCohortDirection(value));
+
 function namedPair(sentence,objects) {
   if (!sentence) return [];
   const mentions=namedMentions(sentence,objects);
@@ -619,9 +623,7 @@ function namedPair(sentence,objects) {
       !endOfSentence.test(sentence.slice(right.end).trim()) ||
       !/^,?\s*and$/i.test(sentence.slice(left.end,right.start).trim())) return [];
   const predicate=relative ? wording.replace(relativeSubject,"").trim() : wording;
-  if (!unqualifiedSource(predicate) || incompleteList.test(predicate) ||
-      /^(?:rejects?|excludes?|denies?|ignores?|omits?|replaces?)$/i.test(predicate) ||
-      !(/^[\p{L}]+$/u.test(predicate) || explicitCohortDirection(predicate))) return [];
+  if (!positiveNamedAction(predicate)) return [];
   return [left,right];
 }
 
@@ -679,6 +681,90 @@ function adjacentPair(sentence,source,id,objects,nodeCount) {
   const arrows=outward || inward ? members.map(node=>outward ?
     directed(anchor,{node}) : directed({node},anchor)) : [];
   return {anchor:anchor.node,members,arrows};
+}
+
+const roleAfterSubject=new RegExp("^,?\\s*and\\s+both\\s+("+cohortRole+")\\s+(.+)$","iu");
+const roleBeforeSubject=new RegExp("^both\\s+("+cohortRole+")\\s+and(?:\\s+the)?$","iu");
+
+function relativeHandoff(wording) {
+  if (!relativeSubject.test(wording)) return false;
+  const predicate=wording.replace(relativeSubject,"");
+  return explicitCohortDirection(predicate) || /^(?:issues?|releases?|produces?|emits?|starts?)$/i.test(predicate);
+}
+
+function relativeDestinations(sentence,objects) {
+  const mentions=namedMentions(sentence,objects);
+  if (mentions.length<3 || new Set(mentions.map(({node})=>node)).size!==mentions.length) return [];
+  const [actor,antecedent,...targets]=mentions;
+  if (!/^(?:the)?$/i.test(sentence.slice(0,actor.start).trim()) ||
+      !positiveNamedAction(sentence.slice(actor.end,antecedent.start).trim()) ||
+      !relativeHandoff(sentence.slice(antecedent.end,targets[0].start).trim()) ||
+      !endOfSentence.test(sentence.slice(targets.at(-1).end).trim()) ||
+      !targets.slice(1).every(({start},i)=>bareListSeparator.test(sentence.slice(targets[i].end,start).trim()))) return [];
+  return targets.map(({node})=>({node,span:[antecedent.end,targets.at(-1).end]}));
+}
+
+function destinationRoleScope(source,id,objects,units,role) {
+  // A role here can name only the destinations of verified statements
+  // within the last three numbered requirements in the same paragraph.
+  const completed=new Map(units.slice(-3).map(unit=>[unit.id,unit]));
+  const matches=({node})=>sameRole(labelRole(objects[node-1].name)??"",role);
+  const destinations=new Map(), unverified=new Set();
+  for (let distance=1;distance<=3;distance++) {
+    const boundary=id-distance+1;
+    if (boundary<=1 || source.paragraphStarts.has(boundary)) break;
+    const previous=completed.get(boundary-1);
+    if (previous?.closed) {
+      for (const [,node,direction] of previous.arrows) {
+        if (direction==="directed" && matches({node}) && !destinations.has(node))
+          destinations.set(node,{requirement:previous.id,node});
+      }
+    } else {
+      const prior=source.units[boundary-2][1];
+      // A verified relative clause can establish its own destinations even
+      // when another predicate in the sentence still needs interpretation.
+      for (const record of relativeDestinations(prior,objects).filter(matches)) {
+        if (!destinations.has(record.node))
+          destinations.set(record.node,{requirement:boundary-1,...record});
+      }
+      for (const {node} of namedMentions(prior,objects).filter(matches)) unverified.add(node);
+    }
+  }
+  if (destinations.size!==2 || [...unverified].some(node=>!destinations.has(node))) return [];
+  return [...destinations.values()].sort((left,right)=>left.requirement-right.requirement);
+}
+
+function coordinatedRoleLinks(sentence,source,id,objects,nodeCount,units) {
+  if (!/\bboth\b/i.test(sentence)) return null;
+  const mentions=namedMentions(sentence,objects);
+  if (mentions.length<2) return null;
+  const [literal,target,following]=mentions;
+  const leading=sentence.slice(0,literal.start).trim();
+  const wording=sentence.slice(literal.end,target.start).trim();
+  const before=roleBeforeSubject.exec(leading);
+  const after=/^(?:the)?$/i.test(leading) && roleAfterSubject.exec(wording);
+  if (!(before || after)) return null;
+  const role=(before?.[1] ?? after[1]).toLowerCase();
+  const predicate=before ? wording : after[2];
+  const outward=explicitCohortDirection(predicate);
+  const inward=reversePredicate(predicate) && !incompleteList.test(predicate);
+  const ending=sentence.slice(mentions.at(-1).end).trim();
+  const relative=following && sentence.slice(target.end,following.start).trim();
+  if (!(outward || inward) || mentions.length>3 || !endOfSentence.test(ending) ||
+      new Set(mentions.map(({node})=>node)).size!==mentions.length || mentions.some(({node})=>node>nodeCount))
+    return {unresolved:true};
+
+  const antecedents=destinationRoleScope(source,id,objects,units,role);
+  if (antecedents.length!==2 || antecedents.some(({node})=>node>nodeCount || mentions.some(mention=>mention.node===node)))
+    return {unresolved:true};
+  const subjects=[literal,...antecedents];
+  const handoffs=subjects.map(member=>outward ? directed(member,target) : directed(target,member));
+  if (following && (!outward || !relativeHandoff(relative))) return {unresolved:true};
+  const continuationArrows=following ? [directed(target,following)] : [];
+  return {arrows:[...handoffs,...continuationArrows],evidence:{
+    role,antecedents,subject:{end:target.end,arrows:handoffs},
+    ...(following && {relative:{start:target.end,arrows:continuationArrows}}),
+  }};
 }
 
 function declaredLeadingLink(sentence,mentions) {
@@ -749,17 +835,18 @@ export function stagedLinkBatches(source, inventory) {
     const endpoints=new Set(mentions.map(({node})=>node));
     const reference=precedingRoleLink(sentence,mentions,units.at(-1),id,inventory.nodes);
     const cohort=cohortReference(sentence);
-    const pair=cohort ? null : adjacentPair(sentence,source,id,objects,inventory.nodes.length);
+    const coordinated=cohort ? null : coordinatedRoleLinks(sentence,source,id,objects,inventory.nodes.length,units);
+    const pair=cohort || coordinated ? null : adjacentPair(sentence,source,id,objects,inventory.nodes.length);
     const previous=source.paragraphStarts.has(id) ? null : source.units[id-2]?.[1];
     const references=reference ? [reference] : cohort ?
-      precedingCohortLinks(sentence,cohort,previous,objects,inventory.nodes.length) : pair?.arrows??[];
+      precedingCohortLinks(sentence,cohort,previous,objects,inventory.nodes.length) : coordinated?.arrows??pair?.arrows??[];
     for (const member of pair?.members??[]) endpoints.add(member);
     for (const [from,to] of references) {
       endpoints.add(from);
       endpoints.add(to);
     }
     const roleWording=cohort && outsideNames(sentence.slice(cohort.length),objects);
-    const unresolvedReference=Boolean(pair?.unresolved || cohort && !references.length && (relationshipWording.test(roleWording) ||
+    const unresolvedReference=Boolean(coordinated?.unresolved || pair?.unresolved || cohort && !references.length && (relationshipWording.test(roleWording) ||
       /\b(?:contributes?|(?:files?|logs?|records?|registers?|deposits?)\s+[^.!?;]+\s+in)\b/i.test(roleWording)));
     if (endpoints.size<2 && !unresolvedReference && !/\b(?:itself|self[- ]loop)\b/i.test(sentence) &&
         !(endpoints.size && /^the\s+(?:former|latter)\b/i.test(sentence))) continue;
@@ -772,7 +859,8 @@ export function stagedLinkBatches(source, inventory) {
     if (partial) arrows.push(partial);
     const paired=pair?.members && !pair.arrows.length ? {anchor:pair.anchor,members:pair.members} : null;
     units.push({id,sentence,endpoints,arrows,closed:closed||written.length>0,
-      ...(unresolvedReference && {unresolvedReference}),...(paired && {paired})});
+      ...(unresolvedReference && {unresolvedReference}),...(paired && {paired}),
+      ...(coordinated?.evidence && {roleEvidence:coordinated.evidence})});
   }
   if (!units.length) return [];
   if (units.length>=4 && ((source.counts.edges??0)>48 || inventory.nodes.length>46)) {
@@ -959,7 +1047,17 @@ export function stagedSourceReview(inventory,batches) {
   if (!unresolved.length) return null;
   const relationships=literalStagedConnections(units);
   if (relationships.length>stagedTopologyLimits.edges) return null;
+  const namedArrows=arrows=>arrows.map(([from,to,direction])=>({
+    source:inventory.nodes[from-1].name,target:inventory.nodes[to-1].name,direction,
+  }));
+  const roleEvidence=units.flatMap(({id,roleEvidence:evidence})=>evidence ? [{
+    id,role:evidence.role,
+    antecedents:evidence.antecedents.map(({node,...witness})=>({...witness,node:inventory.nodes[node-1].name})),
+    subject:{...evidence.subject,arrows:namedArrows(evidence.subject.arrows)},
+    ...(evidence.relative && {relative:{...evidence.relative,arrows:namedArrows(evidence.relative.arrows)}}),
+  }] : []);
   return {components:inventory.nodes.length,groups:inventory.groups.length,
+    ...(roleEvidence.length && {roleEvidence}),
     verified:relationships.map(([from,to,,,direction])=>({
       source:inventory.nodes[from-1].name,target:inventory.nodes[to-1].name,direction,
     })),unresolved};

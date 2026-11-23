@@ -508,6 +508,112 @@ test("unproved both references preserve ambiguity and refuse invented members",(
   }
 });
 
+test("coordinated roles use verified destinations and retain independent relative evidence",()=>{
+  const source=stagedTopologySource([
+    "Queue register and Bay camera go to Access audit.",
+    "Issue sheet and Bay camera go to Safety audit.",
+    "Clearance note and both audits go to Shift decision, which issues Crew notice.",
+    "Initial sample feeds Sample log.",
+    "Both audits and Checklist go to Quality docket.",
+  ].join(" "));
+  const names=["Queue register","Bay camera","Access audit","Issue sheet","Safety audit","Clearance note",
+    "Shift decision","Crew notice","Initial sample","Sample log","Checklist","Quality docket"];
+  const inventory=stagedInventory(source,{nodes:names});
+  const units=stagedLinkBatches(source,inventory).flat();
+  const witness=units.find(({id})=>id===3), unsupported=units.find(({id})=>id===5);
+  assert.equal(witness.closed,true);
+  assert.deepEqual(witness.arrows,[[6,7],[3,7],[5,7],[7,8]].map(edge=>[...edge,"directed"]));
+  assert.deepEqual(witness.roleEvidence.antecedents,[{requirement:1,node:3},{requirement:2,node:5}]);
+  assert.deepEqual(witness.roleEvidence.subject.arrows,[[6,7],[3,7],[5,7]].map(edge=>[...edge,"directed"]));
+  assert.deepEqual(witness.roleEvidence.relative.arrows,[[7,8,"directed"]]);
+  assert.equal(witness.roleEvidence.subject.end,witness.roleEvidence.relative.start);
+  assert.ok(unsupported.unresolvedReference);
+  const review=stagedSourceReview(inventory,[units]);
+  assert.deepEqual(review.roleEvidence[0].antecedents,[{requirement:1,node:"Access audit"},{requirement:2,node:"Safety audit"}]);
+  assert.deepEqual(review.roleEvidence[0].relative.arrows,[{source:"Shift decision",target:"Crew notice",direction:"directed"}]);
+  assert.throws(()=>stagedLinks(inventory,[witness],{connections:[["Access audit","Crew notice",3]]},{named:true}),
+    /adds a relationship absent/);
+
+  const inverse=stagedTopologySource([
+    "Valve counter feeds North reader.",
+    "Pipe counter feeds South reader.",
+    "Status lamp shows its color.",
+    "Both readers and North panel read measurements from Record hub.",
+  ].join(" "));
+  const inverseInventory=stagedInventory(inverse,{nodes:["Valve counter","North reader","Pipe counter","South reader",
+    "Status lamp","North panel","Record hub"]});
+  const result=stagedLinkBatches(inverse,inverseInventory).flat().at(-1);
+  assert.deepEqual(result.arrows,[[7,6],[7,2],[7,4]].map(edge=>[...edge,"directed"]));
+});
+
+test("opposite coordination can use the verified targets of an otherwise open relative sentence",()=>{
+  const sentences=[
+    "Load summary clears Replay job, which starts Cache refresh, Index refresh and Status publish.",
+    "Input monitor saves Trace snapshot.",
+    "Both refreshes and Status publish write a note to Review feed.",
+  ];
+  const nodes=["Load summary","Replay job","Cache refresh","Index refresh","Status publish","Input monitor","Trace snapshot","Review feed"];
+  const assess=clauses=>{
+    const source=stagedTopologySource(clauses.join(" "));
+    return stagedLinkBatches(source,stagedInventory(source,{nodes})).flat();
+  };
+  const [prior,,witness]=assess(sentences);
+  assert.equal(prior.closed,false);
+  assert.deepEqual(prior.arrows,[]);
+  assert.deepEqual(witness.arrows,[[5,8],[3,8],[4,8]].map(edge=>[...edge,"directed"]));
+  assert.deepEqual(witness.roleEvidence.antecedents.map(({requirement,node})=>[requirement,node]),[[1,3],[1,4]]);
+  for (const {span} of witness.roleEvidence.antecedents)
+    assert.equal(sentences[0].slice(...span),", which starts Cache refresh, Index refresh and Status publish");
+  for (const opening of [
+    sentences[0].replace("which starts","which might start"),
+    sentences[0].replace("and Status publish","or Status publish"),
+    sentences[0].replace("clears Replay job","might clear Replay job"),
+  ]) {
+    const unit=assess([opening,...sentences.slice(1)]).at(-1);
+    assert.ok(unit.unresolvedReference,opening);
+    assert.deepEqual(unit.arrows,[]);
+  }
+});
+
+test("a coordinated role cannot grant connector scope to a group named as a relative destination",()=>{
+  const source=stagedTopologySource([
+    "Cache refresh contains Opening note.",
+    "Load summary clears Replay job, which starts Cache refresh and Index refresh.",
+    "Both refreshes and Opening note write to Review feed.",
+  ].join(" "));
+  const inventory=stagedInventory(source,{groups:["Cache refresh"],nodes:["Load summary","Replay job",
+    "Index refresh",["Opening note",1],"Review feed"]});
+  const unit=stagedLinkBatches(source,inventory).flat().at(-1);
+  assert.ok(unit.unresolvedReference);
+  assert.deepEqual(unit.arrows,[]);
+});
+
+test("coordinated role scope stops at conflicts, paragraph boundaries and unproved predicates",()=>{
+  const evidence=[
+    "Raw form feeds Crane brief.",
+    "Crew memo feeds Yard brief.",
+  ];
+  const claim="Incident record and both briefs go to Shift gate, which releases Handset notice.";
+  const names=["Raw form","Crane brief","Crew memo","Yard brief","Third brief","Incident record","Shift gate","Handset notice"];
+  for (const clauses of [
+    [evidence[0],"\\n\\n",evidence[1],claim],
+    [...evidence,"Raw form feeds Third brief.",claim],
+    [...evidence,"Raw form might lead to Third brief.",claim],
+    ["Crane brief feeds Raw form.",evidence[1],claim],
+    [...evidence,claim.replace("go to","might go to")],
+    [...evidence,claim.replace("which releases","which could release")],
+    [...evidence,"Incident record or both briefs go to Shift gate."],
+  ]) {
+    const source=stagedTopologySource(["Labels in the brief are "+names.join(", ")+".",...clauses].join(" ").replace("\\n\\n","\n\n"));
+    const inventory=stagedInventory(source,{nodes:names});
+    const batches=stagedLinkBatches(source,inventory), id=source.units.at(-1)[0];
+    const unit=batches.flat().find(record=>record.id===id);
+    assert.ok(!unit?.arrows.length,clauses.join(" "));
+    if (!clauses.at(-1).startsWith("Incident record or"))
+      assert.ok(unit?.unresolvedReference,clauses.join(" "));
+  }
+});
+
 test("a mixed copy requirement keeps verified supply separate from model proposals",()=>{
   const request=[
     "Show exactly 2 connections between the named components.",
