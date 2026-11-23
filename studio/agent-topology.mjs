@@ -85,7 +85,12 @@ export function stagedTopologySource(request,{title=null}={}) {
     if (sentences.length) paragraphStarts.add(units.length+1);
     for (const sentence of sentences) units.push([units.length+1,sentence]);
   }
-  return {request,counts,units,title,paragraphStarts};
+  const notes=/^(?:the )?(?:(?:[\p{L}-]+)\s+){0,3}(?:notes|requirements|instructions)\s+(?:give|list|specify|describe|define)\s+(?:all|every)\s+(?:one[- ]way|directed)\s+(?:connections?|links?|relationships?|handoffs?|arrows?|edges?)[.!?;]*$/iu;
+  const declaration=/^(?:all|every)\s+(?:connections?|links?|relationships?|handoffs?|arrows?|edges?)\s+(?:are|is|must be)\s+(?:one[- ]way|directed)[.!?;]*$|^(?:use|draw|show|include)\s+only\s+(?:one[- ]way|directed)\s+(?:connections?|links?|relationships?|handoffs?|arrows?|edges?)[.!?;]*$/iu;
+  const directionRequirement=units.find(([,sentence])=>notes.test(sentence) || declaration.test(sentence))?.[0];
+  const alternate=/\b(?:two[- ]way|both ways|in both directions|undirected|bidirectional|double[- ]headed)\b|↔|<->/iu;
+  return {request,counts,units,title,paragraphStarts,
+    ...(directionRequirement && !alternate.test(request) && {directionRequirement})};
 }
 
 function enforceCount(expected, count, label) {
@@ -162,11 +167,16 @@ export function stagedInventory(source, proposal) {
     group:owner(proposedGroups.length+i+1,group)}));
   enforceCount(source.counts.groups,groups.length,"groups");
   verifyDeclarations(groups,nodes,[]);
-  return {nodes,groups,ownershipCorrections,listedComponentRepairs:omitted.length,dropTitle,containment,memberLists,proposal:{
+  const inventory={nodes,groups,ownershipCorrections,listedComponentRepairs:omitted.length,dropTitle,containment,memberLists,proposal:{
     ...proposal,
     groups:groups.map(({name,parent})=>parent===null ? name : [name,parent]),
     nodes:nodes.map(({name,shape,group})=>group===null ? [name,shape] : [name,shape,group]),
   }};
+  if (source.directionRequirement) {
+    inventory.directionRequirement=source.directionRequirement;
+    inventory.simpleDirectedRows=!relationshipAppearanceRequested(source,inventory);
+  }
+  return inventory;
 }
 
 // Recover omissions only from a complete inventory of explicitly listed components.
@@ -1008,7 +1018,9 @@ export function stagedLinksPrompt(inventory,batch,{feedback,retained=false}={}) 
     ({span,pairs})=>[id,sentence.slice(...span),pairs.map(([a,b])=>[labels[a-1],labels[b-1]])]));
   return [
     'Extract the relationships expressly stated in these numbered requirements. Return one JSON object with "connections".',
-    'Each connection is [source name,target name,requirement number,optional caption,optional direction]. Direction defaults to "directed". Other directions are "bidirectional" and "undirected".',
+    inventory.simpleDirectedRows ?
+      'Every connection must be [source name,target name,requirement number]. The author explicitly requested one-way connections. A row contains exactly three values.' :
+      'Each connection is [source name,target name,requirement number,optional caption,optional direction]. Direction defaults to "directed". Other directions are "bidirectional" and "undirected".',
     'Each requirement supplies [number,sentence,eligible names]. Copy both names from that requirement’s eligible names without changing their spelling, case, or spaces. Use the exact supplied caption when present. Keep the arrows and order described by the author.',
     'Use [] when no links are stated. A name occurring elsewhere in the brief is not evidence for this requirement.',
     "Omit relationships inferred from adjacency or containment. Leave the caption field out unless the requirement explicitly names a caption.",
@@ -1041,11 +1053,16 @@ export function stagedLinks(inventory,batch,proposal,{retained=false,named=false
     const to=nodeNumbers ? nodeNumbers.get(receiver) : receiver;
     if (named && (from===undefined || to===undefined))
       throw Error(`Connection ${i+1} must copy an exact source and target name from requirement ${Number.isSafeInteger(witness)?witness:"number"}.`);
-    // The neutral direction can be emitted in the first optional slot.
-    // Honor a literal caption when the author actually supplied that text.
-    if (named && appearance.length===1 && appearance[0]==="directed" && !unit?.sentence.includes("directed"))
+    // JSON arrays need a placeholder when a provider supplies direction alone.
+    // Keep a literal caption if the source requested relationship appearance.
+    if (named && appearance[0]===null) appearance[0]="";
+    if (named && appearance.length===1 && inventory.simpleDirectedRows && edgeDirections.includes(appearance[0]))
+      appearance.unshift("");
+    else if (named && appearance.length===1 && appearance[0]==="directed" && !unit?.sentence.includes("directed"))
       appearance.pop();
     const edge=edgeRow([from,to,...appearance],i+1,inventory.nodes.length);
+    if (inventory.directionRequirement && edge.direction!=="directed")
+      throw Error(`Requirement ${inventory.directionRequirement} specifies one-way connections. Check connection ${i+1}.`);
     if (unit?.unresolvedReference)
       throw Error("Clarify the referenced components in requirement "+witness+".");
     if (!unit?.endpoints.has(from) || !unit.endpoints.has(to))
@@ -1166,6 +1183,8 @@ export function mergeStagedTopology(source,inventory,sections,batches=null) {
   }
   if (connections.length>stagedTopologyLimits.edges) throw Error("The staged plan exceeds 160 connections.");
   const edges=connections.map((row,i)=>edgeRow(row,i+1,inventory.nodes.length));
+  if (source.directionRequirement && edges.some(edge=>edge.direction!=="directed"))
+    throw Error(`Requirement ${source.directionRequirement} specifies one-way connections.`);
   prohibitNamedConnections(source,inventory,edges);
   verifyDeclarations(inventory.groups,inventory.nodes,edges);
   return {proposal:{...inventory.proposal,connections},citedRequirements:evidence.size};

@@ -230,6 +230,23 @@ test("counted role membership requires both exact names and paragraph evidence",
     [[2,5],[3,5],[4,5]].map(pair=>[...pair,"directed"]));
 });
 
+test("an explicit document-wide direction constrains every model row and tolerates an empty JSON caption",()=>{
+  const source=stagedTopologySource("All relationships must be directed. Pump depends on Relay.");
+  const inventory=stagedInventory(source,{nodes:["Pump","Relay"]});
+  const batch=stagedLinkBatches(source,inventory).flat(), parse=connections=>stagedLinks(inventory,batch,{connections},{named:true});
+  assert.equal(inventory.directionRequirement,1);
+  assert.match(stagedLinksPrompt(inventory,batch),/exactly three values/);
+  assert.deepEqual(parse([["Relay","Pump",2,null,"directed"]]).rows,[[2,1,"","directed"]]);
+  for (const row of [["Relay","Pump",2,"undirected"],["Relay","Pump",2,null,"bidirectional"]])
+    assert.throws(()=>parse([row]),/specifies one-way/);
+  assert.throws(()=>mergeStagedTopology(source,inventory,[{rows:[[2,1,"","undirected"]],evidence:new Set([2])}]),
+    /specifies one-way/);
+  const variant=stagedTopologySource("Use only directed links except the test connection. Pump and Relay have a bidirectional link.");
+  assert.equal(variant.directionRequirement,undefined);
+  const mixed=stagedTopologySource("The dispatch notes list every directed handoff. Draw a bidirectional link between Pump and Relay.");
+  assert.equal(mixed.directionRequirement,undefined);
+});
+
 test("literal inverse handoffs recover named dependencies from exact held-out prose",()=>{
   const request=[
     "Risk review needs the synopsis from Case screening, the numbers from Usage estimates, and the comments from Maintainer input.",
