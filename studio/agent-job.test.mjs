@@ -12,13 +12,14 @@ const module = await build({stdin:{contents:`
   export {evidencedRepairs,runStudioAgent} from "./studio/agent-job.mjs";
   export {stagedTopologySource} from "./studio/agent-topology.mjs";
   export {makeTemplate} from "./js/templates.js";
+  export {newNode,newEdge} from "./js/model.js";
   export {planOperatorActions} from "./js/operator.js";
 `,resolveDir:fileURLToPath(new URL("../",import.meta.url))},
   platform:"node",format:"esm",bundle:true,write:false});
 const work=await mkdtemp(join(tmpdir(),"diagramengine-agent-test-"));
 const bundle=join(work,"agent.mjs");
 await writeFile(bundle,module.outputFiles[0].text);
-const {evidencedRepairs,runStudioAgent,stagedTopologySource,makeTemplate,planOperatorActions}=await import(pathToFileURL(bundle));
+const {evidencedRepairs,runStudioAgent,stagedTopologySource,makeTemplate,newNode,newEdge,planOperatorActions}=await import(pathToFileURL(bundle));
 await unlink(bundle);
 await rmdir(work);
 
@@ -46,6 +47,138 @@ function overlapping() {
   right.NodeParams={...right.NodeParams,x:left.NodeParams.x,y:left.NodeParams.y};
   return {doc,left,right,scope:{nodes:[right.id],edges:[]}};
 }
+
+function largeSelectionFixture(count=200) {
+  const doc=makeTemplate("approval","Quarterly operations");
+  const ids=Array.from({length:count},(_,i)=>i===0 ? 1 : i===1 ? "1" : "item-"+i);
+  doc.nodes=ids.map((id,i)=>newNode(id,"Review station "+i,(i%10)*225,Math.floor(i/10)*105));
+  doc.edges=ids.slice(1).map((id,i)=>newEdge("route-"+i,ids[i],id));
+  return {doc,scope:{nodes:[1],edges:[]}};
+}
+
+function selectionCapture({node_ids,edge_ids},quality=null) {
+  return {image:png,receipt:{scope:"selection",node_ids,edge_ids,quality,image_sha256:"selection"}};
+}
+
+test("a 200-node selection receives a detached typed edit and two bounded native crops",async()=>{
+  const {doc,scope}=largeSelectionFixture(), prior=structuredClone(doc);
+  const captures=[];
+  const result=await runStudioAgent({document:doc,request:"Please make the selected label 'Review summary' and emphasize it.",
+    model,provider:"ollama",selection:scope,whole:false,vision:false,
+    infer:async payload=>{
+      const brief=JSON.parse(payload.prompt.split("\n").at(-1));
+      assert.deepEqual(brief.records.nodes.map(({id,label})=>[id,label]),[["@n1","Review station 0"]]);
+      assert.deepEqual(brief.records.edges,[]);
+      assert.deepEqual(brief.advanced,[]);
+      assert.equal(payload.images,undefined);
+      assert.ok(!payload.prompt.includes("Review station 199"));
+      return packet(call("patch",{actions:[
+        {action_type:"set_label",kind:"node",id:"@n1",label:"Review summary"},
+        {action_type:"set_style",kind:"node",ids:["@n1"],style:{font_weight:700}},
+      ]}));
+    },
+    capture:async input=>{
+      captures.push([input.width,input.height,input.timeout,input.node_ids,input.edge_ids]);
+      assert.equal(input.document.nodes.length,200);
+      assert.deepEqual(input.document.edges,prior.edges);
+      return selectionCapture(input);
+    },
+  });
+  assert.deepEqual(captures,[[800,520,14,[1],[]],[800,520,14,[1],[]]]);
+  assert.equal(result.receipt.turns,1);
+  assert.equal(result.receipt.reason,"selected_text_review");
+  assert.deepEqual(result.receipt.preview,{scope:"selection",node_ids:[1],edge_ids:[],evidence:"native_label_fit_and_selection_image"});
+  assert.match(result.receipt.warnings[0],/selection preview/);
+  assert.deepEqual(result.changes.map(({id,kind})=>[id,kind]),[[1,"node"]]);
+  assert.deepEqual(result.document.nodes[0],{...prior.nodes[0],label:"Review summary",
+    NodeStyleParams:{...prior.nodes[0].NodeStyleParams,font_weight:700}});
+  assert.deepEqual(result.document.nodes.slice(1),prior.nodes.slice(1));
+  assert.deepEqual(result.document.edges,prior.edges);
+  assert.deepEqual(doc,prior);
+});
+
+test("a large selected child uses the exact native rename path and retains its unselected container",async()=>{
+  const {doc,scope}=largeSelectionFixture(199);
+  const container=newNode("group-1","Operations",0,0,"group");
+  doc.nodes[0].NodeParams.parent=container.id;
+  doc.nodes.push(container);
+  let captures=0;
+  const result=await runStudioAgent({document:doc,request:"Rename Review station 0 to Review log.",
+    provider:"ollama",selection:scope,whole:false,vision:false,
+    infer:async()=>assert.fail("An exact selected rename needs no provider."),
+    capture:async input=>{captures++;return selectionCapture(input);},
+  });
+  assert.equal(result.receipt.reason,"explicit_operations_verified");
+  assert.equal(result.receipt.turns,0);
+  assert.equal(captures,2);
+  assert.deepEqual(result.changes,[{kind:"node",id:1,change:"updated",
+    before:{label:"Review station 0"},after:{label:"Review log"}}]);
+  assert.deepEqual(result.document.nodes[0].NodeParams,doc.nodes[0].NodeParams);
+  assert.deepEqual(result.document.nodes.slice(1),doc.nodes.slice(1));
+  assert.deepEqual(result.document.edges,doc.edges);
+});
+
+test("large selection refuses outside edits, geometry changes and labels that need additional room",async()=>{
+  const {doc,scope}=largeSelectionFixture(), prior=structuredClone(doc);
+  const responses=[
+    {action_type:"set_label",kind:"node",id:"1",label:"The string identity is not selected"},
+    {action_type:"set_geometry",id:"@n1",geometry:{x:1}},
+    {action_type:"set_style",kind:"node",ids:["@n1"],style:{opacity:0}},
+    {action_type:"set_label",kind:"node",id:"@n1",label:"A long label repeated until the selected shape cannot contain it. ".repeat(8)},
+  ];
+  let captures=0;
+  const result=await runStudioAgent({document:doc,request:"Review the selected box.",model,provider:"ollama",
+    selection:scope,whole:false,vision:false,maxTurns:4,
+    infer:async()=>packet(call("patch",{actions:[responses.shift()]})),
+    capture:async input=>{captures++;return selectionCapture(input);},
+  });
+  assert.deepEqual(result.receipt.trace.map(({status})=>status),["refused","refused","refused","refused"]);
+  assert.match(result.receipt.trace[0].message,/unselected node/);
+  assert.match(result.receipt.trace[2].message,/shape labels, typeface, text size, and text weight/);
+  assert.match(result.receipt.trace[3].message,/needs more room/);
+  assert.equal(captures,1);
+  assert.equal(result.changed,false);
+  assert.deepEqual(result.document,prior);
+});
+
+test("selected text keeps measured coverage and refuses an unscoped native response",async()=>{
+  const {doc,scope}=largeSelectionFixture(75);
+  const options={document:doc,request:"Make the selected heading read 'Review packet'.",model,provider:"ollama",
+    selection:scope,whole:false,vision:false,maxTurns:1,infer:async()=>packet(call("patch",{actions:[
+      {action_type:"set_label",kind:"node",id:"@n1",label:"Review packet"},
+    ]}))};
+  let captures=0;
+  const result=await runStudioAgent({...options,capture:async input=>selectionCapture(input,
+    {scope:"full-page-fit",labels:75,clipped_labels:captures++})});
+  assert.equal(result.changed,false);
+  assert.match(result.receipt.trace[0].message,/loss of measured readability/);
+  assert.equal(captures,2);
+  assert.deepEqual(result.receipt.preview.evidence,"native_label_fit_and_full_page_metrics");
+  await assert.rejects(runStudioAgent({...options,capture:async input=>({
+    ...selectionCapture(input),receipt:{scope:"page",image_sha256:"full-page"},
+  })}),/exact selected objects/);
+});
+
+test("large text selection retains cancellation and keeps whole, vision, and container bounds",async()=>{
+  const {doc,scope}=largeSelectionFixture();
+  const request="Review the selected shape.";
+  const options={document:doc,request,model,provider:"ollama",selection:scope,whole:false,vision:false};
+  const unexpected=()=>assert.fail("The refused scope must not reach the model or renderer.");
+  for (const changes of [
+    {whole:true}, {vision:true}, {refineOnly:true}, {document:largeSelectionFixture(201).doc},
+    {selection:{nodes:doc.nodes.slice(0,9).map(({id})=>id),edges:[]}},
+    {document:{...doc,nodes:[newNode(1,"Container",0,0,"group"),...doc.nodes.slice(1)]}},
+  ]) await assert.rejects(runStudioAgent({...options,...changes,infer:unexpected,capture:unexpected}),
+    /at most 50 nodes|up to 200 nodes|up to eight|individual shapes/);
+
+  const cancellation=new AbortController();
+  let calls=0;
+  await assert.rejects(runStudioAgent({...options,signal:cancellation.signal,
+    infer:async()=>{calls++;cancellation.abort(Error("selection canceled"));return packet(call("finish"));},
+    capture:async input=>selectionCapture(input),
+  }),/selection canceled/);
+  assert.equal(calls,1);
+});
 
 test("a vision model sees production bytes and a measured native correction survives a refused edit",async()=>{
   const {doc,left,right,scope}=overlapping(), original=structuredClone(doc);
