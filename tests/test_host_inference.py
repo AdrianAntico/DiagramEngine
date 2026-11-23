@@ -6,6 +6,18 @@ import pytest
 from diagramengine import host_inference
 
 
+def test_windows_provider_uses_direct_interpreter_when_present(tmp_path):
+    launcher = tmp_path / "bin" / "Rscript.exe"
+    direct = launcher.parent / "x64" / launcher.name
+    direct.parent.mkdir(parents=True)
+    launcher.touch()
+    assert host_inference._direct_windows_rscript(launcher) == launcher
+    direct.touch()
+    assert host_inference._direct_windows_rscript(launcher) == direct
+    custom = launcher.with_name("custom-r.exe")
+    assert host_inference._direct_windows_rscript(custom) == custom
+
+
 def test_bridge_uses_installed_aw_and_filters_credentials(monkeypatch):
     child = Mock()
     child.communicate.return_value = (b'{"ok":true,"provider":"ollama","local":true,"models":[]}', None)

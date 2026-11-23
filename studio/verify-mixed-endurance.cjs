@@ -162,11 +162,21 @@ async function controllerRoundTrip(page, provider) {
   await picker.selectOption(model);
   await page.locator("#operator-request").fill("Hold this endurance request. Review the selected diagram.");
   await button(page,"Run agent").click();
-  await within(provider.requested, "The real Studio transport did not reach the test provider.");
+  try {
+    await within(provider.requested, "The real Studio transport did not reach the test provider.");
+  } catch (error) {
+    const status = await page.locator("#operator-status").textContent();
+    throw Error(error.message + " Status: " + status + " Transport: " + JSON.stringify(provider.journal));
+  }
   const cancel = performance.now();
   await button(page,"Cancel request").click();
-  await page.getByText("Agent run canceled.",{exact:true}).waitFor();
-  await within(provider.aborted, "The in-flight request did not disconnect from the test provider.");
+  try {
+    await within(provider.aborted, "The in-flight request did not disconnect from the test provider.");
+    await page.getByText("Agent run canceled.",{exact:true}).waitFor();
+  } catch (error) {
+    const status = await page.locator("#operator-status").textContent();
+    throw Error(error.message + " Status: " + status + " Transport: " + JSON.stringify(provider.journal));
+  }
   const cancellation = ms(performance.now()-cancel);
   provider.offline();
   const refused = performance.now();
@@ -258,6 +268,7 @@ async function verify(executable, evidence, fixture, count = "6") {
             save:cycle === 1 || cycle === Math.ceil(cycles/2) || cycle === cycles ? await save() : null});
           if (samples.at(-1).save !== null) memorySamples.push(await memory(page,app,"saved-" + cycle));
         }
+        await locate(expected.nodes.find(node=>node.id==="1").label);
         const assistant = await controllerRoundTrip(page,provider);
         assert.deepEqual(await native(page),expected);
         assert.ok(provider.journal.some(entry=>entry.route==="models"&&!entry.available));

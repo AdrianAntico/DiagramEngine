@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+from shutil import which
 import subprocess
 import sys
 from time import monotonic
@@ -38,15 +39,23 @@ class InferenceRefusal(RuntimeError):
         self.code = code
 
 
+def _direct_windows_rscript(launcher):
+    if launcher.name.lower() == "rscript.exe" and launcher.parent.name.lower() == "bin":
+        # The outer Windows launcher can leave its R subprocess and pipes
+        # alive after cancellation. Start the interpreter we will terminate.
+        direct = launcher.parent / "x64" / "Rscript.exe"
+        if direct.is_file():
+            return direct
+    return launcher
+
+
 def _provider_executable():
     override = os.environ.get("DIAGRAMENGINE_AW_RSCRIPT")
-    if override:
-        return override
-    if os.name == "nt":
-        bundled = Path(sys.executable).parent.parent / "R" / "bin" / "Rscript.exe"
-        if bundled.is_file():
-            return str(bundled)
-    return "Rscript"
+    if os.name != "nt":
+        return override or "Rscript"
+    bundled = Path(sys.executable).parent.parent / "R" / "bin" / "Rscript.exe"
+    launcher = override or (str(bundled) if bundled.is_file() else which("Rscript"))
+    return str(_direct_windows_rscript(Path(launcher))) if launcher else "Rscript"
 
 
 def request_aw(request, *, interrupted=None, timeout=65):
