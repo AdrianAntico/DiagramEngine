@@ -598,6 +598,23 @@ export async function exportReader(document, output, interpreter) {
   });
 }
 
+export async function composePaperPublication(diagram) {
+  const work = await mkdtemp(join(tmpdir(), "diagramengine-paper-"));
+  try {
+    const source = join(work, "source.json"), output = join(work, "pages.json");
+    await writeFile(source, stringifyData(diagram), {flag:"wx"});
+    const program = "from diagramengine import ComposePublication, Save; import sys; " +
+      "Save(ComposePublication(sys.argv[1], node=sys.argv[3]), sys.argv[2])";
+    const options = {windowsHide:true, timeout:150000, maxBuffer:1048576};
+    if (process.versions.electron) options.env = {...process.env, ELECTRON_RUN_AS_NODE:"1"};
+    await runInterpreter("python", ["-c", program, source, output, process.execPath], options);
+    const raw = await readBoundedFile(output, 64 * 1024 * 1024, "Linked publication");
+    return parseData(raw.toString("utf8"));
+  } finally {
+    await rm(work, {recursive:true, force:true});
+  }
+}
+
 export async function exportAgentPublication(document, output) {
   await publishPowerPoint(output, [".diagram.json",".slides.json",".html"], async (work, staged) => {
     const input=join(work,"publication.json");

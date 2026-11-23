@@ -108,6 +108,8 @@ Choose **Quality-reviewed publication** to compare rendered source layouts befor
 
 Use **Canvas tools → Print / PDF** to choose paper size and orientation. Clear **Include shadows and glow** for line art. The authored drawing keeps its effects. Print keeps standard shape contours, text and connectors as vectors. Soft shadows use raster effects in PDF, and embedded photographs remain raster images.
 
+When **Export diagram → PDF** fits a label below 8 pt on A4, Studio shows its measured size before saving. Choose **Keep one page** to preserve the authored view, or **Create linked pages** for an overview and detail sheets with the original drawing in the appendix. The result identifies pages that still contain small type. Show all layers to enable linked pages. Cancel leaves the destination empty when exporting to a new filename.
+
 ### Publish grouped diagrams
 
 For a diagram with two to eight declared top-level groups, or distinct sections inside one unconnected outer group, choose **Export diagram**, select **Editable PowerPoint**, then choose **Overview and group details**. Studio uses the maintained [overview/detail builder](../examples/overview-detail-publication.py) to produce a projected overview, one detail page per group and the exact original diagram as an appendix. The original Studio project stays intact. The overview inherits source theme colors and the theme font. Detail pages retain authored object styles.

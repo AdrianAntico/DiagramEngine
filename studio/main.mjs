@@ -10,8 +10,8 @@ import {writeHandoff, previewAdoption, readText, replaceDiagram, verifyHandoff} 
 import {readClipboardReference, readReferenceFiles} from "./references.mjs";
 import {buildSource, requireBuildSource, exportPowerPoint, PowerPointCanvasLimit, exportAgentPublication, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, inspectAgentRender, reviewLayoutCandidates, compilePreparedAuthoring, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
 import {reviewNativeLayout} from "./layout-quality.mjs";
-import {preparePaper} from "./paper.mjs";
-import {exportReader, publishNewFile} from "./runner.mjs";
+import {preparePaper, paperLabelSizes} from "./paper.mjs";
+import {composePaperPublication, exportReader, publishNewFile} from "./runner.mjs";
 import {requestDiagramProposal} from "./diagram-ai.mjs";
 import {runStudioAgent} from "./agent-job.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
@@ -469,21 +469,46 @@ async function exportDialog() {
     else {
       projectProgress("Exporting " + basename(answer.filePath) + " ...");
       if (ext === "svg") await exportSvg(answer.filePath);
-      else if (ext === "pdf") {
-        const paper = await preparePaper(window, effective(current.value));
-        try {
-          const pdf = await paper.webContents.printToPDF({preferCSSPageSize:true, printBackground:true, generateTaggedPDF:true});
-          await publishNewFile(answer.filePath, staged => writeFile(staged, pdf, {flag:"wx"}));
-        } finally {
-          if (!paper.isDestroyed()) paper.destroy();
-        }
-      }
+      else if (ext === "pdf") return exportPaper(effective(current.value), answer.filePath);
       else if (ext === "html") await exportReader(effective(current.value), answer.filePath);
       else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext === "py" ? "python" : ext);
     }
     return true;
   }
   return false;
+}
+
+async function exportPaper(diagram, path) {
+  let paper = await preparePaper(window, diagram);
+  try {
+    let sizes = await paperLabelSizes(paper);
+    const small = pt => pt !== null && pt < 8;
+    if (small(sizes[0])) {
+      const layers = layerView(diagram);
+      const hidden = layers && [...layers.nodes.values(), ...layers.edges.values()].some(item => !item.visible);
+      const buttons = ["Cancel", "Keep one page"];
+      if (!hidden) buttons.push("Create linked pages");
+      const {response} = await dialog.showMessageBox(window, {type:"question", buttons, defaultId:1, cancelId:0,
+        message:"Some print labels will be smaller than 8 pt",
+        detail:`The smallest label measures ${sizes[0].toFixed(1)} pt on the fitted A4 page. ` +
+          (hidden ? "Show all layers to include an exact original in a linked publication." :
+          "Linked pages add navigable detail views and preserve the original drawing in an appendix.")});
+      if (response === 0) return false;
+      if (response === 2 && !hidden) {
+        paper.destroy();
+        projectProgress("Preparing linked PDF pages ...");
+        const book = await composePaperPublication(diagram);
+        paper = await preparePaper(window, book);
+        sizes = await paperLabelSizes(paper);
+      }
+    }
+    const pdf = await paper.webContents.printToPDF({preferCSSPageSize:true, printBackground:true, generateTaggedPDF:true});
+    await publishNewFile(path, staged => writeFile(staged, pdf, {flag:"wx"}));
+    const affected = sizes.flatMap((size, i) => small(size) ? [i + 1] : []);
+    return affected.length ? {warning:"PDF saved. Text below 8 pt on " + (affected.length === 1 ? "page " : "pages ") + affected.join(", ") + "."} : true;
+  } finally {
+    if (!paper.isDestroyed()) paper.destroy();
+  }
 }
 
 // Menu eligibility only. The native publication builder owns the resulting pages.
