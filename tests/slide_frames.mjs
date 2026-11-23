@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 
-const compiled=await build({stdin:{contents:"export * from './js/model.js';export {arrangeForSlide} from './js/slide-layout.js';export {reviewRoutes,routeOverlaps} from './js/route-review.js';export {captionGeometry} from './js/caption-review.js';import ELK from 'elkjs/lib/elk.bundled.js';export const solver=()=>new ELK();",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const compiled=await build({stdin:{contents:"export * from './js/model.js';export {arrangeForSlide} from './js/slide-layout.js';export {composePublication} from './js/publication.js';export {reviewRoutes,routeOverlaps} from './js/route-review.js';export {captionGeometry} from './js/caption-review.js';import ELK from 'elkjs/lib/elk.bundled.js';export const solver=()=>new ELK();",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const path=join(tmpdir(),'diagramengine-slide-frames-'+process.pid+'.mjs');await writeFile(path,compiled.outputFiles[0].text);
 const m=await import(pathToFileURL(path));
 const ids=[1,'1','step2','step3','step4','step5'];
@@ -243,3 +243,62 @@ assert.deepEqual(refined.edges.map(({id,source,target,label,EdgeStyleParams})=>[
 assert.equal(m.stringifyData(profile),profileBefore);
 assert.ok(Object.is(refined.metadata.zero,-0));
 console.log(JSON.stringify({profileReflow:true,clearCaptions:true,clearShapeRoutes:true,crossingPairs:profileReview.intersections.pairs.length,profileCrossings,crowdedPairs:fans.pairs.length,fittedProfileLabel}));
+
+// Fixed-frame publication must offer linked larger text when a flat graph's
+// nominal area fits but the actual path envelope cannot meet the requested size.
+const profileBookFrame={width:1440,height:900,minimum_label:16,max_pages:30};
+const profileBook=m.composePublication(profile,profileBookFrame);
+const profileIndex=profileBook.pages[0].metadata.publicationIndex;
+assert.ok(profileIndex.readabilitySplits.includes(profileBook.pages[0].id));
+assert.equal(profileIndex.belowMinimum,undefined);
+assert.ok(profileBook.pages.length>2);
+assert.ok(profileBook.pages.slice(0,-1).every(({metadata})=>
+ metadata.publicationMetrics.fit>=16&&!metadata.publicationMetrics.collisions&&
+ !metadata.publicationMetrics.incomplete));
+assert.deepEqual(profileBook.pages.at(-1),profile);
+assert.equal(m.stringifyData(profile),profileBefore);
+assert.deepEqual(profileIndex.nodes.map(({id})=>id),profile.nodes.map(({id})=>id));
+assert.deepEqual(profileIndex.edges.map(({id})=>id),profile.edges.map(({id})=>id));
+const pagesById=new Map(profileBook.pages.map(page=>[page.id,page]));
+for(const {id,page} of profileIndex.edges) {
+ const originalEdge=profile.edges.find(edge=>edge.id===id),native=pagesById.get(page).edges.find(edge=>edge.id===id);
+ assert.deepEqual([native.source,native.target,native.label,native.metadata],
+  [originalEdge.source,originalEdge.target,originalEdge.label,originalEdge.metadata]);
+}
+for(const page of profileBook.pages.slice(0,-1)) {
+ for(const link of page.metadata.publication.links) assert.ok(pagesById.has(link.page));
+}
+// Reopening and refreshing the same frame must retain reviewed geometry and
+// appearance. Changing the page limit introduces no silent typography claim.
+const reviewedBook=m.clone(profileBook);
+const reviewedDetail=reviewedBook.pages.find(page=>page.metadata.publication?.kind==='detail');
+reviewedDetail.nodes[0].NodeStyleParams.color='#123456';
+const renewed=m.composePublication(profile,profileBookFrame,reviewedBook);
+assert.deepEqual(renewed.pages.map(page=>page.id),reviewedBook.pages.map(page=>page.id));
+assert.deepEqual(renewed.pages.find(page=>page.id===reviewedDetail.id).nodes,reviewedDetail.nodes);
+assert.ok(renewed.pages[0].metadata.publicationIndex.reusedPages.includes(reviewedDetail.id));
+const tightBook=m.composePublication(profile,{...profileBookFrame,max_pages:4});
+assert.equal(tightBook.pages.length,2);
+assert.deepEqual(tightBook.pages.at(-1),profile);
+const tightHeader=tightBook.pages[0].metadata.publicationIndex;
+assert.equal(tightHeader.readabilitySplits,undefined);
+assert.deepEqual(tightHeader.belowMinimum,[{page:tightBook.pages[0].id,
+ fitted:tightBook.pages[0].metadata.publicationMetrics.fit,minimum:16}]);
+assert.ok(tightHeader.belowMinimum[0].fitted<16);
+// Publication can recompute derived geometry while preserving the native
+// appendix and authored attachment site, even if the relationship moves page.
+const pinnedProfile=m.clone(profile);
+const pinnedEdge=pinnedProfile.edges[0],pinnedNode=pinnedProfile.nodes.find(node=>node.id===pinnedEdge.source);
+pinnedNode.ports.push({...m.defaults('Port'),id:'authored-site',side:'right',offset:.375});
+pinnedEdge.EdgeParams.source_port='authored-site';
+pinnedEdge.EdgeParams.waypoints=[[224.25,-28],[307.5,-28]];
+const pinnedProfileBefore=m.stringifyData(pinnedProfile);
+const pinnedView=m.composePublication(pinnedProfile,{...profileBookFrame,width:900,height:1260});
+assert.equal(m.stringifyData(pinnedProfile),pinnedProfileBefore);
+assert.deepEqual(pinnedView.pages.at(-1),pinnedProfile);
+const pinnedEntry=pinnedView.pages[0].metadata.publicationIndex.edges.find(({id})=>id===pinnedEdge.id);
+const pinnedProjection=pinnedView.pages.find(({id})=>id===pinnedEntry.page).edges.find(({id})=>id===pinnedEdge.id);
+assert.equal(pinnedProjection.EdgeParams.source_port,'authored-site');
+console.log(JSON.stringify({linkedProfilePages:profileBook.pages.length,
+ smallestFitted:Math.min(...profileBook.pages.slice(0,-1).map(page=>page.metadata.publicationMetrics.fit)),
+ pageBudgetShortfall:tightHeader.belowMinimum[0],sourceExact:true,reviewedLayoutRetained:true}));

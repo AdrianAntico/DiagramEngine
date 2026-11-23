@@ -1192,7 +1192,14 @@ function dependencyCatalog(source, frame, nodes, identify, addPlan, nodeHomes, e
  root.owners=ownerIndex(root.entries);
 }
 
-function planPublication(document, frame, hierarchy=null, architecture=null) {
+function publicationDraft(source,id,title,nodes,edges,metadata={}) {
+ return {format:source.format,version:source.version,id,title,nodes,edges,
+  ThemeParams:source.ThemeParams,LayoutParams:{...defaults('LayoutParams'),gap,rank_gap:rankGap,snap:false},
+  EditorParams:source.EditorParams,InteractionParams:source.InteractionParams,
+  ViewportParams:defaults('ViewportParams'),metadata};
+}
+
+function planPublication(document,frame,hierarchy=null,architecture=null,readability=null) {
  const source=validate(document);
  checkFrame(frame);
  checkArchitecture(architecture);
@@ -1243,6 +1250,7 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
  } else for(const root of roots) collect(root);
 
  const overviewId=identify('overview'),plans=[], byPage=new Map(),nodeHomes=new Map(),edgeHomes=new Map();
+ const splitForReadability=[];
  function addPlan(plan) {
   if(plans.length+1>=frame.max_pages) fail('Publication exceeds max_pages including the original appendix');
   plans.push(plan);
@@ -1258,7 +1266,23 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
    if(edge.source===entries[a].node.id&&edge.target===entries[b].node.id) direct++;
    else if(a!==b) rollup.add(Math.min(a,b)+'|'+Math.max(a,b));
   }
-  if(entries.length>1&&frameLoad(entries,direct+rollup.size,bodyFrame)>1) {
+  const nominalLoad=frameLoad(entries,direct+rollup.size,bodyFrame);
+  let preview=null,underfit=false;
+  // Area is a useful cheap first gate, but it misses the scale lost to long
+  // routing channels and uneven rows. Reuse the actual page layout if it fits.
+  if(nominalLoad<=1&&entries.length>=8&&entries.length<=32&&related.length<=46&&
+     !entries.some(entry=>entry.children?.length)&&!frame.editorial&&!architecture) {
+   if(readability?.retained.has(id))underfit=true;
+   else if(readability?.fresh&&!readability.existing.has(id)&&!readability.workspaces.has(component)&&
+           frame.max_pages-plans.length>=4) {
+    const input=publicationDraft(source,id,title,entries.map(entry=>entry.node),related.map(edge=>publicationEdge(edge,frame)));
+    const placed=arrangePage(input,bodyFrame,false,false,kind==='detail');
+    underfit=placed.metrics.fit!==null&&placed.metrics.fit<frame.minimum_label;
+    if(!underfit)preview={input,placed};
+   }
+  }
+  if(entries.length>1&&(nominalLoad>1||underfit)) {
+   if(underfit)splitForReadability.push(id);
    entries=splitEntries(entries,related,owners,bodyFrame).map(members=>{
     const memberIds=members.flatMap(entry=>entry.members), title=sectionTitle(members);
     // Anchor a display section to its first authored sibling. New siblings can
@@ -1269,7 +1293,7 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
    });
    owners=ownerIndex(entries);
   }
-  const plan={id,title,parent,kind,entries,owners,related,links:[],edges:[],boundary:[],component};
+  const plan={id,title,parent,kind,entries,owners,related,links:[],edges:[],boundary:[],component,preview};
   addPlan(plan);
   const inside=entries.map(()=>[]);
   for(const edge of related) {
@@ -1342,10 +1366,12 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
  }
  }
  const index={version:1,source:source.id,
+  ...(splitForReadability.length?{readabilitySplits:splitForReadability}:{}),
   ...(hierarchy?{sourceHierarchy:hierarchy.receipt}:{}),
   ...(architecture?{sourceArchitecture:clone(architecture)}:{}),
   nodes:source.nodes.map(({id})=>({id,page:nodeHomes.get(key(id))})),
   edges:source.edges.map(({id})=>({id,page:edgeHomes.get(key(id))}))};
+ const splitPages=new Set(splitForReadability);
  const drafts=plans.map(plan=>{
   const display=plan.entries.map(({node})=>node);
   if(plan.navigationCard) display.push(plan.navigationCard);
@@ -1354,14 +1380,16 @@ function planPublication(document, frame, hierarchy=null, architecture=null) {
    : [];
   const metadata={publication:{kind:plan.kind,parent:plan.parent,links:plan.links},
    ...(plan.component?{sourceComponent:plan.component}:{})};
-  const draft={format:source.format,version:source.version,id:plan.id,title:plan.title,
-   nodes:[...display,...editorial],edges:plan.kind==='relationships'?plan.edges:[...plan.edges,...summaryEdges(plan,edgeHomes,identify,frame)],
-   ThemeParams:source.ThemeParams,LayoutParams:{...defaults('LayoutParams'),gap,rank_gap:rankGap,snap:false},
-   EditorParams:source.EditorParams,InteractionParams:source.InteractionParams,
-   ViewportParams:defaults('ViewportParams'),metadata:plan.stages?{publicationRole:'dependency-flow'}:
-    plan.positioned?{publicationRole:'dependency-directory'}:{}};
+  const edges=plan.kind==='relationships'?plan.edges:[...plan.edges,...summaryEdges(plan,edgeHomes,identify,frame)];
+  const pageMetadata=plan.stages?{publicationRole:'dependency-flow'}:
+   plan.positioned?{publicationRole:'dependency-directory'}:{};
+  const draft=publicationDraft(source,plan.id,plan.title,[...display,...editorial],edges,pageMetadata);
   const lanes=plan.lanes??(architecture?.kind==='dependency-pages'&&plan.kind!=='overview'?architecture.variant:null);
-  return {draft,metadata,editorial,component:plan.component??null,lanes,stages:plan.stages??null};
+  const preview=plan.preview&&equalNative(plan.preview.input,draft)?plan.preview.placed:null;
+  let splitScope=false;
+  if(splitPages.size)
+   for(let id=plan.id;id!==null&&!splitScope;id=byPage.get(id).parent) splitScope=splitPages.has(id);
+  return {draft,metadata,editorial,component:plan.component??null,lanes,stages:plan.stages??null,preview,splitScope};
  });
  return {source,index,drafts};
 }
@@ -1418,6 +1446,23 @@ function retainedCaptionMetrics(previous, page, frame, relationships) {
     after.detachedCaptions>before.detachedCaptions||after.maxCaptionGap>Math.max(12,before.maxCaptionGap)+.01)
   return null;
  return {...after,captionConflicts:current.problems.length};
+}
+
+function repairSplitCaptions(page,frame,relationships){
+ const review=captionReview(page);
+ if(!review.complete||!review.problems.length||review.count>32)return null;
+ const bounds={},before=measure(page,frame,relationships,bounds);
+ const width=bounds.right-bounds.left+padding,height=bounds.bottom-bounds.top+padding;
+ const scale=Math.min(frame.width/width,frame.height/height);
+ const frameWidth=frame.width/scale,frameHeight=frame.height/scale;
+ const routeFrame={left:bounds.right-frameWidth+padding,right:bounds.left+frameWidth-padding,
+  top:bounds.bottom-frameHeight+padding,bottom:bounds.top+frameHeight-padding};
+ const repair=separateCaptions(page,review.problems.map(({id})=>id),
+  {attachToRoute:true,repairConflicts:true,routeFrame});
+ if(!repair.moved||repair.remaining||!repair.routeReviewComplete)return null;
+ const metrics=retainedCaptionMetrics(page,repair.document,frame,relationships);
+ return metrics&&metrics.fit>=before.fit&&metrics.captionConflicts<review.problems.length?
+  {page:repair.document,metrics}:null;
 }
 
 function carryReviewedLayout(old, previousPlan, draft, frame, relationships) {
@@ -1507,20 +1552,32 @@ function publicationAppearance(page) {
 }
 
 export function composePublication(document, frame, previous=null, hierarchy=null, workspaces=new Map(),architecture=null) {
- const {source,index,drafts}=planPublication(document,frame,hierarchy,architecture);
  const prior=new Map();
+ const readability={fresh:true,retained:new Set(),existing:new Set(),workspaces};
  let oldInputs=null,oldSource=null,oldHierarchy=null,oldArchitecture=null;
  if(previous!==null) {
   const header=previous?.pages?.[0]?.metadata?.publicationIndex;
-  if(previous?.format!=='DiagramEngineDocument'||header?.version!==1||key(header.source)!==key(source.id))
+  if(previous?.format!=='DiagramEngineDocument'||header?.version!==1||key(header.source)!==key(document?.id))
    fail('Reuse requires a publication of the same original diagram');
   for(const page of previous.pages) prior.set(key(page.id),page);
   if(equal(frame,header.frame)) {
    oldSource=prior.get(key(header.source));
    oldHierarchy=header.sourceHierarchy??null;
    oldArchitecture=header.sourceArchitecture??null;
+   for(const page of previous.pages) readability.existing.add(page.id);
+   if(Array.isArray(header.readabilitySplits))
+    for(const id of header.readabilitySplits) readability.retained.add(id);
   }
  }
+ let planned;
+ try { planned=planPublication(document,frame,hierarchy,architecture,readability); }
+ catch(error) {
+  // Readability subdivision is optional when the caller's page limit is
+  // already committed to required views. Preserve the established topology.
+  if(!/^DIAGRAMENGINE: Publication exceeds max_pages including the original appendix$/.test(error.message)) throw error;
+  planned=planPublication(document,frame,hierarchy,architecture,{...readability,fresh:false});
+ }
+ const {source,index,drafts}=planned;
  const previousDraft=draft=>{
   if(!oldSource) return null;
   // Reconstruct the original projection before positioning. This also
@@ -1528,7 +1585,8 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
   if(oldInputs===null) {
    try {
     const historical=oldHierarchy?verifySourceHierarchy(oldSource,oldHierarchy,true):null;
-    oldInputs=new Map(planPublication(oldSource,frame,historical,oldArchitecture).drafts.map(plan=>[key(plan.draft.id),plan]));
+    oldInputs=new Map(planPublication(oldSource,frame,historical,oldArchitecture,{...readability,fresh:false})
+     .drafts.map(plan=>[key(plan.draft.id),plan]));
    } catch(error) {
     if(!/^DIAGRAMENGINE: (Publication exceeds max_pages|Show every declared Studio layer|Source hierarchy does not match)/.test(error.message)) throw error;
     oldInputs=new Map();
@@ -1537,7 +1595,7 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
   return oldInputs.get(key(draft.id));
  };
  const reused=[],retainedLayouts=[],rebuiltLayouts=[],paintReview=[],workspaceReview=[];
- const pages=drafts.map(({draft,metadata,editorial,component,lanes,stages})=>{
+ const pages=drafts.map(({draft,metadata,editorial,component,lanes,stages,preview,splitScope})=>{
   const fingerprint=draftFingerprint(frame,draft,lanes),old=prior.get(key(draft.id));
   const relationships=metadata.publication.kind==='relationships';
   const unchanged=old?.metadata.publicationLayout===fingerprint && equal(pageContent(old),pageContent(draft));
@@ -1566,8 +1624,12 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
    } else {
     if(old) rebuiltLayouts.push(draft.id);
     const tryWorkflow=metadata.publication.kind==='detail';
-    ({page:result,metrics,laneVariant}=arrangeEditorialPage(draft,frame,relationships,editorial,null,
+    ({page:result,metrics,laneVariant}=preview??arrangeEditorialPage(draft,frame,relationships,editorial,null,
      lanes??savedLanes(old),stages,tryWorkflow));
+    if(!old&&splitScope&&result.edges.some(edge=>edge.label)){
+     const repair=repairSplitCaptions(result,frame,relationships);
+     if(repair)({page:result,metrics}=repair);
+    }
     const paint=old&&carryReviewedPaint(old,oldDraft,draft,result,frame);
     if(paint) paintReview.push(paint);
    }
@@ -1577,7 +1639,13 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
    publicationAppearance:publicationAppearance(result),publicationMetrics:metrics}});
  });
  if(workspaceReview.length!==workspaces.size) fail('Reviewed source leaf has no matching publication page');
+ const belowMinimum=[];
+ for(const {id,metadata} of pages){
+  const fitted=metadata.publicationMetrics.fit;
+  if(fitted!==null&&fitted<frame.minimum_label)belowMinimum.push({page:id,fitted,minimum:frame.minimum_label});
+ }
  pages[0].metadata.publicationIndex={...index,reusedPages:reused,frame:clone(frame),
+  ...(belowMinimum.length?{belowMinimum}:{}),
   ...(retainedLayouts.length?{retainedLayouts}:{}),...(rebuiltLayouts.length?{rebuiltLayouts}:{}),
   ...(paintReview.length?{paintReview}:{}),...(workspaceReview.length?{workspaceReview}:{})};
  return {format:'DiagramEngineDocument',version:1,title:source.title,pages:[...pages,source]};
