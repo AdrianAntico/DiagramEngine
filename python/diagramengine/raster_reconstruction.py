@@ -19,6 +19,7 @@ from .raster_open_routes import open_head_routes, same_stroke
 from .raster_dash_paths import dashed_path_routes
 from .raster_polygon_routes import polygon_arrow_routes
 from .raster_record_text import faint_record_frames, merge_record_lines, refine_record_labels
+from .raster_rounded_outlines import rounded_outline_review
 from .raster_routes import _components, caption_routes, knockout_routes, outline_distances, orthogonal_routes, outside_shapes
 from .raster_small_heads import small_filled_head
 from .raster_typography import ellipse_label_limit, measured_glyph_height
@@ -2423,6 +2424,10 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
                 if backdrop is not None or box in detected}
     if not boxes:
         raise ValueError("No supported closed outlines were found. Choose another provider for this image")
+    if observations is not None and contrast is not None:
+        rounded = rounded_outline_review(ink, boxes, np, Image, lambda row: _runs(row, np), _overlap, _contains)
+        if rounded:
+            observations["outline_ambiguities"] = rounded
     native_scale = max(native_scale, math.ceil(max(max(36 / (right - left), 30 / (bottom - top))
                                                    for left, top, right, bottom in boxes)))
     if not read_text:

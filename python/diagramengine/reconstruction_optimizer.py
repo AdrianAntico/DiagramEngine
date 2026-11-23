@@ -1133,12 +1133,20 @@ def optimize_reconstruction(image_bytes, render_candidate, *, max_trials=6, max_
     if canceled():
         stop = "canceled"
     ledger = list(assessment.ledger) if assessment is not None else []
+    for evidence in observations.get("outline_ambiguities", []):
+        # A source-only finding uses the existing missing-shape review. It is
+        # outside the render score and cannot propose an automatic native edit.
+        code = "region_unmatched"
+        ledger.append({"id": issue_id(code, None, None, None, evidence["id"]), "code": code, "severity": "review",
+                       "confidence": "unconfirmed", "target": None, "source_evidence": deepcopy(evidence),
+                       "rendered_evidence": None})
     if limitation:
         code = stop if assessment is None else "trial_unavailable"
         detail = {"detail": limitation}
         ledger.append({"id": issue_id(code, None, None, detail), "code": code, "severity": "review",
                        "confidence": "unconfirmed", "target": None, "source_evidence": None,
                        "rendered_evidence": detail})
+    if limitation or observations.get("outline_ambiguities"):
         history.observe(ledger, len(trajectory))
     # Keep source evidence, original compiler proposal, initial and best render
     # separately. None means no production render was available for that state.
