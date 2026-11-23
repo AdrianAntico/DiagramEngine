@@ -5,6 +5,32 @@ const source={format:'DiagramEngine',version:6,id:'retained7',title:'Supplied re
 const native=m.clone(source),owned=m.immutableSnapshot(source);source.nodes[0].label='Caller mutation';assert.equal(owned.nodes[0].label,'One');assert(Object.isFrozen(owned.nodes[0].NodeParams));assert.throws(()=>{owned.nodes[0].label='mutate'});assert.equal(m.validate(owned),owned);
 const fromText=m.parseSnapshot(m.stringifyData(native));
 assert(m.equalNative(fromText,native));assert(Object.isFrozen(fromText.nodes[0].NodeParams));
+// Project Undo/Redo can send a complete decoded native diagram as an Update.
+// The retained editor must preserve selection and history without duplicating
+// every unchanged node, attachment, port and parameter for each project step.
+const replayStore=m.makeStore(new TestRoot(),native,'author',true);
+const original=replayStore.get();
+replayStore.select(['1'],['edge']);
+for(let iteration=0;iteration<8;iteration++){
+ const {format,version,id,...incoming}=m.parseData(m.stringifyData(replayStore.get()));
+ incoming.nodes[1].label='Full host replay '+iteration;
+ incoming.nodes[1].metadata={value:-0,iteration};
+ const previous=replayStore.get();
+ replayStore.commit(m.update(previous,incoming),'update');
+ const result=replayStore.get();
+ assert.equal(result.nodes[0],original.nodes[0]);
+ assert.equal(result.edges,original.edges);
+ assert.equal(result.nodes[1].ports,original.nodes[1].ports);
+ assert.equal(result.nodes[1].NodeStyleParams,original.nodes[1].NodeStyleParams);
+ assert.ok(Object.is(result.nodes[1].metadata.value,-0));
+ incoming.nodes[1].metadata.value=1;
+ assert.ok(Object.is(result.nodes[1].metadata.value,-0));
+ assert.deepEqual(replayStore.snapshot().selection,{nodes:['1'],edges:['edge']});
+ replayStore.history('undo');assert.equal(replayStore.get(),previous);
+ replayStore.history('redo');assert.equal(replayStore.get(),result);
+}
+assert.equal(replayStore.snapshot().undo,8);
+replayStore.destroy();
 assert(m.equalNative(m.parseSnapshot(m.stringifyData(native),owned),owned));
 assert.throws(()=>m.parseSnapshot(m.stringifyData(native).replace('"version":6','"version":6,"ver'+String.fromCharCode(92)+'u0073ion":6')),/Duplicate JSON key/);
 for(const bad of ['1e999','"'+String.fromCharCode(92)+'ud800"']){
