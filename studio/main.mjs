@@ -16,6 +16,7 @@ import {workspacePreferences} from "./workspace-preferences.mjs";
 import {designSettings} from "./design-profiles.mjs";
 import {assertLayerEdit,layerView} from "../js/desktop-layers.js";
 import {code,key,positions,schema,validate} from "../js/model.js";
+import {importInterchange} from "../js/interchange.js";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
@@ -274,6 +275,7 @@ function firstSourceView(diagram, layout) {
 async function openPath(target) {
   const manifest = isTechnicalSource(target);
   const extension = extname(target).toLowerCase();
+  if (diagramFormats.has(extension)) return await importDiagramPath(target) ? "diagram" : false;
   if (!manifest && [".mod", ".work", ".toml", ".yaml", ".yml"].includes(extension))
     throw Error("Choose a supported manifest or a YAML file under .github/workflows.");
   projectProgress("Opening " + basename(target) + " ...");
@@ -302,12 +304,24 @@ async function openPath(target) {
 const manifestFilters = [
   {name: "Technical manifests and workflows", extensions: ["mod", "work", "toml", "json", "yaml", "yml"]},
 ];
+const diagramFormats = new Map([
+  [".drawio", "drawio"], [".xml", "drawio"], [".dot", "dot"], [".mmd", "mermaid"],
+  [".mermaid", "mermaid"], [".bpmn", "bpmn"],
+]);
+const diagramExtensions = [...diagramFormats.keys()].map(extension => extension.slice(1));
+const diagramFilters = [
+  {name: "draw.io diagrams", extensions: ["drawio", "xml"]},
+  {name: "Graphviz DOT", extensions: ["dot"]},
+  {name: "Mermaid flowcharts", extensions: ["mmd", "mermaid"]},
+  {name: "BPMN diagrams", extensions: ["bpmn"]},
+];
 async function openProject() {
   const answer = await dialog.showOpenDialog(window, {
     title: "Open a Studio project, native diagram, or manifest", properties: ["openFile"],
     filters: [
-      {name: "Projects, diagrams, and manifests", extensions: ["json", "destudio", "mod", "work", "toml", "yaml", "yml"]},
-      ...manifestFilters,
+      {name: "Projects, diagrams, and manifests",
+        extensions: ["json", "destudio", "mod", "work", "toml", "yaml", "yml", ...diagramExtensions]},
+      ...diagramFilters, ...manifestFilters,
     ],
   });
   return answer.canceled ? false : openPath(answer.filePaths[0]);
@@ -498,22 +512,44 @@ function publicationSection({nodes, edges}) {
   if (components >= 2) return "workflow";
   return nodes.length >= 9 && nodes.length <= 75 && edges.length <= 300 ? "section" : null;
 }
-async function openNativeDiagram(raw) {
-  const base = parseData(raw);
+async function openNativeDiagram(base) {
   if (base?.format === "DiagramEngineStudio") throw Error("This file is a Studio project. Choose Open project to open it.");
   const value = fromNativeDiagram(base);
   if (!await confirmLeave()) return false;
   await assign(null, {value, token: null}, {restore: true});
   return true;
 }
+async function importDiagramPath(path) {
+  const format = diagramFormats.get(extname(path).toLowerCase());
+  projectProgress("Reading " + basename(path) + " ...");
+  const raw = await readText(path, format ? 10_000_000 : 32 * 1024 * 1024);
+  if (!format) return openNativeDiagram(parseData(raw));
+  let diagram;
+  try {
+    diagram = await importInterchange(raw, format);
+  } catch (error) {
+    if (!error.message.startsWith("DIAGRAMENGINE: External diagram changed; native companion is stale.")) throw error;
+    const {response} = await dialog.showMessageBox(window, {
+      type:"warning", buttons:["Cancel", "Import edited copy"], defaultId:0, cancelId:0,
+      message:"Open the edited diagram as a new project?",
+      detail:"The external file changed after DiagramEngine exported it. Import the supported shapes and connections, or open the original project to keep its native identities and metadata.",
+    });
+    if (response !== 1) return false;
+    diagram = await importInterchange(raw, format, false);
+  }
+  return openNativeDiagram(diagram);
+}
 async function importDiagram() {
   const answer = await dialog.showOpenDialog(window, {
     title: "Import a diagram as a new Studio project",
     properties: ["openFile"],
-    filters: [{name: "DiagramEngine diagram", extensions: ["json"]}],
+    filters: [
+      {name: "Supported diagrams", extensions: ["json", ...diagramExtensions]},
+      {name: "DiagramEngine diagram", extensions: ["json"]}, ...diagramFilters,
+    ],
   });
   if (answer.canceled) return false;
-  return openNativeDiagram(await readText(answer.filePaths[0], 32 * 1024 * 1024));
+  return importDiagramPath(answer.filePaths[0]);
 }
 async function newProject(template) {
   if (!await confirmLeave()) return false;
@@ -1264,7 +1300,7 @@ app.whenReady().then(async () => {
     if (expected !== current.token) throw Error("Project changed before opening the diagram.");
     try {
       if (typeof raw !== "string" || raw.length > 64 * 1024 * 1024) throw Error("Invalid native diagram.");
-      if (await openNativeDiagram(raw)) return true;
+      if (await openNativeDiagram(parseData(raw))) return true;
       emit();
       return false;
     } catch (error) {

@@ -71,9 +71,14 @@
         <p>Describe a diagram, paste prepared topology on a blank canvas, or select the objects you want to change. Review the preview before applying it.</p>
         <label for="operator-request">What should change?</label>
         <textarea id="operator-request" rows="3" maxlength="131072" placeholder='Rename "Review" to "Final review".'></textarea>
-        <button id="operator-propose" type="button" disabled>Preview request</button>
-        <button id="agent-run" type="button" class="accent" disabled>Run agent</button>
-        <button id="operator-cancel" type="button" hidden>Cancel request</button>
+        <div class="agent-fields">
+          <button id="operator-propose" type="button" disabled>Preview request</button>
+          <button id="agent-run" type="button" class="accent" disabled>Run agent</button>
+          <label title="Let Run agent use existing objects throughout the diagram">
+            <input id="agent-whole" type="checkbox"> Whole diagram
+          </label>
+          <button id="operator-cancel" type="button" hidden>Cancel request</button>
+        </div>
         <p id="operator-strategy" role="status"></p>
         <div id="agent-source-note" hidden>
           <span>Prepared manifest update is included in the agent draft.</span>
@@ -83,7 +88,6 @@
           <summary>Agent task options</summary>
           <div class="agent-fields">
             <label>Task <select id="agent-task"><option value="author">Build or edit</option><option value="polish">Improve layout</option></select></label>
-            <label><input id="agent-whole" type="checkbox"> Whole diagram</label>
             <label><input id="agent-vision" type="checkbox" disabled> Let the local model inspect rendered images</label>
           </div>
         </details>
