@@ -16,6 +16,7 @@ from .raster_hollow_dashes import hollow_dashed_routes
 from .raster_neutral_frames import _Frame, neutral_frames
 from .raster_ocr import read_windows_words as _read_words
 from .raster_open_routes import open_head_routes, same_stroke
+from .raster_paper_rails import measured_paper_rails
 from .raster_dash_paths import dashed_path_routes
 from .raster_polygon_routes import polygon_arrow_routes
 from .raster_record_text import faint_record_frames, merge_record_lines, refine_record_labels
@@ -2372,7 +2373,7 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             boxes.extend(faint_records)
         else:
             faint_records = {}
-    repaired, local, polygons = {}, {}, {}
+    repaired, local, polygons, measured_rails = {}, {}, {}, {}
     color_frames, dark_outlines, dark_containers, card_frames = [], {}, set(), {}
     node_ink = ink
     native_scale = 1
@@ -2431,6 +2432,11 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
         detected = _enclosed_outlines(ink, boxes, np)
         repaired = _paper_outlines(ink, contrast, boxes, detected, np, Image)
         detected.update(repaired)
+        measured_rails = measured_paper_rails(
+            ink, np, Image, _runs, _painted_hull, (*boxes, *detected), _overlap, _contains,
+        )
+        for box, (points, _) in measured_rails.items():
+            detected[box] = _Contour("polygon", sketch=_SketchOutline(points, ()))
         solid = {}
     badges = {}
     if contrast is None:
@@ -2497,6 +2503,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     for node, box in zip(nodes, boxes):
         if box in repaired:
             node["uncertainty"] += " Small gaps in the photographed outline required reviewable closure."
+        if box in measured_rails:
+            node["uncertainty"] += " This shape follows four measured ink rails. Check gaps at the corners."
         if box in record_rules:
             node["uncertainty"] += " The frame contains measured horizontal rules. Review its compartment text."
         if box in local:
@@ -2540,7 +2548,10 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
             **({"outline_fit": _polygon_fit(polygons[boxes[i]].polygon)} if boxes[i] in polygons else {}),
             **({"outline_fit": {"method": "closed-quadrilateral",
                                 "envelope_overlap": [round(value, 4) for value in outlines[i].sketch.overlap]}}
-               if i in outlines and outlines[i].sketch is not None else {}),
+               if i in outlines and outlines[i].sketch is not None and boxes[i] not in measured_rails else {}),
+            **({"outline_fit": {"method": "original-ink-rails",
+                                "side_support": [round(value, 4) for value in measured_rails[boxes[i]][1]]}}
+               if boxes[i] in measured_rails else {}),
         } for i, node in enumerate(nodes)]
     connections = _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
                                observations["strokes"] if observations is not None else None,
