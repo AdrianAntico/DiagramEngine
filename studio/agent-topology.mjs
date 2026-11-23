@@ -216,10 +216,20 @@ function outlineMembership(source) {
   if (counts.size!==1) return null;
   const [number]=counts;
   if (number<1 || number>stagedTopologyLimits.groups) return null;
+  const descriptors=new Set(headers.flatMap(([,sentence])=>{
+    const role=/\bnamed\s+(sections|areas|groups|containers|swimlanes)\b/i.exec(sentence);
+    return role ? [role[1].toLowerCase().slice(0,-1)] : [];
+  }));
+  const descriptor=descriptors.size===1 ? [...descriptors][0] : null;
   const entries=source.units.map(([id,sentence])=>{
-    const match=/^([^:]+):\s*(.+?)[.!?;]*$/u.exec(sentence) ?? literalGroupList(sentence);
+    const heading=/^([^:]+):\s*(.+?)[.!?;]*$/u.exec(sentence);
+    const match=heading ?? literalGroupList(sentence);
     if (!match) return null;
-    const name=match[1].trim();
+    let name=match[1].trim();
+    // In an explicitly named section list, the article and repeated lower-case
+    // role mark "the [name] section" as prose around the title.
+    if (!heading && descriptor && /^the\s+/i.test(sentence) && name.endsWith(" "+descriptor))
+      name=name.slice(0,-descriptor.length-1).trim();
     const members=match[2].split(/\s*,\s*(?:and\s+)?/iu).map(member=>member.trim());
     if (!label(name) || !inventoryName.test(name) || members.length<2 ||
         members.some(child=>!label(child) || !inventoryName.test(child) ||
@@ -464,8 +474,10 @@ function precedingRoleLink(sentence,mentions,previous,id,nodes) {
 const cardinalWord="(?:[1-9][0-9]?|"+smallNumbers.join("|")+")";
 const cohortRole="[\\p{L}][\\p{L}\\p{Pd}]*";
 const roleQualifier="(?:(?:separate|distinct|named)\\s+)?";
-const cohortReference=new RegExp("^(each|both|all)(?:\\s+("+cardinalWord+"))?\\s+of\\s+(?:those|these)"+
+const demonstrativeCohort=new RegExp("^(each|both|all)(?:\\s+("+cardinalWord+"))?\\s+of\\s+(?:those|these)"+
   "(?:\\s+("+cardinalWord+"))?\\s+("+cohortRole+")\\s+","iu");
+const plainCohort=new RegExp("^each\\s+(?:of\\s+the\\s+("+cardinalWord+")\\s+|(?!of\\b))("+cohortRole+")\\s+","iu");
+const countedRecipients=new RegExp("^(.+\\bto)\\s+(?:the\\s+)?("+cardinalWord+")\\s+("+cohortRole+")\\s*:$","iu");
 const beforeCohort=new RegExp("^the\\s+("+cardinalWord+")\\s+"+roleQualifier+
   "("+cohortRole+")\\s+are\\s*:?$","iu");
 const afterCohort=new RegExp("^(?:as|are\\s+the)\\s+("+cardinalWord+")\\s+"+roleQualifier+
@@ -495,25 +507,94 @@ function precedingCohort(previous,objects) {
   return {members,role:declaration[2].toLowerCase()};
 }
 
+function cohortReference(sentence) {
+  const demonstrative=demonstrativeCohort.exec(sentence);
+  if (demonstrative) {
+    const [prefix,quantifier,beforeCount,afterCount,role]=demonstrative;
+    return {length:prefix.length,quantifier:quantifier.toLowerCase(),beforeCount,afterCount,role:role.toLowerCase()};
+  }
+  const plain=plainCohort.exec(sentence);
+  if (!plain) return null;
+  const [prefix,afterCount,role]=plain;
+  return {length:prefix.length,quantifier:"each",afterCount,role:role.toLowerCase(),allowSuffix:true};
+}
+
+// Accept lexical equality and regular single-word English inflections.
+// The role names a known set. Its wording never establishes a direction.
+function pluralRole(word) {
+  if (/[^aeiou]y$/i.test(word)) return word.slice(0,-1)+"ies";
+  return word+(/(?:s|x|z|ch|sh)$/i.test(word) ? "es" : "s");
+}
+const sameRole=(left,right)=>left===right || pluralRole(left)===right || pluralRole(right)===left;
+const incompleteList=/\b(?:among others|at least|at most|up to|for example|such as|including|possibly|optionally|related|etc|only|except|excluding)\b/i;
+
+function precedingRecipients(previous,objects,role) {
+  if (!previous) return null;
+  const [sender,...members]=namedMentions(previous,objects);
+  if (members.length<2) return null;
+  const before=previous.slice(0,sender.start).trim();
+  const after=previous.slice(members.at(-1).end).trim();
+  if (!/^(?:the|for(?:\s+[\p{L}\p{Pd}]+){1,5},(?:\s+the)?)?$/iu.test(before) ||
+      !unqualifiedSource(before) || incompleteList.test(before)) return null;
+  if (!endOfSentence.test(after) &&
+      (!/^as\s+(?:specified|recorded|selected|listed)\s+(?:in|on|by)(?:\s+[\p{L}\p{Pd}]+){1,6}[.!?;]*$/iu.test(after) ||
+       !unqualifiedSource(after) || incompleteList.test(after) || /\band\b/i.test(after))) return null;
+  const wording=previous.slice(sender.end,members[0].start).trim();
+  const counted=countedRecipients.exec(wording);
+  if (counted && (roleCount(counted[2])!==members.length || !sameRole(counted[3].toLowerCase(),role))) return null;
+  const predicate=counted ? counted[1] : wording;
+  if (!unqualifiedSource(predicate) || incompleteList.test(predicate) ||
+      !(directPredicate(predicate) ||
+        /^(?:releases?|dispatch(?:es)?|distributes?)\s+[^,;.!?]+\s+to$/i.test(predicate))) return null;
+
+  let coordination;
+  for (const [i,member] of members.slice(1).entries()) {
+    const separator=previous.slice(members[i].end,member.start).trim();
+    if (separator==="," && !coordination) continue;
+    const join=/^,?\s*(and|or)$/i.exec(separator)?.[1]?.toLowerCase();
+    if (!join || coordination && coordination!==join) return null;
+    coordination=join;
+  }
+  if (new Set([sender.node,...members.map(({node})=>node)]).size!==members.length+1) return null;
+  const roleSuffix = ({start,end})=>previous.slice(start,end).match(/(?:^|\s)([\p{L}][\p{L}\p{Pd}]*)$/u)?.[1].toLowerCase();
+  const suffix=roleSuffix(members[0]);
+  if (!suffix || !sameRole(suffix,role) || !members.every(member=>roleSuffix(member)===suffix)) return null;
+  // A disjunction can establish every possible named recipient for a later
+  // "each" clause. This resolver emits no arrows from the disjunction itself.
+  return {members,role:suffix};
+}
+
+const recordHandoff=/^(?:files?|logs?|records?|registers?|deposits?)\s+[^,;.!?]+\s+in$/i;
+const contributeHandoff=/^contributes?(?:\s+[^,;.!?]+)?\s+to$/i;
+const explicitCohortDirection=value=>unqualifiedSource(value) && !incompleteList.test(value) &&
+  (directPredicate(value) || recordHandoff.test(value) || contributeHandoff.test(value));
+
 function precedingCohortLinks(sentence,reference,previous,objects,nodeCount) {
-  const [,quantifier,beforeCount,afterCount,role]=reference;
-  const declaration=precedingCohort(previous,objects);
-  if (!declaration || declaration.role!==role.toLowerCase() ||
-      declaration.members.some(({node})=>node>nodeCount)) return [];
+  const {length,quantifier,beforeCount,afterCount,role,allowSuffix}=reference;
+  const declared=precedingCohort(previous,objects);
+  const declaration=declared ?? (allowSuffix ? precedingRecipients(previous,objects,role) : null);
+  if (!declaration || !sameRole(declaration.role,role) || declaration.members.some(({node})=>node>nodeCount)) return [];
   const expected=declaration.members.length;
-  if (quantifier.toLowerCase()==="both" && expected!==2 ||
+  if (quantifier==="both" && expected!==2 ||
       [beforeCount,afterCount].some(count=>count && roleCount(count)!==expected) ||
-      beforeCount && quantifier.toLowerCase()!=="all") return [];
+      beforeCount && quantifier!=="all") return [];
   const mentions=namedMentions(sentence,objects);
-  if (mentions.length!==1) return [];
-  const [target]=mentions;
-  if (target.node>nodeCount || target.start<reference[0].length ||
-      declaration.members.some(({node})=>node===target.node) || !endOfSentence.test(sentence.slice(target.end).trim())) return [];
-  const predicate=sentence.slice(reference[0].length,target.start).trim();
-  if (!unqualifiedSource(predicate)) return [];
-  if (directPredicate(predicate)) return declaration.members.map(from=>directed(from,target));
-  if (reversePredicate(predicate)) return declaration.members.map(to=>directed(target,to));
-  return [];
+  const [target,following]=mentions;
+  const memberIds=new Set(declaration.members.map(({node})=>node));
+  if (!target || mentions.length>2 || mentions.some(({node,start})=>node>nodeCount || start<length || memberIds.has(node)) ||
+      !endOfSentence.test(sentence.slice(mentions.at(-1).end).trim())) return [];
+
+  const predicate=sentence.slice(length,target.start).trim();
+  const downstream=explicitCohortDirection(predicate);
+  if (!downstream && (!reversePredicate(predicate) || incompleteList.test(predicate))) return [];
+  const arrows=declaration.members.map(member=>downstream ? directed(member,target) : directed(target,member));
+  if (following) {
+    const relative=sentence.slice(target.end,following.start).trim();
+    if (!downstream || target.node===following.node || !relativeSubject.test(relative) ||
+        !explicitCohortDirection(relative.replace(relativeSubject,""))) return [];
+    arrows.push(directed(target,following));
+  }
+  return arrows;
 }
 
 function declaredLeadingLink(sentence,mentions) {
@@ -583,7 +664,7 @@ export function stagedLinkBatches(source, inventory) {
     const mentions=namedMentions(sentence,inventory.nodes);
     const endpoints=new Set(mentions.map(({node})=>node));
     const reference=precedingRoleLink(sentence,mentions,units.at(-1),id,inventory.nodes);
-    const cohort=cohortReference.exec(sentence);
+    const cohort=cohortReference(sentence);
     const previous=source.paragraphStarts.has(id) ? null : source.units[id-2]?.[1];
     const references=reference ? [reference] : cohort ?
       precedingCohortLinks(sentence,cohort,previous,objects,inventory.nodes.length) : [];
@@ -591,8 +672,9 @@ export function stagedLinkBatches(source, inventory) {
       endpoints.add(from);
       endpoints.add(to);
     }
-    const unresolvedReference=Boolean(cohort && !references.length &&
-      relationshipWording.test(outsideNames(sentence.slice(cohort[0].length),objects)));
+    const roleWording=cohort && outsideNames(sentence.slice(cohort.length),objects);
+    const unresolvedReference=Boolean(cohort && !references.length && (relationshipWording.test(roleWording) ||
+      /\b(?:contributes?|(?:files?|logs?|records?|registers?|deposits?)\s+[^.!?;]+\s+in)\b/i.test(roleWording)));
     if (endpoints.size<2 && !unresolvedReference && !/\b(?:itself|self[- ]loop)\b/i.test(sentence) &&
         !(endpoints.size && /^the\s+(?:former|latter)\b/i.test(sentence))) continue;
     const {arrows,closed}=unresolvedReference ? {arrows:[],closed:false} : statedArrows(sentence,mentions);

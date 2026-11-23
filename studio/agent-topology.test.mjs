@@ -101,6 +101,11 @@ test("a counted container outline uses exact native membership without treating 
   const fromSentences=recoverClosedInventory(source(sentences),{outlineOnly:true});
   assert.deepEqual(fromSentences.proposal,inventory.proposal);
   assert.deepEqual(stagedLinkBatches(source(sentences),fromSentences).flat().map(({id})=>id),[5]);
+  const described=sentences.replace("named work areas","named sections")
+    .replace("Signals comprises","The Signals section comprises").replace("Records houses","The Records section houses");
+  assert.deepEqual(recoverClosedInventory(source(described),{outlineOnly:true}).proposal,inventory.proposal);
+  const titled=described.replace("Records section houses","Records Section houses");
+  assert.deepEqual(recoverClosedInventory(source(titled),{outlineOnly:true}).proposal.groups,["Signals","Records Section"]);
   for (const text of [
     request.replace("The two named work areas below are containers.\n",""),
     request.replace("two named","three named"),
@@ -333,6 +338,72 @@ test("unresolved demonstrative relationships require clarification and cannot gr
   const source=stagedTopologySource(list+" Both of those records remain available for a month.");
   const inventory=stagedInventory(source,{nodes:["Access ticket","Proof log"]});
   assert.ok(!stagedLinkBatches(source,inventory).flat().some(({id})=>id===2));
+});
+
+test("plain adjacent recipient roles preserve groundable fan-in, inverse direction and relative handoffs",()=>{
+  const clauses=[
+    "For delayed packets, Harbor broker distributes a copy to Wave relay, Wind relay, and Survey relay.",
+    "Each relay contributes a status line to Incident digest, which delivers an alert to Dispatch board.",
+    "Harbor broker routes one header to Wave relay, Wind relay, or Survey relay as specified in the approved schedule.",
+    "Each of the three relays logs its acknowledgment in Dispatch board.",
+    "Harbor broker sends results to the two policies: Release policy and Hold policy.",
+    "Each of the two policies reads its threshold from Incident digest.",
+  ];
+  const source=stagedTopologySource(clauses.join(" "));
+  const inventory=stagedInventory(source,{nodes:["Harbor broker","Wave relay","Wind relay","Survey relay",
+    "Incident digest","Dispatch board","Release policy","Hold policy"]});
+  const units=stagedLinkBatches(source,inventory).flat();
+  const unit=id=>units.find(record=>record.id===id);
+  assert.deepEqual(unit(2).arrows,[[2,5],[3,5],[4,5],[5,6]].map(pair=>[...pair,"directed"]));
+  assert.deepEqual(unit(3).arrows,[]);
+  assert.equal(unit(3).closed,false);
+  assert.deepEqual(unit(4).arrows,[[2,6],[3,6],[4,6]].map(pair=>[...pair,"directed"]));
+  assert.deepEqual(unit(6).arrows,[[5,7,"directed"],[5,8,"directed"]]);
+  assert.ok([2,4,6].every(id=>unit(id).closed));
+  assert.deepEqual([...unit(4).endpoints].sort(),[2,3,4,6]);
+  assert.throws(()=>stagedLinks(inventory,[unit(4)],{connections:[["Dispatch board","Wave relay",4]]},{named:true}),
+    /reverses or changes/);
+  assert.throws(()=>stagedLinks(inventory,[unit(4)],{connections:[["Harbor broker","Dispatch board",4]]},{named:true}),
+    /endpoint missing/);
+});
+
+test("plain role references decline ambiguous lists, intervening facts and qualified directions",()=>{
+  const list="Harbor broker sends a copy to Wave relay and Wind relay.";
+  const direct="Each relay writes a report to Incident digest.";
+  for (const clauses of [
+    ["Harbor broker reads from Wave relay and Wind relay.",direct],
+    ["Harbor broker does not send anything to Wave relay and Wind relay.",direct],
+    ["Harbor broker sends copies to Wave relay and Wind relay or Survey relay.",direct],
+    ["Harbor broker sends copies to Wave relay or Wind relay, Survey relay.",direct],
+    ["Harbor broker sends data to Wave relay and Wind relay, among others.",direct],
+    ["Harbor broker sends data to Wave relay and Wind relay as described by another policy.",direct],
+    ["For delayed packets except sealed samples, Harbor broker sends data to Wave relay and Wind relay.",direct],
+    ["Harbor broker sends copies to Wave relay and Protected relay.",direct],
+    ["Harbor broker sends the note to Wave relay and Wave relay.",direct],
+    ["Harbor broker sends details to three relays: Wave relay and Wind relay.",direct],
+    ["Harbor broker sends outputs to Wave relay, Wind relay and Incident digest.",direct],
+    [list,"Harbor broker is available all week.",direct],
+    [list,"\n\n",direct],
+    [list,"Each of the three relays sends a copy to Incident digest."],
+    [list,"Each monitor sends a copy to Incident digest."],
+    [list,"Each relay does not send its status to Incident digest."],
+    [list,"Each relay reads possibly from Incident digest."],
+    [list,"Each relay writes its form to Incident digest, which might send it to Survey relay."],
+    [list,"Each relay files a receipt in an unidentified area."],
+  ]) {
+    const source=stagedTopologySource([
+      "Protected relay contains Harbor broker, Wave relay, Wind relay, Survey relay and Incident digest.",...clauses,
+    ].join(" "));
+    const inventory=stagedInventory(source,{groups:["Protected relay"],nodes:
+      ["Harbor broker","Wave relay","Wind relay","Survey relay","Incident digest"].map(name=>[name,1])});
+    const batches=stagedLinkBatches(source,inventory), witness=source.units.at(-1)[0];
+    const unit=batches.flat().find(({id})=>id===witness);
+    assert.ok(unit?.unresolvedReference,clauses.join(" "));
+    assert.deepEqual(unit.arrows,[]);
+    assert.ok(stagedSourceReview(inventory,batches).unresolved.some(({id})=>id===witness));
+    assert.throws(()=>stagedLinks(inventory,[unit],{connections:[["Wave relay","Incident digest",witness]]},{named:true}),
+      /Clarify the referenced components/);
+  }
 });
 
 test("a mixed copy requirement keeps verified supply separate from model proposals",()=>{
