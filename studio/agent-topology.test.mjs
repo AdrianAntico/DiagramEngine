@@ -452,6 +452,26 @@ test("counted passive destinations resolve a unique same-paragraph pair",()=>{
   assert.equal(batches.flat().find(({id})=>id===3).closed,true);
 });
 
+test("an explicitly named relative subject can introduce a pair",()=>{
+  const members=["Shift register","Review dispatch","Weekend route","Night route","Crew packet"];
+  const resolve=clause=>{
+    const source=stagedTopologySource(clause+" Both routes feed Crew packet.");
+    const inventory=stagedInventory(source,{nodes:members});
+    return stagedLinkBatches(source,inventory).flat().find(({id})=>id===2);
+  };
+  const matched=resolve("Shift register feeds Review dispatch, which schedules Weekend route and Night route.");
+  assert.deepEqual(matched.arrows,[[3,5,"directed"],[4,5,"directed"]]);
+  for (const ambiguous of [
+    "Shift register might feed Review dispatch, which schedules Weekend route and Night route.",
+    "Shift register feeds Review dispatch, which can schedule Weekend route and Night route.",
+    "Shift register feeds Review dispatch, which schedules Weekend route or Night route.",
+  ]) {
+    const unit=resolve(ambiguous);
+    assert.ok(unit.unresolvedReference,ambiguous);
+    assert.deepEqual(unit.arrows,[]);
+  }
+});
+
 test("unproved both references preserve ambiguity and refuse invented members",()=>{
   const requirePair="Asset register identifies a replacement for both pumps.";
   const archivedPair=[
@@ -556,6 +576,12 @@ test("provider endpoint names are exact and remain bound to a single source requ
   const prompt=JSON.parse(stagedLinksPrompt(inventory,batch).split("\n").at(-1));
   assert.deepEqual(prompt.requirements.map(([, ,eligible])=>eligible),[["Intake","Queue"],["Archive","Intake"]]);
   assert.deepEqual(stagedLinks(inventory,batch,{connections:[["Queue","Intake",1]]},{named:true}).rows,[[1,2]]);
+  assert.deepEqual(stagedLinks(inventory,batch,{connections:[["Queue","Intake","1"]]},{named:true}).rows,[[1,2]]);
+  for (const wrong of ["01","1.0"," 1",true,"2"])
+    assert.throws(()=>stagedLinks(inventory,batch,{connections:[["Queue","Intake",wrong]]},{named:true}),
+      /missing from its source requirement/);
+  assert.throws(()=>stagedLinks(inventory,batch,{connections:[["Queue","Archive","1"]]},{named:true}),
+    /missing from its source requirement/);
   assert.throws(()=>stagedLinks(inventory,batch,{connections:[["Queue","Archive",1]]},{named:true}),/missing from its source requirement/);
   assert.throws(()=>stagedLinks(inventory,batch,{connections:[["Queue","Intake",2]]},{named:true}),/missing from its source requirement/);
   for (const endpoint of ["queue","Queue ","Queue reader",1])

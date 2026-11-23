@@ -608,12 +608,17 @@ const namedContext=/^(?:identif(?:y|ies)|allocates?|prepares?|specif(?:y|ies)|pr
 
 function namedPair(sentence,objects) {
   if (!sentence) return [];
-  const [actor,left,right,...rest]=namedMentions(sentence,objects);
-  if (!right || rest.length || new Set([actor.node,left.node,right.node]).size!==3 ||
-      !/^(?:the)?$/i.test(sentence.slice(0,actor.start).trim()) ||
+  const mentions=namedMentions(sentence,objects);
+  if (mentions.length<3 || new Set(mentions.map(({node})=>node)).size!==mentions.length) return [];
+  const [actor,left,right]=mentions.slice(-3);
+  const leading=sentence.slice(0,actor.start).trim();
+  const wording=sentence.slice(actor.end,left.start).trim();
+  const relative=mentions.length>3;
+  if ((relative ? !relativeSubject.test(wording) || !unqualifiedSource(outsideNames(leading,objects)) :
+      !/^(?:the)?$/i.test(leading)) ||
       !endOfSentence.test(sentence.slice(right.end).trim()) ||
       !/^,?\s*and$/i.test(sentence.slice(left.end,right.start).trim())) return [];
-  const predicate=sentence.slice(actor.end,left.start).trim();
+  const predicate=relative ? wording.replace(relativeSubject,"").trim() : wording;
   if (!unqualifiedSource(predicate) || incompleteList.test(predicate) ||
       /^(?:rejects?|excludes?|denies?|ignores?|omits?|replaces?)$/i.test(predicate) ||
       !(/^[\p{L}]+$/u.test(predicate) || explicitCohortDirection(predicate))) return [];
@@ -805,7 +810,11 @@ export function stagedLinks(inventory,batch,proposal,{retained=false,named=false
   const linkRows=proposal.connections.map((row,i)=>{
     if (!Array.isArray(row) || row.length<3 || row.length>5)
       throw Error(`Connection ${i+1} needs two endpoints and its numbered source requirement.`);
-    const [sender,receiver,witness,...appearance]=row;
+    const [sender,receiver,citation,...appearance]=row;
+    // A provider may quote a decimal requirement number; identity must still
+    // refer to the exact reviewed clause. Internal proposals remain numeric.
+    const witness=named && typeof citation==="string" && /^[1-9][0-9]{0,3}$/.test(citation) ?
+      Number(citation) : citation;
     const unit=byRequirement.get(witness);
     const from=nodeNumbers ? nodeNumbers.get(sender) : sender;
     const to=nodeNumbers ? nodeNumbers.get(receiver) : receiver;
