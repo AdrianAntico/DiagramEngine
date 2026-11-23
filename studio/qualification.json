@@ -29,6 +29,11 @@
       "commit": "5ee643d0fb2e41b0dbf1249717dcede66cce49a3",
       "tree": "b070ef19ad86657c4493563df1a3bed0cc9fbac5",
       "scope": "Inventory short terminal review and complete offline path after explicit Assistant clarification"
+    },
+    {
+      "commit": "b2a54007964feb4c64bb28491b2b896b07326ba4",
+      "tree": "56dc3e5d0e903c8fc5af0bee52e1137591c1ca19",
+      "scope": "Fixed-frame routing comparison with pprof and an expanded native Office and standalone delivery witness"
     }
   ],
   "qualificationPolicy": {
@@ -53,11 +58,11 @@
   "priorityQueue": [
     {
       "capability": "ai-authoring",
-      "next": "Independent operators should complete a clarified prose brief and inspect a 100-object draft. A scripted exact clarification now completes the 27-object workflow without inference."
+      "next": "Preserve clause evidence and explicit inventory boundaries when packaging live model work. With the current changes the original 27-object task completes without intervention, while independent 25-, 50- and 100-object briefs still refuse."
     },
     {
       "capability": "image-reconstruction",
-      "next": "Repeat review with the frozen inventory scan, rotated phone captures, and dense open-head connectors. Separate observed user correction time from structure scores."
+      "next": "Improve observed shape containment and boundary detection on annotated scans and phone photographs. Keep source-pixel witness geometry and report text and directed links separately."
     },
     {
       "capability": "performance",
@@ -534,6 +539,6 @@
       "fresh-machine Windows installation",
       "independent blind artifact review"
     ],
-    "nextAction": "Benchmark captioned layouts on more independently selected dependency and architecture diagrams using the exact published frame. Extend reconstruction to photographed holdouts with independent annotations for routes, captions, and correction effort."
+    "nextAction": "Reduce live Assistant refusals without admitting unsupported relationships. Measure strict shape containment on independent scanned material and report how native Office rerouting handles adjacent editable text."
   }
 }

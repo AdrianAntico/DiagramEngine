@@ -77,7 +77,8 @@ async function verify() {
     });
     await writeFile(join(folder,"photo-preview.png"),Buffer.from(image,"base64"));
     await button("Use this diagram").press("Enter");
-    await page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("Reconstruction applied."));
+    await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine.Save()
+      .metadata.reconstruction?.rectification?.method === "bounded_photo_resize");
     const applied = await native(page);
     assert.deepEqual(applied.nodes,draft.nodes);
     await page.locator("#project-undo").press("Enter");
@@ -87,7 +88,7 @@ async function verify() {
     await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine.Save().nodes.length === 2);
     assert.deepEqual((await native(page)).nodes,applied.nodes);
     await button("Save project").press("Enter");
-    await page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("Saved"));
+    await page.waitForFunction(() => document.querySelector("#project-save-state").textContent === "Saved");
     const saved = JSON.parse(await readFile(project,"utf8"));
     assert.equal(saved.references[0].content,original.toString("base64"));
     const elapsedMs = Math.round(performance.now()-started);
