@@ -434,15 +434,21 @@ async function exportDialog() {
         if (response !== 1) return false;
         if (current.value !== value) throw Error("The project changed during export. Try again.");
         projectProgress("Preparing linked editable PowerPoint slides ...");
-        await exportPowerPoint(value, answer.filePath, undefined, "multiscale");
+        review = await exportPowerPoint(value, answer.filePath, undefined, "multiscale");
       }
-      if (review?.findings.length) {
+      if (review?.findings?.length) {
         const reminders = review.findings.slice(0, 4).map(item => item.message).join("\n");
         await dialog.showMessageBox(window, {
           type: "warning", buttons: ["OK"],
           message: "Check this publication before sharing",
           detail: reminders + "\n\nThe exported decision report is " + basename(review.reviewPath) + ".",
         });
+      }
+      if (review?.belowMinimum?.length) {
+        const {belowMinimum} = review;
+        const smallest = belowMinimum.reduce((first, next) => next.fitted < first.fitted ? next : first);
+        const pages = belowMinimum.length === 1 ? "1 linked slide has" : belowMinimum.length + " linked slides have";
+        return {warning: `${pages} text below the ${smallest.minimum} px design target (estimated minimum ${smallest.fitted.toFixed(1)} px). Check readability before sharing.`};
       }
     }
     else {

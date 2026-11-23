@@ -605,6 +605,9 @@ else:
     publication = ComposePublication(source, node=node)
 Export(publication, output, format="pptx")
 Export(publication, Path(output).with_suffix(".html"), mode="reader")
+if view == "multiscale":
+    index = publication["pages"][0]["metadata"]["publicationIndex"]
+    print(json.dumps(index.get("belowMinimum", []), allow_nan=False))
 `;
 
 export class PowerPointCanvasLimit extends Error {
@@ -623,7 +626,7 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
   const companions = [".diagram.json", ".slides.json"];
   if (view !== "single") companions.push(".html");
   if (qualityReview) companions.push(".review.json");
-  let findings;
+  let findings, belowMinimum;
   await publishPowerPoint(output, companions, async (work, staged) => {
     const input = join(work, "diagram.json");
     await writeFile(input, stringifyData(effective(value)));
@@ -637,7 +640,13 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
     // The packaged Electron executable can run the native compiler with its embedded Node.
     if (multiscale && process.versions.electron) options.env = {...process.env, ELECTRON_RUN_AS_NODE: "1"};
     try {
-      await runInterpreter("python", arguments_, options, interpreter);
+      const result = await runInterpreter("python", arguments_, options, interpreter);
+      if (view === "multiscale") {
+        belowMinimum = JSON.parse(result.stdout);
+        if (!Array.isArray(belowMinimum) || belowMinimum.some(item =>
+          !Number.isFinite(item?.fitted) || !Number.isFinite(item?.minimum) || item.fitted >= item.minimum))
+          throw Error("The publication did not report its fitted text sizes.");
+      }
     } catch (error) {
       const diagnostic = (error.stderr || error.message).slice(-4000);
       if (view === "single" &&
@@ -655,4 +664,5 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
     }
   });
   if (qualityReview) return {findings, reviewPath: output.replace(/[.]pptx$/i, ".review.json")};
+  if (belowMinimum?.length) return {belowMinimum};
 }

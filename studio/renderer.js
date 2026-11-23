@@ -347,7 +347,10 @@ async function projectAction(name, recentPath) {
     if (exporting) status("Choose where to export the diagram.");
     const args = building ? [name === "review-build"] : name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
     const done = await window.studio[building ? "build" : name](...args);
-    if (exporting) status(done ? "Diagram exported." : "Export cancelled.");
+    if (exporting) {
+      status(done ? "Diagram exported." : "Export cancelled.");
+      if (done?.warning) byId("workspace-alert").textContent = done.warning;
+    }
     if (opening && !done) status("Open cancelled.");
     if ((name === "new" || name === "newSample") && done) {
       showDiagram();
