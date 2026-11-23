@@ -1,5 +1,7 @@
 # Diagram Studio backlog
 
+**Suspended on November 22, 2026.** The priorities and experiments below preserve the engineering handoff. Reopen them only on an explicit Studio assignment. [Frozen build, evidence and restart procedure](../docs/architecture/DIAGRAM-STUDIO-FROZEN-STATE.md)
+
 The [standalone release decision and continuation](../docs/qualification/STUDIO-FINAL-RELEASE.md) records the Windows candidate, the seven remaining essential gaps and the independent acceptance work.
 
 The active [competitive core-quality ledger](QUALITY-LEDGER.md) records concrete rendered weaknesses, verified improvements and the next engineering work.

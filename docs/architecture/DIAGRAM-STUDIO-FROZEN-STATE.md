@@ -1,0 +1,75 @@
+# Frozen Diagram Studio for Windows
+
+**Maintenance only, effective November 22, 2026.** The last standalone Windows build is preserved for supervised private use. Developing the R and Python packages, their public APIs, native formats, publication tools and MCP remains active. A new explicit Studio assignment is required to change or replace the frozen application.
+
+## Restore the application
+
+The private release holds the portable Windows x64 distribution, its exact build inputs and verification records. The existing installation and its shortcuts were retained. [Download the frozen checkpoint](https://github.com/AdrianAntico/DiagramEngine/releases/tag/diagram-studio-frozen-2026-11-22)
+
+| Identifier | Frozen value |
+|---|---|
+| Annotated source tag | `diagram-studio-frozen-2026-11-22` |
+| Commit used to build the installed application | `e33ea8c50267a6e7e3572ccd9cdb6d992f1c0675` |
+| Source tree | `cf1603edf83f04729c4650721561e1831914e8a1` |
+| Qualification checkpoint | `b89e2881c9112d40a1ac293beb33f57374ee2980`, tree `f087b9225651192369ab3b24124701fbde7ea6ab`. Its four changes from the build are qualification and documentation files. |
+| Windows app | Studio manifest 0.1.0. Windows executable file and product version 45.3.2 identifies Electron. |
+| Runtime | Electron 45.3.2, Chromium 156.0.8078.100, embedded Node 24.22.2, Python 3.12.10, R 4.5.2, both DiagramEngine packages 8.0.0. |
+| Installed executable | `%LOCALAPPDATA%\Programs\DiagramEngine Studio - Professional Authoring\DiagramEngine Studio.exe` |
+| Windows distribution | `diagram-studio-windows-x64.tar.gz`, SHA-256 `2ce27457a1ca98323d9f71b31b73bc310df962faef15c93f2d4cea8e2bdfb804` |
+
+1. Download the private Windows distribution. Compare `(Get-FileHash .\diagram-studio-windows-x64.tar.gz -Algorithm SHA256).Hash` with the digest above.
+2. In a **new empty directory**, run `tar.exe -xf C:\path\to\diagram-studio-windows-x64.tar.gz`. Start `.\DiagramStudio\DiagramEngine Studio.exe`. Keep the entire directory together, including `resources\app` and `resources\runtime`. A user-level installation in a new location can also be made with the bundled `install-studio.cmd`. Its destination must be unused.
+3. On the original workstation the Start menu entry is `Programs\DiagramEngine Studio.lnk` and the existing taskbar pin is named `Electron.lnk`. Both resolve directly to the executable above. On another workstation, create shortcuts to the executable in the restored location. Open a copy of an existing `.destudio` to verify the restoration. User-authored projects, recovery data, provider credentials and profile settings belong to their owners and are outside the portable archive.
+
+## Architecture and maintenance boundary
+
+| Area | Authority at the freeze |
+|---|---|
+| Native document | `schema.json`, the R/Python packages and the shared model/kernel define typed nodes, edges, port attachments, group-relative geometry, styles, finite numeric values and validation. Integer and string identities stay distinct. Manual geometry persists through Save/Open. [Native contract](../CONTRACT.md) |
+| Visual interaction | React 19.2.8 and React Flow 12.11.2 provide the editor canvas, handles, selection and manipulation. Dagre 3.1.1 and ELK 0.12.1 support explicit arrangement. The shared browser runtime is bundled into both native packages and into Studio. The Electron main process, preload and renderer own desktop dialogs, project I/O and the shell. Embedding uses the same editor with host-owned identity, persistence and save acknowledgments. [Architecture](../ARCHITECTURE.md) · [Host contract](../../studio/HOST.md) |
+| Projects and history | A `.destudio` retains the native base, visual operations, source, references and revision. The renderer and native host validate edits. The saved, content-addressed journal retains a bounded window around the undo cursor. Recovery checks the stored file identity before replacing it. Test from a **copy** to keep the user's source and prior recovery state. [Persistence](../../studio/project.mjs) · [History format](../../studio/project-history.mjs) |
+| Assistant | DiagramEngine owns source-grounded plans, validation, preview, revision checks and explicit Apply. Optional model requests go through the bundled AWGenAI 0.2.0 service and an explicitly configured provider. Its installed provenance identifies AnalyticsWorkstation commit `d079c7c8aa5322aa91fd5f6a33533d5d134d640b`, tree `79f4a762a42efcb45a142d88f69d7f08f475745f`. The renderer receives no provider credentials. Local inference also needs an available service and suitable model weights. Ordinary editing and publication work offline. [AW integration](AW-DUAL-HOST.md) · [Assistant contract](../../studio/AGENT.md) |
+| Reconstruction | A pasted or loaded reference is retained. The native pipeline proposes editable objects, renders a draft and evaluates bounded repairs. Region review can adopt a measured outline as an editable polygon. Optional local vision advice and external-agent handoff are separate from deterministic recognition. The user reviews uncertain edges and explicitly adopts a result. [Reconstruction workflow](../../studio/README.md#reconstruct-from-a-reference) |
+| Publication | SVG, direct vector PDF and an offline HTML reader use native geometry. PowerPoint uses editable Office shapes and connectors where supported and preserves the original model in its companion data. The final Office witness edited text, moved a group and reattached a connector through close and reopen. PowerPoint edits do not update the embedded original. [PowerPoint contract](../POWERPOINT.md) · [Publication evidence](../qualification/STUDIO-FINAL-RELEASE.md) |
+| Motion | The first-party extension operates on the same native objects. It owns timelines, keyframes, playback, constraints and evaluation. Reader/editor controls initialize on demand. MP4 output requires a separately supplied encoder. [Motion boundary](../qualification/MOTION-EXTENSION.md) · [User/API guide](../MOTION.md) |
+
+Backend work may continue on `main`, including typed API usability, layout and routing, serialization, R/Python parity, scientific precision, visual quality, publication and agent workflows. The tag and portable build pin Studio and all shared runtime bytes it ships. Backend work should use independent package installs and the affected backend tests. Updating a shared source file on `main` does not redeploy the Windows application. Keep the pinned release assets, installed directory and shortcuts out of routine backend builds. The browser host remains a supported interface for native consumers. A future interactive 3D view is an architectural idea only. Its scope, projection, native editability and export contracts would require a separate decision.
+
+## Qualification and stopped research
+
+The general 8+ release decision remains **HOLD**. Six of thirteen essential dimensions reached 8. Independent Product-Ready 10 certification remains unearned. The numerical scores are frozen at the qualification checkpoint. [Dated release decision](../qualification/STUDIO-FINAL-RELEASE.md) · [16-dimension ledger at qualification](https://github.com/AdrianAntico/DiagramEngine/blob/b89e2881c9112d40a1ac293beb33f57374ee2980/studio/qualification.json)
+
+| Score | Capabilities |
+|---|---|
+| 8/10 | Native authoring, manual editing, large-diagram usability, publication, R/Python parity, reliability. Motion also scored 8 as an advanced capability. |
+| 7/10 | Layout, typography, connector routing, AI authoring, conversational editing, performance and user experience. |
+| 6/10 | Unfamiliar image reconstruction and competitive standing. |
+
+Unfamiliar scans recovered 20 of 37 shape locations, two of 33 exact labels and zero of 37 directed links. Three frozen prose requests yielded zero accepted first drafts. Clarification recovered complete topology on some tasks. Dense one-page layouts can still have small type and shared routing corridors. Fresh-process recovery and repeated editing were measured; full-workday use, unaided professional first use, blind editorial review and a separate clean Windows machine remain outstanding. Keep the failed inputs and oracles for future comparative work. The historical Studio backlog is suspended. [Qualification details](../qualification/STUDIO-FINAL-RELEASE.md) · [Historical backlog](../../studio/BACKLOG.md)
+
+## Rebuild and verify
+
+For the offline path, download `REBUILD.md`, `archive-sha256.json`, `installed-files.sha256.json`, `rebuild-frozen.cjs` and both `.tar.gz` build archives from the private release into one folder. Use the SHA-256 values in the signed-in release view to check the downloads. The offline input archive is `diagram-studio-offline-build-inputs.tar.gz`, SHA-256 `da440536b672c60e8c23f75592ed652fab30ac5131f210376a21822a18cf2941`. It contains the build source, exact wheel, locked JavaScript packages, Node 24.18.0 and provider provenance. The preserved Windows archive supplies the installed native interpreters, packages and AWGenAI. The build recreates the browser and Electron bundles from source and compares the result with the full Windows distribution. See `dependency-versions.json` for the 21 Python distributions, 69 R packages and both Windows JavaScript dependency sets. [Offline rebuild instructions](https://github.com/AdrianAntico/DiagramEngine/releases/download/diagram-studio-frozen-2026-11-22/REBUILD.md)
+
+The bounded offline rebuild ran from the archived inputs on Windows x64. All **9,763 files** in the restored application and all **9,763 files** in the rebuilt application matched the installed bytes by SHA-256, with zero missing or additional files. The five regenerated editor/kernel/schema/style/notice assets also matched their paired native copies. The release file `archive-sha256.json` has SHA-256 `a1125db35edbf604aa892f50d466016d8021c31dc4baec3f42eeb555557b2e3b`. This verifies the packaged application and its pinned dependencies on the original workstation. Separate clean-machine acceptance remains open.
+
+For a Windows source build with access to the pinned npm artifacts, use an isolated checkout of the source tag. These commands expect the portable build previously extracted alongside the checkout. They use its matching native runtimes. Change the paths to match the restore location. The destination must be new.
+
+```powershell
+git clone --branch diagram-studio-frozen-2026-11-22 --single-branch https://github.com/AdrianAntico/DiagramEngine.git studio-frozen-src
+Set-Location studio-frozen-src
+git rev-parse HEAD 'HEAD^{tree}'
+node studio/build-windows.mjs ..\studio-rebuilt ..\DiagramStudio\resources\runtime
+node studio/verify-runtime.mjs ..\studio-rebuilt\resources\runtime ..\studio-rebuilt\resources\app\dist\runtime.js
+```
+
+The pinned root and Studio lockfiles control JavaScript dependencies. Use the exact toolchain supplied with the offline build for preserving bytes. The portable folder already contains both interpreters, their installed packages and Electron. Microsoft Office is required for testing actual PowerPoint interaction. Its installation and license are external. Model weights and the optional Motion video encoder are likewise external to this Windows distribution.
+
+The freeze smoke test opened an existing native project in the installed Electron app, added a fifth shape, undid and redid the edit, saved, and reopened the exact state in a second independent process. Its HTML reader reproduced the native document offline. The deck contained five editable shapes, three native connectors and six matching endpoint attachments. Both installed backends independently generated and reopened the diagram and read the other language's native result. For a manual replay, use fresh profile and output directories, open a **copy** of a project, repeat those operations, and inspect the reopened reader and PowerPoint connector targets. For a bounded scripted replay, extract `diagram-studio-freeze-checks.tar.gz` from the private release and follow `smoke/README.md`. The archive includes the exact starting project, drivers and independently inspected outputs. The tagged source also contains `studio/verify-common-workflows.cjs` and `studio/verify-paper-exports.cjs`, which use Playwright and a private temporary profile.
+
+## Evidence and resumption
+
+- Private GitHub holds the source tag, qualification checkpoint, Windows release, runtime dependencies and offline build materials. The workstation freeze evidence is under `%USERPROFILE%\Documents\DiagramEngine-evidence\studio-freeze-2026-11-22`. The `build`, `smoke` and `inventory` directories hold the manifests, installed-workflow transcripts and local worktree preservation respectively.
+- The previous qualification is under `%USERPROFILE%\Documents\DiagramEngine-evidence\final-product-closure`. Start with `RELEASE.md` and `acceptance-kit\README.md`. The kit holds 61 hashed files including native examples, blind authoring briefs and oracles, Office evidence and measured outputs.
+- Reconciliation covered 285 linked worktrees in two DiagramEngine Git databases. The campaign checkout was clean at the qualification checkpoint. No subsequent application or backend implementation was identified. Historical local work is preserved separately under `inventory`: 204 off-main commit identities (176 confirmed patch-equivalent to published work), four additional reflog-only commits, and 54 tracked edits plus 60 untracked files across 14 older worktrees. Their originals remain in place. Use `inventory/README.md`, `local-experiments.bundle` and `historical-reflog.bundle` from a fresh private clone if recovery is necessary. These local research archives are separate from the remote release.
+- On a new **explicit Studio assignment**, fetch the private tag, verify its peeled commit and tree against the table, restore the portable folder and run the frozen smoke workflow first. Create a new worktree from the tag. Review subsequent backend changes with `git log diagram-studio-frozen-2026-11-22..origin/main -- R python js inst schema.json` before selecting any of them. Exercise native projects, both languages, save/reopen and editable export against a separate candidate. Publish any approved successor under a new identity and retain this tag and release.

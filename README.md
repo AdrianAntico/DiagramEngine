@@ -6,6 +6,8 @@ Build technical diagrams in **R or Python**, refine them in the native visual ed
 
 The [bilingual gallery](#current-gallery) includes the source for this architecture and examples of flowcharts, compound layouts, and projected scenes. Shapes, groups, labels, and connectors remain native diagram objects.
 
+The standalone Windows application is in maintenance-only status. DiagramEngine’s R and Python packages remain in active development. [Frozen Studio build, installation and resumption](docs/architecture/DIAGRAM-STUDIO-FROZEN-STATE.md)
+
 [Start in R or Python](#quick-start) · [Open Studio](studio/README.md) · [Reconstruct a reference](studio/README.md#reconstruct-from-a-reference) · [Editable PowerPoint](docs/POWERPOINT.md) · [API reference](docs/API.md) · [Verification and limits](studio/ACCEPTANCE.md)
 
 On Windows, double-click **Start Diagram Studio.cmd** at the checkout root. Add a first shape, start from a template, or open a reference image from the blank canvas. An editable example is available under **File → New from sample**. [Windows setup](studio/README.md#start-from-a-windows-checkout) · [Hands-on evaluation](studio/EVALUATION.md)

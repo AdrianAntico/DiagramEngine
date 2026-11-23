@@ -4,6 +4,8 @@ Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shap
 
 [Start from a Windows checkout](#start-from-a-windows-checkout) · [Try the one-week evaluation](EVALUATION.md) · [Manual authoring](MANUAL-AUTHORING.md) · [Layers and shape libraries](ADVANCED-AUTHORING.md) · [Windows acceptance](ACCEPTANCE.md)
 
+The frozen Windows build is the reference for maintenance and restoration. DiagramEngine backend development continues independently. [Install or reproduce the frozen release](../docs/architecture/DIAGRAM-STUDIO-FROZEN-STATE.md)
+
 ## Start from a Windows checkout
 
 From a private DiagramEngine checkout on Windows with Node.js 22.12 or newer, its bundled npm, and Python 3.11 or newer:

@@ -30,7 +30,7 @@ For Studio reconstruction, use the staged request and the public R or Python API
 
 Use [agent visual review](docs/AGENT-VISUAL-REVIEW.md) to import local source evidence, render a fitted PNG and SVG, inspect typed findings and verify native refinements before publishing.
 
-For Studio work, follow the prioritized [engineering backlog](studio/BACKLOG.md) and its workstation verification constraints.
+The standalone application is frozen. Backend work continues in R, Python, the shared kernel and MCP. Keep the installed Studio release and pinned assets intact. Resume Studio work only on a new explicit assignment, using the [frozen-state record](docs/architecture/DIAGRAM-STUDIO-FROZEN-STATE.md) and the historical [engineering backlog](studio/BACKLOG.md).
 
 ## DiagramEngine publication
 
