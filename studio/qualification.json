@@ -54,6 +54,11 @@
       "commit": "88ca522650730980c2207fe92078fcb6398ce357",
       "tree": "ef639d0c44a097ac86043d9e50e6678f58a30b54",
       "scope": "Selected-object editing, 200-node mixed recovery, imported titles and contour-safe diamond typography"
+    },
+    {
+      "commit": "ceae20226955abcbd47327e03a5f976a43939374",
+      "tree": "cdad83a9807b7323493b28ead11cd6460dc9fc2f",
+      "scope": "Qualified review cues on original scans, 200-node scoped editing and byte-identical Motion MP4 in both native hosts"
     }
   ],
   "qualificationPolicy": {
@@ -78,7 +83,7 @@
   "priorityQueue": [
     {
       "capability": "ai-authoring",
-      "next": "Carry evidence across explicit adjacent references, then repeat 25-object and larger independent live authoring with separately recorded topology omissions."
+      "next": "Ground explicit paired references without inventing links, requalify the unchanged acoustics brief, then revisit the independently authored 100-object brief."
     },
     {
       "capability": "image-reconstruction",
@@ -261,9 +266,10 @@
       "id": "large-diagram-usability",
       "readiness": 8,
       "requiredBehavior": "Stay navigable and editable across large grouped and ungrouped documents with bounded work.",
-      "measuredShortcomings": "Explore Groups verified at 500 objects. Dense ungrouped discovery and long interaction sequences remain unqualified.",
+      "measuredShortcomings": "The installed app opened, navigated, traced, edited and saved grouped diagrams from 50 to 500 objects and reopened the exact 500-object project in a fresh process. Ungrouped discovery and prolonged sessions remain unqualified.",
       "evidence": [
-        "docs/qualification/STUDIO-ROAD-TO-10.md"
+        "docs/qualification/STUDIO-ROAD-TO-10.md",
+        "docs/qualification/STUDIO-CLOSURE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent navigation and targeted editing of unfamiliar large graphs.",
@@ -286,7 +292,7 @@
       "id": "ai-authoring",
       "readiness": 7,
       "requiredBehavior": "Turn unfamiliar requirements into correct, editable complex diagrams with inspectable assumptions.",
-      "measuredShortcomings": "Independent Tide exact at 25 objects and 30 links. Repair at 50 objects reached 57/63 links with no extras; acoustics at 51 reached 58/64, with five group title suffix differences. The independent 100-object case remains incomplete.",
+      "measuredShortcomings": "Independent Tide completed all 25 objects and 30 directed links. Repair completed all 50 objects and 63 directed links. Acoustics recovered all 51 objects and exact group roles, with 58/64 directed links and no extras. The independent 100-object case remains incomplete.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-CONTINUOUS.md",
@@ -297,7 +303,7 @@
         "200-object prose workload refuses before inference under the 100-object and 160-connection limits",
         "The 100-object single-frame preview clips ten labels at 800 × 520"
       ],
-      "independentGaps": "A held-out 27-object maintenance brief reached connection review after exact inventory recovery. Broader semantic inference, unaided draft review and completion after clarification remain open.",
+      "independentGaps": "Live local results are available on frozen briefs. Broader semantic inference, unaided draft review and completion after clarification remain open.",
       "priority": {
         "severity": 5,
         "userValue": 5,
@@ -311,7 +317,7 @@
         "local-provider",
         "frozen-intent-oracles"
       ],
-      "nextExperiment": "Validate a user clarify-and-retry workflow with model-independent exact declarations. Preserve literal names and native identity. Report operator time and whether the second request produces all 24 expected links.",
+      "nextExperiment": "Resolve missing paired references against exact adjacent evidence and rerun a larger independent live draft. Keep missing links and exact group assignments visible.",
       "status": "in-progress"
     },
     {
