@@ -1,5 +1,7 @@
 # Diagram Studio acceptance
 
+The [current release assessment](../docs/qualification/STUDIO-FINAL-RELEASE.md) covers the installed application, held-out results, regressions, and clean-machine and human acceptance procedures.
+
 [Product experience](PRODUCT-EXPERIENCE.md) covers the current packaged Windows startup, manual authoring, viewport, and image-draft changes.
 
 ## Desktop workspace

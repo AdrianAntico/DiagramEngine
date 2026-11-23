@@ -69,6 +69,11 @@
       "commit": "ea5a5b83103f6b00ed1a1b55ad626851663267da",
       "tree": "cf1ea7937bb3f5561547266be353275d74e5896c",
       "scope": "Exact live 51-object authoring, measured skew-paper attachments and installed repeated history and recovery"
+    },
+    {
+      "commit": "61052e5a47069e2c8ec7b6a43d49e510ddd7501e",
+      "tree": "cb7b89040e669bc56f00eed954b8c7180f73c886",
+      "scope": "Measured paper outlines, protected source clarification, shared graph records and durable Undo recovery"
     }
   ],
   "qualificationPolicy": {
@@ -93,19 +98,19 @@
   "priorityQueue": [
     {
       "capability": "ai-authoring",
-      "next": "Retain independently named relative handoffs, then resolve counted local roles with explicit evidence. The 100-object live workflow is the next authoring gate."
+      "next": "Evaluate a source-evidenced structured ownership and relation proposal on independently frozen briefs. Track first delivery, explicit clarification and assisted manifest separately."
     },
     {
       "capability": "image-reconstruction",
-      "next": "Measure four-sided open paper contours and freehand target heads separately. Preserve source paint and qualify each stage on frozen writers."
+      "next": "Qualify a different perception approach with row-local evidence and prospective scan/photo oracles for text, endpoints and direction. Retain assisted correction and the reference."
     },
     {
       "capability": "performance",
-      "next": "Measure a longer representative authoring session including real frame presentation and accountable heap retention. The scoped 200-node functional cycle is verified."
+      "next": "Measure presented-frame latency and workday post-GC behavior independently on representative professional documents."
     },
     {
       "capability": "competitive-standing",
-      "next": "Exercise independent human construction and revisions on unfamiliar tasks. The frozen six-node approval edit and persistence comparison is verified in both actual editors."
+      "next": "Repeat a matched modify, reopen and publish task with blind artifact review where an independent evaluator is available."
     }
   ],
   "activeExperiments": [
@@ -147,9 +152,10 @@
       "id": "native-authoring",
       "readiness": 8,
       "requiredBehavior": "Create, edit, undo, reopen and publish ordinary diagrams without leaving native objects.",
-      "measuredShortcomings": "Installed authoring and grouped navigation are verified. Complex user-led workflows remain unmeasured.",
+      "measuredShortcomings": "The final installed build created a four-node, three-connector template and preserved typed editing, history and fresh-process reopen.",
       "evidence": [
-        "docs/qualification/STUDIO-ROAD-TO-10.md"
+        "docs/qualification/STUDIO-ROAD-TO-10.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent manual completion across mixed domains.",
@@ -171,10 +177,11 @@
       "id": "manual-editing",
       "readiness": 8,
       "requiredBehavior": "Select and edit objects, ports, groups and routes with predictable focus and history.",
-      "measuredShortcomings": "Installed Studio completed the frozen draw.io branch caption edit, history and exact reopen with named diamond attachments. Relative human effort is unmeasured.",
+      "measuredShortcomings": "Fourteen installed Studio UI actions changed a node style and connector arrowhead, with exact document Undo/Redo and independent process reopen. The diagrams.net six-link branch witness retains endpoints.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent mouse and keyboard authoring with errors and time.",
@@ -196,10 +203,11 @@
       "id": "layout",
       "readiness": 7,
       "requiredBehavior": "Arrange dense and nested diagrams with clear hierarchy, compact geometry and retained authored intent.",
-      "measuredShortcomings": "Linked pprof raised minimum fitted text from 15.13 to 18.23 px using seven views. A fixed-frame World Dynamics detail retained its page and fell from 77 to 42 crossings.",
+      "measuredShortcomings": "A linked five-page A4 pprof publication retained 18 valid internal links and its exact original appendix. At 800 × 520 the fixed Recovery network baseline measured 6.65 px minimum type and one nonincident crossing; Graphviz neato reached 9.98 px and zero. Wide prose drafts still waste space.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Rendered expert review of unusual groups and mixed authored routes.",
@@ -221,10 +229,11 @@
       "id": "typography",
       "readiness": 7,
       "requiredBehavior": "Produce readable labels and captions at declared publication dimensions with stable, reversible changes.",
-      "measuredShortcomings": "The framed pprof and World Dynamics linked publications exceeded 16 fitted px. The imported decision diamond now keeps a one-line label at authored 14 px, and a genuine 7.4 px shortfall warns in Studio.",
+      "measuredShortcomings": "Direct A4 export measured the 7.7 pt fitted pprof source and offered linked detail. Derived note ink clipping fell from 2/6 lines to 0/6 on pprof and 4/14 to 0/11 on a different CPython help note. Single-frame dense text still falls below target.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent typography review across screen, PDF and Office.",
@@ -246,12 +255,13 @@
       "id": "connector-routing",
       "readiness": 7,
       "requiredBehavior": "Keep endpoints attached, avoid obstacles, and keep captions legible without overriding manual paths.",
-      "measuredShortcomings": "Fixed-frame pprof retains 15 crossings at 10.28 fitted px. The linked alternative has zero crossings across seven views. A separate World Dynamics detail retains 42 crossings.",
+      "measuredShortcomings": "The fresh derived relationship page exposes the arrowheads and keeps labels visible above sibling wires. Dense paths still share corridors. A fixed single-frame pprof comparison retained 15 crossings, and the previous World Dynamics detail retained 42.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "tests/publication_caption_attachment.mjs",
         "studio/QUALITY-LEDGER.md",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [
         "Unrelated crossings remain in the fixed-frame and dense folded examples. Desktop Office may route across neighboring text after manual reattachment."
@@ -279,7 +289,8 @@
       "measuredShortcomings": "The installed app opened, navigated, traced, edited and saved grouped diagrams from 50 to 500 objects and reopened the exact 500-object project in a fresh process. Ungrouped discovery and prolonged sessions remain unqualified.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent navigation and targeted editing of unfamiliar large graphs.",
@@ -302,18 +313,19 @@
       "id": "ai-authoring",
       "readiness": 7,
       "requiredBehavior": "Turn unfamiliar requirements into correct, editable complex diagrams with inspectable assumptions.",
-      "measuredShortcomings": "Frozen briefs with 25, 50 and 51 objects reached exact typed inventories, memberships and 30, 63 and 64 directed links with no human corrections. The 100-object brief retained its full inventory, but independent role combinations remain unsupported.",
+      "measuredShortcomings": "First attempts on three independently frozen briefs refused. Confirmed theatre, museum and Bus regressions recovered 25, 13 and 124 directed links. Each required one source clarification. Museum title extraction retained the audience clause. A repeated 51-object trial refused ungrounded direction.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-CONTINUOUS.md",
         "tests/fixtures/studio-live-authoring.mjs",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [
         "200-object prose workload refuses before inference under the 100-object and 160-connection limits",
         "The 100-object single-frame preview clips ten labels at 800 × 520"
       ],
-      "independentGaps": "Live local results are available on frozen briefs. Broader semantic inference, unaided draft review and completion after clarification remain open.",
+      "independentGaps": "No autonomous first delivery on the touring, museum and rental briefs. The last holdout invented a title group in the provider response and missed a refund handoff. Studio refused before Apply.",
       "priority": {
         "severity": 5,
         "userValue": 5,
@@ -327,16 +339,17 @@
         "local-provider",
         "frozen-intent-oracles"
       ],
-      "nextExperiment": "Retain named relative handoffs and source-bounded counted sets. The 100-object offline benchmark now has 35 exact source-proven links of 124. The live workflow remains unqualified.",
+      "nextExperiment": "Evaluate a source-evidenced structured ownership and relation proposal on independently frozen briefs. Track first delivery, explicit clarification and assisted manifest separately.",
       "status": "in-progress"
     },
     {
       "id": "conversational-editing",
       "readiness": 7,
       "requiredBehavior": "Apply focused requests atomically to existing diagrams and make ambiguity reviewable.",
-      "measuredShortcomings": "Focused examples pass. Long sessions and complex conflicting edits are underqualified.",
+      "measuredShortcomings": "The installed clarification UI preserved the live document until Apply and supported exact Undo/Redo. An ambiguous referent can be made explicit. Broad multi-turn recovery and conflicting instructions remain unqualified.",
       "evidence": [
-        "docs/qualification/STUDIO-ROAD-TO-10.md"
+        "docs/qualification/STUDIO-ROAD-TO-10.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent multi-turn edits with identity, selection and exact history checks.",
@@ -359,13 +372,14 @@
       "id": "image-reconstruction",
       "readiness": 6,
       "requiredBehavior": "Recover editable topology, content and visual structure from unfamiliar references with honest ambiguity review.",
-      "measuredShortcomings": "Six of thirteen held-out scanned shapes matched positions and zero held-out directed links matched. Packaged review exposed two distinct original crops on the development scan, with no automatic additions.",
+      "measuredShortcomings": "Across five frozen CTU scans 20/37 locations matched among 25 proposals, up from 14/37 among 19. Only 2/33 labels and 0/37 directions matched. Four photographic holdouts produced 2/34 locations, zero exact labels and 0/21 directed links. Three photos refused. Two explicitly confirmed outlines survived fresh reopen.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/INCREMENTAL-RECONSTRUCTION.md",
         "docs/qualification/STUDIO-CONTINUOUS.md",
         "tests/fixtures/reconstruction-benchmark/structural-cases.json",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [
         "batch-release-states still withholds five crossing-dependent directed links until manual confirmation",
@@ -386,17 +400,18 @@
         "installed-python",
         "headless-chrome"
       ],
-      "nextExperiment": "Develop a measured four-sided paper contour from the source ink and test unboxed writing as a negative. Separately validate freehand open-V heads before wall association. The measured skew-side association is verified on the synthetic witness.",
+      "nextExperiment": "Qualify a different perception approach with row-local evidence and prospective scan/photo oracles for text, endpoints and direction. Retain assisted correction and the reference.",
       "status": "in-progress"
     },
     {
       "id": "motion",
       "readiness": 8,
       "requiredBehavior": "Author, preview, edit and export coherent native multi-mechanism animation with deterministic evaluation.",
-      "measuredShortcomings": "Nested native gantry preserved three typed links and exact samples. Optional explicit FFmpeg produced byte-identical R/Python 8-frame H.264 video. Automatic target-follow camera remains open.",
+      "measuredShortcomings": "Both release runtimes exported an identical eight-frame 480 × 270 H.264 optical gantry segment. Decoded frames and payload hashes match. The encoder is an explicit optional dependency.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent mechanism operation and exports under sustained editing.",
@@ -419,10 +434,11 @@
       "id": "publication",
       "readiness": 8,
       "requiredBehavior": "Export legible SVG, PDF, HTML and editable PowerPoint with geometry and connector attachments intact.",
-      "measuredShortcomings": "Independent native books, linked SVG and vector PDF and editable Office slides passed. External PowerPoint rerouting can still cross a neighboring shape after editing.",
+      "measuredShortcomings": "Installed PDF export, vector contours, A4 small-label warnings, five searchable linked pages, 18 validated destinations and offline HTML reader passed. Actual Office 16 text/group/connector editing and fresh reopen preserved the source archive. Some Office reroutes need manual refinement.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent manual native edits and publication review at declared dimensions.",
@@ -445,9 +461,10 @@
       "id": "r-python-parity",
       "readiness": 8,
       "requiredBehavior": "Maintain equivalent public typed authoring, persistence and reconstruction for the shared native document model.",
-      "measuredShortcomings": "Existing parity evidence covers core paths. New fixes require paired installed unchanged-field and exact-value checks.",
+      "measuredShortcomings": "Installed R/Python reconstructed the exact source for confirmed authoring and assisted outlines. Both emitted identical Motion MP4 bytes. The same browser runtime hash ships in both packages and Studio.",
       "evidence": [
-        "docs/qualification/STUDIO-ROAD-TO-10.md"
+        "docs/qualification/STUDIO-ROAD-TO-10.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Broader independent authored round trips across packages and platforms.",
@@ -470,10 +487,11 @@
       "id": "performance",
       "readiness": 7,
       "requiredBehavior": "Keep editing responsive with bounded latency and memory across realistic dense working sessions.",
-      "measuredShortcomings": "Three installed workloads at 50, 100 and 200 nodes passed 10, 8 and 8 mixed cycles with exact cancellation, save and recovery. The 200-node median edit-to-model time was 7.45 ms. Post-checkpoint renderer private memory stayed above initial in all three. Longer workday memory attribution remains open.",
+      "measuredShortcomings": "Five matched 200-node saves fell from 582 to 223 ms median; open+history from 639 to 343 ms. Renderer post-GC heap in eight cycles increased 1.07 MiB vs 6.58 MiB. UI Undo/Redo increased approximately 10–12 ms. Workday and presented-frame latency remain pending.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Matched before/after professional workloads with repeated frame and memory measurements.",
@@ -489,17 +507,18 @@
         "bounded-headless-electron",
         "matched-workloads"
       ],
-      "nextExperiment": "Compare exact compact persisted history and record attributable heap behavior in repeated workflows. The 200-node project retained four durable actions occupying 2.84 MB before formatting.",
+      "nextExperiment": "Measure presented-frame latency and workday post-GC behavior independently on representative professional documents.",
       "status": "open"
     },
     {
       "id": "reliability",
       "readiness": 8,
       "requiredBehavior": "Preserve valid edits through long runs, explicit failures, save/reopen and recovery.",
-      "measuredShortcomings": "Installed 50- and 200-node mixed sequences passed provider cancellation, export, exact fresh reopen and validated recovery. The native startup recovery dialog was outside the automated witness.",
+      "measuredShortcomings": "Two separate startup Restore profiles preserved four reversible actions including the stale-file-token copy path. Ninety-six full host revisions stayed within the 64-action canvas history cap. File size on the matched 200-node document fell by 83%. Clean-machine and workday qualification are open.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent clean-profile and failure recovery tests.",
@@ -515,16 +534,17 @@
         "installed-studio",
         "bounded-headless-electron"
       ],
-      "nextExperiment": "Exercise repeated edits, undo and redo across pages then compare exact saved state after fresh-process reopen.",
+      "nextExperiment": "Repeat saved recovery checkpoints and comparable heap snapshots in extended ordinary use on a clean Windows machine.",
       "status": "open"
     },
     {
       "id": "user-experience",
       "readiness": 7,
       "requiredBehavior": "Make common tasks discoverable on first use without sacrificing professional controls.",
-      "measuredShortcomings": "Navigation and protected drafts have automated evidence. Independent first-use discovery and correction effort remain unknown.",
+      "measuredShortcomings": "Installed ordinary editing completed in 14 scripted actions and fresh reopen. Real outline correction took two confirmations and two navigation actions. Independent human discovery, learning time and error recovery remain unmeasured.",
       "evidence": [
-        "docs/qualification/STUDIO-ROAD-TO-10.md"
+        "docs/qualification/STUDIO-ROAD-TO-10.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Unaided first-time conversion, manual diagram authoring and export by independent users.",
@@ -547,11 +567,12 @@
       "id": "competitive-standing",
       "readiness": 6,
       "requiredBehavior": "Show repeatable task and output quality against established products across the supported scope.",
-      "measuredShortcomings": "Both actual editors edited and reopened the same frozen approval graph with six retained attachments. Studio now opens the competitor's editable result directly. Manual authoring speed and broader tasks remain unqualified.",
+      "measuredShortcomings": "Actual diagrams.net and Studio completed a matched edit/reopen. Graphviz and ELK beat the native baseline on crossings on the Recovery network. Human authoring speed and blind professional preference remain unmeasured.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-VISUAL-QUALITY.md",
-        "docs/qualification/STUDIO-CLOSURE.md"
+        "docs/qualification/STUDIO-CLOSURE.md",
+        "docs/qualification/STUDIO-FINAL-RELEASE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent matched authoring, export review and unsuccessful cases.",
@@ -582,13 +603,52 @@
       "python tools/verify_incremental_reconstruction.py <evidence-dir> tests/fixtures/reconstruction-benchmark/structural-cases.json --case batch-release-states --case specimen-inventory-scan --case harbor-resilience --trials 4 --seconds 60",
       "node studio/verify-mixed-endurance.cjs <installed-studio> <evidence-dir> <telemetry-50.diagram.json> 10",
       "node studio/verify-agent-inspection.cjs <installed-studio> <evidence-dir>",
-      "python -m pytest tests/test_raster_paper_skew_contacts.py"
+      "python -m pytest tests/test_raster_paper_skew_contacts.py",
+      "node studio/verify-paper-exports.cjs <installed-studio> <evidence-dir>",
+      "node studio/verify-linked-pdf.cjs <installed-studio> <evidence-dir> <dense-native-diagram>"
     ],
     "knownExternalGaps": [
       "independent human qualification",
       "fresh-machine Windows installation",
       "independent blind artifact review"
     ],
-    "nextAction": "Start with exact named relative handoffs and bounded counted cohorts on the independent 100-object brief. Maintain the current endpoint refusal contract. Separately develop measured four-sided paper contours and freehand arrowheads."
+    "nextAction": "Use the final release decision and acceptance kit for fresh-machine installation, independent first-use editing and blind evaluation. Reopen core engineering only against a defined new general failure and prospective evidence."
+  },
+  "releaseGate": {
+    "baseline": "3c1f13a1e09e5a63ff64f6683c05406c452069a2",
+    "installedSource": "e33ea8c50267a6e7e3572ccd9cdb6d992f1c0675",
+    "installedTree": "cf1603edf83f04729c4650721561e1831914e8a1",
+    "minimumEssential": 8,
+    "essential": [
+      "native-authoring",
+      "manual-editing",
+      "layout",
+      "typography",
+      "connector-routing",
+      "large-diagram-usability",
+      "ai-authoring",
+      "conversational-editing",
+      "publication",
+      "r-python-parity",
+      "performance",
+      "reliability",
+      "user-experience"
+    ],
+    "advanced": [
+      "image-reconstruction",
+      "motion"
+    ],
+    "externalComparison": [
+      "competitive-standing"
+    ],
+    "engineeringDecision": "hold",
+    "independentProductReady10": "pending",
+    "criticalDefects": "Desktop PDF denial and lost interruption history corrected on the tested paths. No open corruption or unsafe apply reproduced in the declared workflows. Validation cannot certify absence of other defects.",
+    "acceptancePending": [
+      "independent first-use professional authoring",
+      "blind artifact assessment by independent people",
+      "clean-machine Windows installation"
+    ],
+    "evidence": "docs/qualification/STUDIO-FINAL-RELEASE.md"
   }
 }

@@ -1,5 +1,7 @@
 # Diagram Studio backlog
 
+The [standalone release decision and continuation](../docs/qualification/STUDIO-FINAL-RELEASE.md) records the Windows candidate, the seven remaining essential gaps and the independent acceptance work.
+
 The active [competitive core-quality ledger](QUALITY-LEDGER.md) records concrete rendered weaknesses, verified improvements and the next engineering work.
 
 The [machine-readable readiness ledger](qualification.json) tracks all 16 qualification dimensions, their evidence and independent gaps, and the acceptance criteria for active experiments.
