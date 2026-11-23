@@ -247,6 +247,32 @@ test("an explicit document-wide direction constrains every model row and tolerat
   assert.equal(mixed.directionRequirement,undefined);
 });
 
+test("prose can change a title's case while exact and ambiguous case-sensitive identities remain distinct",()=>{
+  const source=stagedTopologySource("Oscilloscope feeds North Trace. The north trace feeds Data Port. Data Port feeds Sensor and SENSOR. The sensor feeds North Trace.");
+  const inventory=stagedInventory(source,{nodes:["Oscilloscope","North Trace","Data Port","Sensor","SENSOR"]});
+  const units=stagedLinkBatches(source,inventory).flat();
+  assert.deepEqual(units.map(unit=>unit.arrows),[[[1,2,"directed"]],[[2,3,"directed"]],[[3,4,"directed"],[3,5,"directed"]],[]]);
+  assert.ok(units.at(-1).unresolvedReference);
+  assert.match(units.at(-1).explanation,/exact capitalization/);
+  const groups=stagedTopologySource("The two named departments are groups. Thermal owns Warm Probe, Cold Probe and Field Meter. Delivery owns Data Hub, Index Gate and Log Book. The cold probe feeds the index gate. The field meter feeds the log book.");
+  const explicit=recoverClosedInventory(groups);
+  assert.deepEqual(explicit.nodes.map(({name,group})=>[name,group]),[["Warm Probe",1],["Cold Probe",1],["Field Meter",1],
+    ["Data Hub",2],["Index Gate",2],["Log Book",2]]);
+});
+
+test("non-default connector semantics need source evidence outside component titles",()=>{
+  const evaluate=(wording,connection)=>{
+    const source=stagedTopologySource(wording);
+    const inventory=stagedInventory(source,{nodes:["Undirected","Station"]});
+    const unit=stagedLinkBatches(source,inventory).flat().at(-1);
+    return stagedLinks(inventory,[unit],{connections:[["Undirected","Station",unit.id,null,connection]]},{named:true});
+  };
+  for (const mode of ["undirected","bidirectional"])
+    assert.throws(()=>evaluate("Station depends on Undirected.",mode),/does not establish/);
+  assert.equal(evaluate("Undirected and Station have a connection without arrowheads.","undirected").rows[0].at(-1),"undirected");
+  assert.equal(evaluate("Use only two-way links. Undirected shares status with Station.","bidirectional").rows[0].at(-1),"bidirectional");
+});
+
 test("literal inverse handoffs recover named dependencies from exact held-out prose",()=>{
   const request=[
     "Risk review needs the synopsis from Case screening, the numbers from Usage estimates, and the comments from Maintainer input.",
