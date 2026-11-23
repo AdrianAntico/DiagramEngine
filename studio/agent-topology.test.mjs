@@ -122,6 +122,37 @@ test("a counted container outline uses exact native membership without treating 
   ]) assert.equal(recoverClosedInventory(source(text),{outlineOnly:true}),null);
 });
 
+test("a counted container directive preserves declared ownership and refuses approximate or mismatched outlines",()=>{
+  const outline="Metrology contains Bench meter, Probe set, and Monitor.\nCalibration contains Standards, Records, and Certificates.";
+  const scope=heading=>recoverClosedInventory(stagedTopologySource(heading+"\n"+outline),{outlineOnly:true});
+  for (const heading of ["Use two labeled groups.","Please draw exactly 2 separate swimlanes."]) {
+    const inventory=scope(heading);
+    assert.deepEqual(inventory.proposal.groups,["Metrology","Calibration"]);
+    assert.deepEqual(inventory.nodes.map(node=>node.group),[1,1,1,2,2,2]);
+  }
+  for (const heading of ["Use three labeled groups.","Use up to two groups.","Use two labeled groups if necessary."])
+    assert.equal(scope(heading),null);
+});
+
+test("unstated participants in handoffs need confirmation before they can contribute a link",()=>{
+  const names=["Bench","Left probe","Right probe","Operator","IT"];
+  const units=(text,nodes=names)=>{
+    const source=stagedTopologySource("Named objects: "+nodes.join(", ")+".\n\n"+text);
+    const inventory=stagedInventory(source,{nodes});
+    return stagedLinkBatches(source,inventory).flat();
+  };
+  const pair="Bench supplies the left probe and the right probe. Operator needs both of those probes.";
+  const [work]=units(pair).filter(unit=>unit.unresolvedReference);
+  assert.deepEqual(work.suggestion,{requirement:2,labels:["Left probe","Right probe"],
+    replacement:"Operator needs Left probe and Right probe."});
+  assert.deepEqual(work.arrows,[]);
+  const handoff="Work starts with Bench. It sends a memo to Operator.";
+  const selected=units(handoff,names.slice(0,-1)).at(-1);
+  assert.equal(selected.suggestion.replacement,"Bench sends a memo to Operator.");
+  assert.deepEqual(units(handoff.replace("Bench. It","Bench.\n\nIt"),names.slice(0,-1)).at(-1).suggestion,undefined);
+  assert.ok(units("IT sends a memo to Operator.").every(unit=>!unit.unresolvedReference));
+});
+
 test("a dense unresolved relationship batch splits on clause boundaries",()=>{
   const origins=Array.from({length:16},(_,index)=>"Station "+(index+1));
   const makeRequest=labels=>labels.map(name=>name+" routes reports to Review desk via Transfer log.").join("\n");

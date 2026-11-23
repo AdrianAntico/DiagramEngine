@@ -223,7 +223,8 @@ function listedComponents(source,groups) {
 function outlineMembership(source) {
   // A colon is just punctuation without an explicit container declaration.
   const headers=source.units.filter(([,sentence])=>
-    /\b(?:as|are)\s+(?:named\s+)?(?:groups?|containers?|swimlanes?)\b/i.test(sentence) &&
+    (/\b(?:as|are)\s+(?:named\s+)?(?:groups?|containers?|swimlanes?)\b/i.test(sentence) ||
+      containerCountDirective.test(sentence)) &&
     unqualifiedSource(sentence) && !/\b(?:at (?:least|most)|up to|approximately)\b/i.test(sentence));
   if (!headers.length) return null;
   const counts=new Set(source.counts.groups===null ? [] : [source.counts.groups]);
@@ -513,6 +514,8 @@ function precedingRoleLink(sentence,mentions,previous,id,nodes) {
 }
 
 const cardinalWord="(?:[1-9][0-9]?|"+smallNumbers.join("|")+")";
+const containerCountDirective=new RegExp("^(?:please\\s+)?(?:use|draw|create|include|show|make)\\s+(?:exactly\\s+)?"+
+  cardinalWord+"\\s+(?:(?:named|labell?ed|distinct|separate|editable)\\s+)*(?:groups?|containers?|swimlanes?)[.!?;]*$","iu");
 const cohortRole="[\\p{L}][\\p{L}\\p{Pd}]*";
 const roleQualifier="(?:(?:separate|distinct|named)\\s+)?";
 const demonstrativeCohort=new RegExp("^(each|both|all)(?:\\s+("+cardinalWord+"))?\\s+of\\s+(?:those|these)"+
@@ -808,6 +811,44 @@ function coordinatedRoleLinks(sentence,source,id,objects,nodeCount,units) {
   }};
 }
 
+function confirmation(source,id,sentence,span,labels) {
+  const names=labels.length>1 ? labels.slice(0,-1).join(", ")+" and "+labels.at(-1) : labels[0];
+  const replacement=sentence.slice(0,span[0])+names+sentence.slice(span[1]);
+  return source.request.length-sentence.length+replacement.length<=stagedTopologyLimits.request ?
+    {requirement:id-1,labels,replacement} : null;
+}
+
+// A missing subject or object must not turn an incomplete discourse claim
+// into a successful graph. Offer a previous named set for explicit review.
+function unresolvedPronoun(sentence,source,id,objects,nodeCount,mentions) {
+  if (!mentions.length) return null;
+  const pronoun=/^(?:it|this (?:step|component|stage|node))\b/iu.exec(sentence);
+  const pair=/\bboth\s+of\s+(?:(?:those|these)\s+[\p{L}\p{Pd}]+|them)\b/iu.exec(sentence);
+  const reference=pronoun??pair;
+  if (!reference || pair && mentions.length!==1 || mentions.some(({start,end})=>
+    reference.index<end && start<reference.index+reference[0].length)) return null;
+  const wording=outsideNames(sentence,objects);
+  if (!(relationshipWording.test(wording) || /\b(?:needs?|requires?)\b/iu.test(wording))) return null;
+  const result={unresolved:true,explanation:`Replace “${reference[0]}” with the component names it refers to.`};
+  const prior=!source.paragraphStarts.has(id) && source.units[id-2]?.[1];
+  if (!prior || !unqualifiedSource(outsideNames(prior,objects)) || incompleteList.test(prior)) return result;
+  const previous=namedMentions(prior,objects);
+  let candidates=[];
+  if (pronoun && previous.length===1) candidates=previous;
+  if (pair && previous.length===3) {
+    const [actor,left,right]=previous;
+    const predicate=prior.slice(actor.end,left.start).trim();
+    if (/^(?:the)?$/iu.test(prior.slice(0,actor.start).trim()) && predicate &&
+        !bareListSeparator.test(predicate) && /^,?\s*and(?:\s+the)?$/iu.test(prior.slice(left.end,right.start).trim()) &&
+        endOfSentence.test(prior.slice(right.end).trim())) candidates=[left,right];
+  }
+  if (!candidates.length || new Set(candidates.map(({node})=>node)).size!==candidates.length ||
+      candidates.some(({node})=>node>nodeCount || mentions.some(mention=>mention.node===node))) return result;
+  const suggestion=confirmation(source,id,sentence,[reference.index,reference.index+reference[0].length],
+    candidates.map(({node})=>objects[node-1].name));
+  return suggestion ? {...result,suggestion} : result;
+}
+
 const countedSubject=new RegExp("^all\\s+("+cardinalWord+")\\s+","iu");
 function countedSubjectLinks(sentence,source,id,objects,nodeCount) {
   const prefix=countedSubject.exec(sentence);
@@ -853,10 +894,8 @@ function countedSubjectLinks(sentence,source,id,objects,nodeCount) {
     const tokens=[...sentence.slice(prefix[0].length).matchAll(/\S+/gu)];
     const final=tokens[role.split(" ").length-1];
     const end=prefix[0].length+final.index+final[0].length;
-    const names=labels.slice(0,-1).join(", ")+" and "+labels.at(-1);
-    const replacement=names+sentence.slice(end);
-    return source.request.length-sentence.length+replacement.length<=stagedTopologyLimits.request ?
-      {...unresolved,suggestion:{requirement:id-1,labels,replacement}} : unresolved;
+    const suggestion=confirmation(source,id,sentence,[0,end],labels);
+    return suggestion ? {...unresolved,suggestion} : unresolved;
   }
   const memberIds=new Set(compatible.map(({node})=>node)), witnesses=new Map();
   for (let prior=id-1;prior>0 && !source.paragraphStarts.has(prior+1);prior--) {
@@ -1017,7 +1056,9 @@ export function stagedLinkBatches(source, inventory) {
       endpoints.add(to);
     }
     const roleWording=cohort && outsideNames(sentence.slice(cohort.length),objects);
-    const unresolvedReference=Boolean(coordinated?.unresolved || pair?.unresolved || cohort && !references.length && (relationshipWording.test(roleWording) ||
+    const unresolved=coordinated?.unresolved ? coordinated : !references.length && !pair?.members ?
+      unresolvedPronoun(sentence,source,id,objects,inventory.nodes.length,mentions) : null;
+    const unresolvedReference=Boolean(unresolved || pair?.unresolved || cohort && !references.length && (relationshipWording.test(roleWording) ||
       /\b(?:contributes?|(?:files?|logs?|records?|registers?|deposits?)\s+[^.!?;]+\s+in)\b/i.test(roleWording)));
     if (endpoints.size<2 && !unresolvedReference && !/\b(?:itself|self[- ]loop)\b/i.test(sentence) &&
         !(endpoints.size && /^the\s+(?:former|latter)\b/i.test(sentence))) continue;
@@ -1033,8 +1074,8 @@ export function stagedLinkBatches(source, inventory) {
     const paired=pair?.members && !pair.arrows.length ? {anchor:pair.anchor,members:pair.members} : null;
     units.push({id,sentence,endpoints,arrows,closed:closed || (frames.length ?
       frames.every(frame=>frame.arrows.length) : written.length>0),...(frames.length && {frames}),
-      ...(unresolvedReference && {unresolvedReference}),...(coordinated?.explanation && {explanation:coordinated.explanation}),
-      ...(coordinated?.suggestion && {suggestion:coordinated.suggestion}),
+      ...(unresolvedReference && {unresolvedReference}),...(unresolved?.explanation && {explanation:unresolved.explanation}),
+      ...(unresolved?.suggestion && {suggestion:unresolved.suggestion}),
       ...(paired && {paired}),
       ...(coordinated?.evidence && {roleEvidence:coordinated.evidence})});
   }
@@ -1351,7 +1392,7 @@ function verifyDeclarations(groups,nodes,edges) {
       seen.add(parent);
       parent=groups[parent-1].parent;
     }
-    if (!occupied.has(position)) throw Error(`Group ${position} has no declared members.`);
+    if (!occupied.has(position)) throw Error(`Group ${position} has no declared members. Verify whether “${group.name}” is a container. List each component under nodes with its owning group number.`);
   }
   const links=new Set();
   for (const [i,{source,target,direction,caption}] of edges.entries()) {
