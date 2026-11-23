@@ -24,7 +24,9 @@ Object.assign(env, {R_LIBS_SITE: "NULL", R_LIBS_USER: "NULL", DIAGRAMENGINE_PYTH
 if (hasAW) {
   // The installed provider refuses the sentinel during argument validation.
   // It has no generation operation and uses an isolated loopback address.
-  Object.assign(env, {DIAGRAMENGINE_VERIFY_AW: r, AWGENAI_LOCAL_BASE_URL: "http://127.0.0.1:1"});
+  const direct = join(root, "R", "bin", "x64", "Rscript.exe");
+  Object.assign(env, {DIAGRAMENGINE_VERIFY_AW: existsSync(direct) ? direct : r,
+    AWGENAI_LOCAL_BASE_URL: "http://127.0.0.1:1"});
 }
 const options = {env, windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024};
 const gitObject = value => typeof value === "string" && /^(?!0{40})[0-9a-f]{40}$/.test(value);
