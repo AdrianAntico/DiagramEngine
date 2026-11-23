@@ -188,3 +188,99 @@ assert.equal(pinnedDetail.metadata.publicationWorkflow,undefined);
 assert.equal(pinnedDetail.edges[0].EdgeParams.source_port,'checked');
 assert.deepEqual(pinnedBook.pages.at(-1),pinned);
 console.log(JSON.stringify({orbitDetail:routesSupport,heldOutDetail:labRoutes,sourcePreserved:true}));
+
+// The connected World Dynamics detail has eight directed stages. Its
+// named terminals face predominantly down and up. Wide row-major packing
+// kept the labels large but forced long return channels across the page.
+const dynamicsNodes=[
+ ["node-14","S8",47,75,[["frame-1","bottom",0.5106382978723404]]],
+ ["node-15","S24",55,75,[["frame-1","bottom",0.32727272727272727],["frame-2","bottom",0.6727272727272727]]],
+ ["node-17","S35",55,75,[["frame-1","bottom",0.6727272727272727],["frame-2","bottom",0.32727272727272727]]],
+ ["node-19","T8",47,75,[["frame-1","top",0.5106382978723404]]],
+ ["node-20","T24",55,75,[["frame-1","top",0.6727272727272727],["frame-2","top",0.32727272727272727]]],
+ ["node-22","T35",55,75,[["frame-1","top",0.6727272727272727],["frame-2","top",0.32727272727272727]]],
+ ["node-24","43",47,75,[["frame-1","top",0.5106382978723404],["frame-2","bottom",0.6595744680851063],["frame-3","bottom",0.3404255319148936]]],
+ ["node-25","37",47,75,[["frame-1","bottom",0.8085106382978723],["frame-2","bottom",0.5957446808510638],["frame-3","bottom",0.40425531914893614],["frame-4","bottom",0.19148936170212766]]],
+ ["node-29","25",47,75,[["frame-1","top",0.5106382978723404],["frame-2","bottom",0.3404255319148936],["frame-3","bottom",0.6595744680851063]]],
+ ["node-30","9",42,50,[["frame-1","bottom",0.6666666666666666],["frame-2","bottom",0.3333333333333333]]],
+ ["node-31","38",47,75,[["frame-1","top",0.3404255319148936],["frame-2","top",0.6595744680851063],["frame-3","bottom",0.5106382978723404]]],
+ ["node-32","40",47,75,[["frame-1","top",0.3404255319148936],["frame-2","top",0.6595744680851063],["frame-3","bottom",0.5106382978723404]]],
+ ["node-37","26",47,75,[["frame-1","top",0.5106382978723404],["frame-2","bottom",0.5106382978723404]]],
+ ["node-38","42",47,75,[["frame-1","top",0.5106382978723404],["frame-2","bottom",0.5106382978723404]]],
+ ["node-43","39",47,75,[["frame-1","top",0.5106382978723404],["frame-2","bottom",0.5106382978723404]]],
+ ["node-46","4",42,50,[["frame-1","top",0.6666666666666666],["frame-2","top",0.8333333333333334],["frame-3","top",0.16666666666666666],["frame-4","top",0.3333333333333333]]],
+ ["node-49","21",47,75,[["frame-1","top",0.5106382978723404],["frame-2","bottom",0.5106382978723404]]],
+ ["node-50","41",47,75,[["frame-1","top",0.5106382978723404],["frame-2","bottom",0.5106382978723404]]],
+ ["node-53","27",47,75,[["frame-1","top",0.5106382978723404],["frame-2","bottom",0.5106382978723404]]],
+ ["node-54","5",42,50,[["frame-1","bottom",0.7619047619047619],["frame-2","bottom",0.2619047619047619]]],
+ ["node-55","22",47,75,[["frame-1","top",0.5106382978723404],["frame-2","bottom",0.6595744680851063],["frame-3","bottom",0.3404255319148936]]],
+ ["node-59","6",42,50,[]],
+ ["node-60","23",47,75,[["frame-1","top",0.2553191489361702],["frame-2","top",0.7446808510638298],["frame-3","top",0.5106382978723404],["frame-4","bottom",0.6595744680851063],["frame-5","bottom",0.3404255319148936]]],
+ ["node-61","7",42,50,[]]
+].map(([id,label,width,height,ports],i)=>{
+ const node=newNode(id,label,i%6*120,Math.floor(i/6)*130);
+ Object.assign(node.NodeParams,{parent:'model-group',width,height});
+ node.ports=ports.map(([id,side,offset])=>({...defaults('Port'),id,side,offset}));
+ return node;
+});
+const dynamicsRoot=newNode('model-group','World Dynamics route sample',0,0,'group');
+Object.assign(dynamicsRoot.NodeParams,{width:800,height:600});
+const interactions=[
+ [0,"node-14","node-30","frame-1",null],
+ [1,"node-15","node-29","frame-1","frame-1"],
+ [2,"node-15","node-53","frame-2","frame-1"],
+ [5,"node-17","node-24","frame-1","frame-1"],
+ [29,"node-30","node-38","frame-1","frame-1"],
+ [27,"node-29","node-37","frame-3","frame-1"],
+ [56,"node-53","node-20","frame-2","frame-1"],
+ [37,"node-38","node-46","frame-2","frame-1"],
+ [36,"node-37","node-46","frame-2","frame-2"],
+ [11,"node-25","node-31","frame-1","frame-1"],
+ [12,"node-25","node-32","frame-2","frame-1"],
+ [13,"node-25","node-43","frame-3","frame-1"],
+ [14,"node-25","node-50","frame-4","frame-1"],
+ [9,"node-24","node-31","frame-2","frame-2"],
+ [10,"node-24","node-32","frame-3","frame-2"],
+ [30,"node-31","node-46","frame-3",null],
+ [48,"node-46","node-54",null,null],
+ [57,"node-54","node-22",null,"frame-1"],
+ [58,"node-54","node-59","frame-1",null],
+ [59,"node-54","node-60","frame-2","frame-2"],
+ [52,"node-49","node-55","frame-2","frame-1"],
+ [65,"node-59","node-61",null,null],
+ [60,"node-55","node-22","frame-2","frame-2"],
+ [61,"node-55","node-60","frame-3","frame-3"],
+ [68,"node-61","node-19",null,"frame-1"],
+ [66,"node-60","node-20","frame-4","frame-2"]
+].map(([id,from,to,source_port,target_port])=>{
+ const edge=newEdge(id,from,to);
+ Object.assign(edge.EdgeParams,{routing:'orthogonal',source_port,target_port});
+ return edge;
+});
+interactions[0].EdgeParams.waypoints=[[19.5,-0]];
+const dynamics=validate({...native,id:'dynamics-study',title:'World Dynamics publication',
+ nodes:[dynamicsRoot,...dynamicsNodes],edges:interactions});
+const dynamicsBefore=clone(dynamics),dynamicsFrame={width:1080,height:608,minimum_label:16,max_pages:40};
+const dynamicsBook=composePublication(dynamics,dynamicsFrame),dynamicsDetail=detail(dynamicsBook,dynamicsRoot.label);
+assert.equal(dynamicsBook.pages.length,3);
+assert.equal(dynamicsDetail.nodes.length,24);
+assert.equal(dynamicsDetail.edges.length,26);
+assert.equal(dynamicsDetail.LayoutParams.direction,'TB');
+assert.deepEqual(dynamicsDetail.edges.map(({EdgeParams:p})=>[p.source_port,p.target_port]),
+ interactions.map(({EdgeParams:p})=>[p.source_port,p.target_port]));
+assert.deepEqual(records(dynamicsDetail),records(dynamics));
+assert.equal(dynamicsDetail.metadata.publicationMetrics.incomplete,false);
+assert.equal(dynamicsDetail.metadata.publicationMetrics.collisions,0);
+assert.ok(dynamicsDetail.metadata.publicationMetrics.fit>=21.1304347826087);
+assert.ok(dynamicsDetail.metadata.publicationMetrics.crossings<=42);
+assert.ok(dynamicsDetail.metadata.publicationMetrics.sharedPairs<=4);
+assert.ok(routeGeometry(dynamicsDetail).reduce((sum,route)=>sum+route.length,0)<5600);
+assert.deepEqual(dynamicsBook.pages.at(-1),dynamicsBefore);
+assert.deepEqual(dynamics,dynamicsBefore);
+const reviewedDynamics=clone(dynamicsBook);
+detail(reviewedDynamics,dynamicsRoot.label).nodes[0].NodeStyleParams.color='#334455';
+const retainedDynamics=composePublication(dynamics,dynamicsFrame,reviewedDynamics);
+assert.deepEqual(detail(retainedDynamics,dynamicsRoot.label).nodes,detail(reviewedDynamics,dynamicsRoot.label).nodes);
+assert.ok(retainedDynamics.pages[0].metadata.publicationIndex.reusedPages.includes(dynamicsDetail.id));
+console.log(JSON.stringify({foldedWorldDynamics:dynamicsDetail.metadata.publicationMetrics,
+ authoredPathAndReviewedStylePreserved:true}));

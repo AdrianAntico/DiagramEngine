@@ -440,6 +440,88 @@ function compactWorkflow(spine,columns,current,frame,relationships,propose) {
  return best;
 }
 
+function publicationFlowDirections(page) {
+ const index=new Map(page.nodes.map(node=>[key(node.id),node]));
+ const sources={right:'LR',left:'RL',bottom:'TB',top:'BT'};
+ const targets={left:'LR',right:'RL',top:'TB',bottom:'BT'};
+ const votes=new Map();
+ let total=0;
+ for(const edge of page.edges)for(const [role,meaning] of [['source',sources],['target',targets]]){
+  const name=edge.EdgeParams[role+'_port'];
+  if(name===null)continue;
+  const port=index.get(key(edge[role])).ports.find(port=>port.id===name);
+  const direction=meaning[port.side];
+  votes.set(direction,(votes.get(direction)??0)+1);total++;
+ }
+ if(total)return [...votes].filter(([,count])=>count*3>=total*2).map(([direction])=>direction);
+ return ['LR','TB'];
+}
+
+// Keep the original graph on one derived page. Split only its long directed
+// rank sequence into neighboring panels, reusing native port geometry.
+function foldedStages(page,stages,rows,direction,clearance) {
+ const next=clone(page),index=new Map(next.nodes.map(node=>[key(node.id),node.NodeParams]));
+ const vertical=direction==='TB'||direction==='BT',reverse=direction==='BT'||direction==='RL';
+ const [along,span,cross,depth]=vertical?['y','height','x','width']:['x','width','y','height'];
+ const panels=[];
+ for(let i=0;i<stages.length;i+=rows)
+  panels.push(stages.slice(i,i+rows).map(rank=>rank.map(id=>index.get(id))));
+ const extents=Array.from({length:rows},(_,i)=>
+  Math.max(...panels.flatMap(panel=>(panel[i]??[]).map(node=>node[span]))));
+ let panelStart=0;
+ for(const panel of panels){
+  const widths=panel.map(group=>group.reduce((sum,node)=>sum+node[depth],clearance*(group.length-1)));
+  const panelWidth=Math.max(...widths);
+  let alongStart=0;
+  for(const [i,group] of panel.entries()){
+   let crossStart=panelStart+(panelWidth-widths[i])/2;
+   for(const node of group){
+    const at=alongStart+(extents[i]-node[span])/2;
+    node[along]=reverse?-at-node[span]:at;
+    node[cross]=crossStart;
+    crossStart+=node[depth]+clearance;
+   }
+   alongStart+=extents[i]+clearance;
+  }
+  panelStart+=panelWidth+clearance;
+ }
+ next.LayoutParams={...next.LayoutParams,direction,algorithm:'grid'};
+ return next;
+}
+
+function compactBranchingDetail(current,frame) {
+ const incumbent=current.metrics,page=current.page;
+ if(page.nodes.length<12||page.nodes.length>32||page.edges.length<12||page.edges.length>46||
+    incumbent.incomplete||incumbent.crossings<12||page.edges.some(({label,EdgeParams:p})=>
+     label||p.waypoints.length||p.routing!=='orthogonal')||
+    page.nodes.some(node=>!['rectangle','roundrect'].includes(node.NodeParams.shape)))return current;
+ const directions=publicationFlowDirections(page);
+ if(!directions.length)return current;
+ let stages;
+ try { stages=dependencyStages(page); }
+ catch(error) {
+  if(/^DIAGRAMENGINE: Dependency flow requires /.test(error.message))return current;
+  throw error;
+ }
+ if(stages.length<5)return current;
+ const originalEffort=routeEffort(page);
+ if(!originalEffort)return current;
+ const clearance=Math.max(32,2*frame.minimum_label);
+ const sizes=new Set([2,3].map(panels=>Math.ceil(stages.length/panels)));
+ let best=current;
+ for(const direction of directions)for(const rows of sizes){
+  const folded=foldedStages(page,stages,rows,direction,clearance);
+  const metrics=measure(folded,frame);
+  if(metrics.incomplete||metrics.fit<incumbent.fit||metrics.collisions>incumbent.collisions||
+     metrics.crossings>=best.metrics.crossings||metrics.sharedPairs>incumbent.sharedPairs||
+     metrics.sharedInk>incumbent.sharedInk||metrics.coverage<incumbent.coverage-.1)continue;
+  const nextEffort=routeEffort(folded);
+  if(!nextEffort||nextEffort.length>originalEffort.length||nextEffort.turns>originalEffort.turns)continue;
+  best={...current,page:folded,metrics};
+ }
+ return best;
+}
+
 function liftTypography(draft,frame,current,propose) {
  const baseline=current.metrics;
  if(!(baseline.fit>0&&baseline.fit<frame.minimum_label)||draft.nodes.length>32||draft.edges.length>64)
@@ -543,6 +625,7 @@ function arrangePage(draft,frame,relationships=false,preserveTypography=false,tr
  if(!preserveTypography) best=liftTypography(draft,frame,best,propose);
  const spine=tryWorkflow?workflowSpine(draft):null;
  if(spine) best=compactWorkflow(spine,columns,best,frame,relationships,propose);
+ else if(tryWorkflow) best=compactBranchingDetail(best,frame);
  if(best.metrics.coveredSummaryArrows&&n<=32&&draft.edges.length<=64) {
   const {page,metrics}=best,font=theme(page).font;
   const corridors=page.edges.filter(summaryCaption).map(edge=>{
