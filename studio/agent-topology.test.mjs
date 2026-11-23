@@ -79,6 +79,38 @@ test("closed source recovery requires exact counts and flat, unambiguous members
   ]) assert.equal(recoverClosedInventory(source(invalid)),null);
 });
 
+test("a counted container outline uses exact native membership without treating other colon lists as groups",()=>{
+  const request=[
+    'Draw a diagram titled "Equipment reporting".',
+    "The two named work areas below are containers.",
+    "Signals: Edge meter, Hourly table, Queue index.",
+    "Records: Filing desk, Review inbox, Archive tray.",
+    "Edge meter forwards its value to Hourly table.",
+  ].join("\n");
+  const source=text=>stagedTopologySource(text,{title:"Equipment reporting"});
+  const inventory=recoverClosedInventory(source(request),{outlineOnly:true});
+  assert.equal(inventory.outline,true);
+  assert.deepEqual(inventory.proposal,{groups:["Signals","Records"],nodes:[
+    ["Edge meter","roundrect",1],["Hourly table","roundrect",1],["Queue index","roundrect",1],
+    ["Filing desk","roundrect",2],["Review inbox","roundrect",2],["Archive tray","roundrect",2],
+  ]});
+  const batches=stagedLinkBatches(source(request),inventory);
+  assert.deepEqual(batches.flat().map(({id})=>id),[5]);
+  assert.deepEqual([...inventory.memberLists.values()],[[1,2,3],[4,5,6]]);
+  for (const text of [
+    request.replace("The two named work areas below are containers.\n",""),
+    request.replace("two named","three named"),
+    request.replace("two named","up to two named"),
+    request.replace("Signals:","Signals hold"),
+    request.replace("Archive tray","Queue index"),
+    request.replace("Archive tray","Signals"),
+    request.replace("Review inbox","Review inbox or New tray"),
+    request+"\nChange Edge meter to a diamond.",
+    request+"\nAdd one separate component.",
+    request.replace("Records:","Keep the condition from the original brief.\nRecords:"),
+  ]) assert.equal(recoverClosedInventory(source(text),{outlineOnly:true}),null);
+});
+
 test("qualified clauses cannot warrant extra arrows in the exact source relationship path",()=>{
   const request=[
     "Intake sends to Review and has no connection to Archive.",
@@ -92,6 +124,26 @@ test("qualified clauses cannot warrant extra arrows in the exact source relation
   assert.deepEqual(units.map(({arrows})=>arrows),[[],[[1,2,"directed"],[1,3,"directed"]],[],[[1,3,"directed"]]]);
   assert.throws(()=>stagedLinks(inventory,units,{connections:[[1,2,2],[1,3,2],[2,3,2],[1,3,4]]}),
     /adds a relationship absent/);
+});
+
+test("relative subjects cannot be misread as recipients of the original sender",()=>{
+  const source=stagedTopologySource([
+    "Intake sends a copy to Review, which records it at Archive.",
+    "Intake forwards a file to Review, which sends its summary to Archive.",
+    "Intake sends the report to Review, and the courier hands it to Archive.",
+    "Intake sends its findings to Review, which can send a question to Archive.",
+    "Intake sends a note to Review and its receipt to Archive.",
+  ].join("\n"));
+  const inventory=stagedInventory(source,{nodes:["Intake","Review","Archive"]});
+  const units=stagedLinkBatches(source,inventory).flat();
+  assert.deepEqual(units.map(({arrows})=>arrows),[
+    [[1,2,"directed"]],
+    [[1,2,"directed"],[2,3,"directed"]],
+    [],
+    [[1,2,"directed"]],
+    [[1,2,"directed"],[1,3,"directed"]],
+  ]);
+  assert.deepEqual(units.map(({closed})=>closed),[false,true,false,false,true]);
 });
 
 test("literal inverse handoffs recover named dependencies from exact held-out prose",()=>{
@@ -210,8 +262,9 @@ test("a mixed copy requirement keeps verified supply separate from model proposa
   assert.deepEqual(open.flat().map(({id})=>id),[3]);
   assert.equal(knownStagedLinks(source,inventory,batches),null);
   const prompt=JSON.parse(stagedLinksPrompt(inventory,open[0],{retained:true}).split("\n").at(-1));
-  assert.deepEqual(prompt.verified,[[4,2,3,"directed"]]);
-  assert.deepEqual(prompt.requirements,[[3,"Processor takes a copy of Manifest and raw data from Telemetry stream."]]);
+  assert.deepEqual(prompt.verified,[["Telemetry stream","Processor",3,"directed"]]);
+  assert.deepEqual(prompt.requirements,[[3,"Processor takes a copy of Manifest and raw data from Telemetry stream.",
+    ["Processor","Manifest","Telemetry stream"]]]);
   const echo=stagedLinks(inventory,open[0],{connections:[[4,2,3]]},{retained:true});
   assert.deepEqual(echo.rows,[]);
   assert.throws(()=>mergeStagedTopology(source,inventory,[fixed,echo],batches),/Clarify.*requirement 3/);
@@ -253,6 +306,19 @@ test("named arrow commands are closed declarations and optional arrows stay open
     [[],false],[[],false],
   ]);
   assert.deepEqual(stagedSourceReview(inventory,[units]).unresolved.map(({id})=>id),[3,4]);
+});
+
+test("provider endpoint names are exact and remain bound to a single source requirement",()=>{
+  const source=stagedTopologySource("The event lands in Intake from Queue. The report passes through Archive from Intake.");
+  const inventory=stagedInventory(source,{nodes:["Queue","Intake","Archive"]});
+  const batch=stagedLinkBatches(source,inventory).flat();
+  const prompt=JSON.parse(stagedLinksPrompt(inventory,batch).split("\n").at(-1));
+  assert.deepEqual(prompt.requirements.map(([, ,eligible])=>eligible),[["Intake","Queue"],["Archive","Intake"]]);
+  assert.deepEqual(stagedLinks(inventory,batch,{connections:[["Queue","Intake",1]]},{named:true}).rows,[[1,2]]);
+  assert.throws(()=>stagedLinks(inventory,batch,{connections:[["Queue","Archive",1]]},{named:true}),/missing from its source requirement/);
+  assert.throws(()=>stagedLinks(inventory,batch,{connections:[["Queue","Intake",2]]},{named:true}),/missing from its source requirement/);
+  for (const endpoint of ["queue","Queue ","Queue reader",1])
+    assert.throws(()=>stagedLinks(inventory,batch,{connections:[[endpoint,"Intake",1]]},{named:true}),/copy an exact source and target name/);
 });
 
 test("group workflow lists have consecutive links only when the author explicitly requests them",()=>{

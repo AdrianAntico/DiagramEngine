@@ -416,7 +416,7 @@ export async function runStudioAgent({document, request, model="", criticModel =
       const title=requestedTitle(request);
       const source=stagedTopologySource(request,{title});
       emit("planning","Identifying the named components and groups.");
-      const declaredInventory=model ? null : recoverClosedInventory(source);
+      const declaredInventory=recoverClosedInventory(source,{outlineOnly:Boolean(model)});
       if (!model && !declaredInventory)
         throw Error("Choose an installed model or supply exact counts and complete component lists for each group.");
       let inventoryRecovery;
@@ -433,7 +433,8 @@ export async function runStudioAgent({document, request, model="", criticModel =
       complete("topology_inventory",{nodes:inventory.nodes.length,groups:inventory.groups.length,
         expected:source.counts,requirements:source.units.length,ownershipCorrections:inventory.ownershipCorrections,
         listedComponentRepairs:inventory.listedComponentRepairs,suppressedTitleGroup:inventory.dropTitle,
-        ...((declaredInventory || inventoryRecovery) && {source:"exact_membership_declarations"}),
+        ...((declaredInventory || inventoryRecovery) && {
+          source:inventory.outline ? "counted_container_outline" : "exact_membership_declarations"}),
         ...(inventoryRecovery && {rejectedProposal:inventoryRecovery})});
 
       const batches=stagedLinkBatches(source,inventory), sections=[];
@@ -454,7 +455,7 @@ export async function runStudioAgent({document, request, model="", criticModel =
         const retained=Boolean(fixed);
         const section=await planStep("topology_relationships",options=>stagedLinksPrompt(inventory,batch,{...options,retained}),
           proposal=>{
-            const checked=stagedLinks(inventory,batch,proposal,{retained});
+            const checked=stagedLinks(inventory,batch,proposal,{retained,named:true});
             if (index===open.length-1) plan=mergeStagedTopology(source,inventory,[...sections,checked],batches);
             return checked;
           },open.length-index-1).catch(error=>{

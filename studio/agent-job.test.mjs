@@ -198,9 +198,7 @@ test("explicit directed declarations compile without model calls or invented rel
 function frozenConnections(task,prompt) {
   const {requirements}=JSON.parse(prompt.split("\n").at(-1));
   const units=new Map(requirements.map(([number,sentence])=>[sentence,number]));
-  const names=new Map(task.inventory.nodes.map(([name],i)=>[name,i+1]));
-  return task.links.filter(([, ,sentence])=>units.has(sentence)).map(([from,to,sentence])=>
-    [names.get(from),names.get(to),units.get(sentence)]);
+  return task.links.filter(([, ,sentence])=>units.has(sentence)).map(([from,to,sentence])=>[from,to,units.get(sentence)]);
 }
 
 for (const [taskIndex,task] of semanticAuthoring.entries()) test(`staged authoring preserves all names, hierarchy and links on ${task.id}`,async t=>{
@@ -258,15 +256,13 @@ test("staged plans refuse an ungrounded component or a provider attempt to rever
     const connections=frozenConnections(task,prompt);
     const [from,to,sentence]=task.links.at(-1);
     const [witness]=stagedTopologySource(task.request).units.find(([,unit])=>unit===sentence);
-    const source=task.inventory.nodes.findIndex(([name])=>name===from)+1;
-    const target=task.inventory.nodes.findIndex(([name])=>name===to)+1;
     assert.ok(!prompt.includes(sentence));
-    return packet({connections:[...connections,[target,source,witness]]});
+    return packet({connections:[...connections,[to,from,witness]]});
   }}),/missing from its source requirement/);
   await assert.rejects(runStudioAgent({...options,infer:async ({prompt})=>{
     if (prompt.startsWith("List the editable")) return packet(task.inventory);
     assert.ok(!prompt.includes("Put Polar receiver"));
-    return packet({connections:[[1,2,3]]});
+    return packet({connections:[["Polar receiver","Mirror array",3]]});
   }}),/missing from its source requirement/);
   assert.equal(original.nodes.length,0);
 });
@@ -280,9 +276,9 @@ test("checked relationship refusal reports deduplicated literal evidence and unr
     compilePrepared:async()=>assert.fail("Never compile an incomplete relationship plan.")};
   await assert.rejects(runStudioAgent({...options,infer:async({prompt})=>{
     if (prompt.startsWith("List the editable")) return packet(task.inventory);
-    return packet({connections:[[99,1,1]]});
+    return packet({connections:[["No such shape","Rain gauge",1]]});
   }}),error=>{
-    assert.match(error.message,/unknown node number/);
+    assert.match(error.message,/must copy an exact source and target name/);
     const review=error.sourceReview;
     assert.equal(review.components,task.inventory.nodes.length);
     assert.equal(review.groups,task.inventory.groups.length);
@@ -345,22 +341,55 @@ test("provider work excludes proved relationships and a verified echo cannot res
     prompts.push(JSON.parse(prompt.split("\n").at(-1)));
     return packet({connections:rows});
   };
-  await assert.rejects(runStudioAgent({...options,infer:reply([[3,5,witness]]),
+  await assert.rejects(runStudioAgent({...options,infer:reply([["Signals","Record desk",witness]]),
     capture:()=>assert.fail("A fixed edge is not a new answer.")}),error=>{
     assert.match(error.message,/exactly 4 connections.*supplied 3/);
     assert.equal(error.sourceReview.verified.length,3);
     return true;
   });
-  const result=await runStudioAgent({...options,infer:reply([[3,5,witness],[2,5,witness]])});
+  const result=await runStudioAgent({...options,infer:reply([["Signals","Record desk",witness],["Snapshot","Record desk",witness]])});
   const names=new Map(result.document.nodes.map(node=>[node.id,node.label]));
   assert.deepEqual(result.document.edges.map(edge=>[names.get(edge.source),names.get(edge.target)]),
     [["Sensor rack","Queue monitor"],["Queue monitor","Record desk"],["Signals","Record desk"],["Snapshot","Record desk"]]);
   assert.equal(result.receipt.turns,2);
   assert.equal(document.edges.length,0);
   for (const {requirements,verified} of prompts) {
-    assert.deepEqual(requirements,[[witness,open]]);
-    assert.deepEqual(verified,[[3,5,witness,"directed"]]);
+    assert.deepEqual(requirements,[[witness,open,["Record desk","Snapshot","Signals"]]]);
+    assert.deepEqual(verified,[["Signals","Record desk",witness,"directed"]]);
   }
+});
+
+test("a verified container outline skips provider inventory and keeps native group ownership",async()=>{
+  const document={...makeTemplate("approval"),nodes:[],edges:[]};
+  const request=[
+    'Draw an editable work plan titled "Signal validation". Include exactly 12 components and exactly 2 groups.',
+    "The two named work areas below are containers.",
+    "Supply: Source station, Raw table, Delay register, Error report, Trace buffer, Field note.",
+    "Control: Shift desk, Log tray, Alert browser, Review notebook, Results vault, Job book.",
+    "Source station reports its readings to Raw table.",
+    "A status update passes from Raw table into Shift desk.",
+  ].join("\n");
+  const result=await runStudioAgent({
+    document,request,model,provider:"ollama",whole:true,vision:false,selection:{nodes:[],edges:[]},
+    infer:async({prompt})=>{
+      assert.ok(!prompt.startsWith("List the editable"));
+      const {requirements}=JSON.parse(prompt.split("\n").at(-1));
+      const [[id,sentence,names]]=requirements;
+      assert.equal(sentence,"A status update passes from Raw table into Shift desk.");
+      assert.deepEqual(names,["Raw table","Shift desk"]);
+      return packet({connections:[["Raw table","Shift desk",id]]});
+    },
+    capture:async()=>({image:png,receipt:{image_sha256:"captured",quality:{small_labels:0}}}),
+  });
+  const names=new Map(result.document.nodes.map(node=>[node.id,node.label]));
+  assert.equal(result.receipt.steps.find(step=>step.stage==="topology_inventory").source,"counted_container_outline");
+  assert.deepEqual(result.receipt.calls.map(call=>call.purpose),["topology_relationships"]);
+  assert.deepEqual(result.document.edges.map(({source,target})=>[names.get(source),names.get(target)]),
+    [["Source station","Raw table"],["Raw table","Shift desk"]]);
+  assert.deepEqual(result.document.nodes.slice(2).map(({NodeParams})=>names.get(NodeParams.parent)),[
+    "Supply","Supply","Supply","Supply","Supply","Supply","Control","Control","Control","Control","Control","Control",
+  ]);
+  assert.equal(document.nodes.length,0);
 });
 
 test("complete literal containment makes an invented title container redundant and exact links skip inference",async()=>{
