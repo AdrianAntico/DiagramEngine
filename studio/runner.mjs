@@ -10,6 +10,7 @@ import {fileURLToPath} from "node:url";
 import {Worker} from "node:worker_threads";
 import {readBoundedFile} from "./read-file.mjs";
 import {effective, rebuilt, parseData, stringifyData, ViewportConflict} from "./project.mjs";
+import {layersOf} from "../js/desktop-layers.js";
 
 const run = promisify(execFile);
 const python = String.raw`import os, runpy, sys
@@ -569,6 +570,32 @@ export async function publishPowerPoint(output, companionSuffixes, render) {
   } finally {
     await rm(work, {recursive: true, force: true});
   }
+}
+
+export async function publishNewFile(output, render) {
+  const work = await mkdtemp(join(dirname(output), ".diagramengine-export-"));
+  try {
+    const staged = join(work, "output");
+    await render(staged, work);
+    await link(staged, output).catch(error => {
+      if (error.code === "EEXIST") throw Error(basename(output) + " already exists. Choose a new export name.");
+      throw error;
+    });
+  } finally {
+    await rm(work, {recursive:true, force:true});
+  }
+}
+
+export async function exportReader(document, output, interpreter) {
+  if (layersOf(document).some(layer => !layer.visible))
+    throw Error("Show all layers before exporting the interactive reader. It includes the native diagram.");
+  await publishNewFile(output, async (staged, work) => {
+    const input = join(work, "diagram.json");
+    await writeFile(input, stringifyData(document), {flag:"wx"});
+    await runInterpreter("python", ["-c",
+      "from diagramengine import Export; import sys; Export(sys.argv[1], sys.argv[2], format='html', mode='reader')",
+      input, staged], {timeout:60000, windowsHide:true, maxBuffer:1048576}, interpreter);
+  });
 }
 
 export async function exportAgentPublication(document, output) {

@@ -95,20 +95,25 @@ const uuid=prefix=>prefix+'-'+crypto.randomUUID();
 const nodeIdentity=id=>typeof id==='number'?'numeric node '+id:'node '+id;
 const yieldToBrowser=()=>globalThis.scheduler?.yield?globalThis.scheduler.yield():new Promise(resolve=>setTimeout(resolve,0));
 
-function printPreview(diagram){
+function printPreview(diagram,root){
+ if(root&&!root.dispatchEvent(new CustomEvent('diagramengine:print-preview',{bubbles:true,cancelable:true})))return;
  const preview=window.open('','_blank');
  if(!preview)fail('Allow pop-ups to open the diagram print preview');
  try{
   preview.opener=null;
-  const doc=preview.document;
+  renderPrintSheets(diagram,preview.document);
+ }catch(error){preview.close();throw error;}
+}
+
+export function renderPrintSheets(diagram,doc=document,visibleLayers=false){
   doc.documentElement.lang='en';
-  doc.title=diagram.title+' ? Print preview';
+  doc.title=diagram.title+' — Print preview';
   doc.head.append(Object.assign(doc.createElement('meta'),{name:'viewport',content:'width=device-width,initial-scale=1'}));
   const element=(tag,text)=>{const node=doc.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
   const style=element('style'),toolbar=element('header'),sheet=element('main'),title=element('h1',diagram.title);
   const diagrams=diagram.format==='DiagramEngineDocument'?diagram.pages:[diagram];
   const pictures=diagrams.map(page=>{
-   const parsed=new DOMParser().parseFromString(svg(page,false),'image/svg+xml');
+   const parsed=new DOMParser().parseFromString(visibleLayers?desktopPublicationSvg(page):svg(page,false),'image/svg+xml');
    if(parsed.documentElement.localName!=='svg')fail('Could not prepare the printable diagram');
    const picture=doc.importNode(parsed.documentElement,true);
    picture.setAttribute('role','img');
@@ -130,6 +135,14 @@ function printPreview(diagram){
    toolbar.append(field);
   }
   orientation.value=diagrams.length===1?orientations[0]:matchPages;
+  if(pictures.some(picture=>picture.querySelector('[filter], [style*="drop-shadow"]'))){
+   const effects=element('input'),field=element('label');
+   effects.type='checkbox';
+   effects.checked=true;
+   effects.addEventListener('change',()=>doc.body.classList.toggle('de-print-line-art',!effects.checked));
+   field.append(effects,doc.createTextNode(' Include shadows and glow'));
+   toolbar.append(field);
+  }
   function layout(){
    const [short,long]=paper.value==='A4'?[210,297]:[215.9,279.4];
    const paperRules=[['landscape',long-24,short-25],['portrait',short-24,long-25]].map(([direction,width,height])=>`
@@ -152,6 +165,7 @@ function printPreview(diagram){
     .de-print-heading nav { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
     .de-print-heading a { color: #254d77; text-decoration: underline; }
     svg { display: block; width: 100%; height: 100%; min-height: 0; print-color-adjust: exact; }
+    .de-print-line-art svg [filter], .de-print-line-art svg [style*="drop-shadow"] { filter: none !important; }
     @media print {
      body { background: white; }
      header { display: none; }
@@ -161,7 +175,7 @@ function printPreview(diagram){
   }
   paper.addEventListener('change',layout);
   orientation.addEventListener('change',layout);
-  button.addEventListener('click',()=>preview.print());
+  button.addEventListener('click',()=>doc.defaultView.print());
   toolbar.append(button);
   const sheets=pictures.map((picture,i)=>{
    const page=i===0?sheet:element('main');
@@ -172,7 +186,6 @@ function printPreview(diagram){
   doc.head.append(style);
   doc.body.replaceChildren(toolbar,...sheets);
   layout();
- }catch(error){preview.close();throw error;}
 }
 function download(name,body,type='text/plain'){const blob=body instanceof Blob?body:new Blob([body],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
@@ -2879,7 +2892,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
    selectNode={id=>{api.Select([id]);setActive({kind:'node',key:key(id)});}}
    canSelectNode={id=>canvasLayers?.nodes.get(key(id))?.editable!==false}
    download={(report,filename='bpmn-scenario.json')=>download(filename,stringifyData(report,2),'application/json')}/>;
- const printControl=<button className="de-print-control" {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get()))}>Print / PDF</button>;
+ const printControl=<button className="de-print-control" {...named("Print / PDF")} onClick={()=>run(()=>printPreview(store.get(),desktopRoot))}>Print / PDF</button>;
  const startFromTemplate=editable&&!d.nodes.length&&<button type="button" ref={templateTrigger} {...named("Start from template")}
   onClick={()=>{templateRevision.current=store.getRevision();templateDialog.current?.showModal();}}>Start from template</button>;
  const creationTools=<>{!desktopWorkspace&&startFromTemplate}<select aria-label="New shape" value={shape} onChange={e=>setShape(e.target.value)}><optgroup label="Shapes">{schema.params.NodeParams.shape.choices.map(v=><option key={v} value={v}>{desktopAuthor?({roundrect:'Rounded rectangle',ellipse:'Ellipse',diamond:'Diamond',document:'Document',database:'Database',group:'Group',image:'Image',note:'Note',rectangle:'Rectangle'}[v]||elementName(v)):v}</option>)}</optgroup><optgroup label="Technical elements">{technicalKinds.map(v=><option key={v} value={v}>{elementName(v)}</option>)}</optgroup></select><button data-studio-command="Diagram" {...named("Add node",!editable||desktopWorkspace&&(!insertionLayer||!canInsertHere),{className:"de-primary",title:canInsertHere?undefined:"Open an editable diagram level before adding shapes"})} onClick={()=>createNode(shape)}>Add node</button>

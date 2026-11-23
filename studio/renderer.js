@@ -2593,6 +2593,12 @@ window.studio.onSaved(saved => {
 mount.addEventListener("diagramengine:save-component", ({detail}) => {
   detail.respond(window.studio.saveComponent(detail.raw));
 });
+document.addEventListener("diagramengine:print-preview", event => {
+  const editor = event.target.diagramEngine;
+  if (!editor) return;
+  event.preventDefault();
+  window.studio.printPreview(nativeJSON(editor.Save())).catch(diagnostic);
+});
 window.studio.onProject(state => {
   invalidateAgentDraft();
   invalidateCommands();

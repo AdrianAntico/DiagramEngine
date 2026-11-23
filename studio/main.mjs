@@ -10,6 +10,8 @@ import {writeHandoff, previewAdoption, readText, replaceDiagram, verifyHandoff} 
 import {readClipboardReference, readReferenceFiles} from "./references.mjs";
 import {buildSource, requireBuildSource, exportPowerPoint, PowerPointCanvasLimit, exportAgentPublication, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, inspectAgentRender, reviewLayoutCandidates, compilePreparedAuthoring, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
 import {reviewNativeLayout} from "./layout-quality.mjs";
+import {preparePaper} from "./paper.mjs";
+import {exportReader, publishNewFile} from "./runner.mjs";
 import {requestDiagramProposal} from "./diagram-ai.mjs";
 import {runStudioAgent} from "./agent-job.mjs";
 import {workspacePreferences} from "./workspace-preferences.mjs";
@@ -392,7 +394,8 @@ async function exportSvg(path) {
 }
 async function exportDialog() {
   const answer = await dialog.showSaveDialog(window, {defaultPath: "diagram.json",
-    filters: [{name: "Diagram JSON", extensions: ["json"]}, {name: "SVG graphic", extensions: ["svg"]}, {name: "Python source", extensions: ["py"]},
+    filters: [{name: "Diagram JSON", extensions: ["json"]}, {name: "SVG graphic", extensions: ["svg"]},
+      {name: "PDF document", extensions: ["pdf"]}, {name: "Interactive HTML reader", extensions: ["html"]}, {name: "Python source", extensions: ["py"]},
       {name: "R source", extensions: ["r"]}, {name: "Mermaid", extensions: ["mmd"]},
       {name: "Graphviz", extensions: ["dot"]}, {name: "draw.io", extensions: ["drawio"]},
       {name: "Editable PowerPoint", extensions: ["pptx"]}]});
@@ -468,6 +471,16 @@ async function exportDialog() {
     else {
       projectProgress("Exporting " + basename(answer.filePath) + " ...");
       if (ext === "svg") await exportSvg(answer.filePath);
+      else if (ext === "pdf") {
+        const paper = await preparePaper(window, effective(current.value));
+        try {
+          const pdf = await paper.webContents.printToPDF({preferCSSPageSize:true, printBackground:true, generateTaggedPDF:true});
+          await publishNewFile(answer.filePath, staged => writeFile(staged, pdf, {flag:"wx"}));
+        } finally {
+          if (!paper.isDestroyed()) paper.destroy();
+        }
+      }
+      else if (ext === "html") await exportReader(effective(current.value), answer.filePath);
       else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext === "py" ? "python" : ext);
     }
     return true;
@@ -724,6 +737,15 @@ app.whenReady().then(async () => {
   window.webContents.session.setPermissionCheckHandler(() => false);
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   for (const [name, callback] of Object.entries(actions)) request(name, callback);
+  let printWindow;
+  request("printPreview", async raw => {
+    const diagram = validate(parseData(raw));
+    const preview = await preparePaper(window, diagram);
+    if (printWindow && !printWindow.isDestroyed()) printWindow.destroy();
+    printWindow = preview;
+    if (!background) preview.show();
+    return true;
+  });
   request("appearance", value => {
     if (value !== "dark" && value !== "light") throw Error("Choose dark or light workspace appearance");
     nativeTheme.themeSource = value;
