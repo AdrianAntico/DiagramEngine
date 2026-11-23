@@ -406,6 +406,88 @@ test("plain role references decline ambiguous lists, intervening facts and quali
   }
 });
 
+test("object-position both carries exact pair witnesses and requires both independently directed rows",()=>{
+  const source=stagedTopologySource([
+    "Dispatch board schedules Reserve pump and Delivery pump.",
+    "Asset register identifies a replacement for both pumps.",
+    "Dispatch board authorizes Alarm panel and Manual override.",
+    "Shift record annotates both with the day shift supervisor.",
+  ].join(" "));
+  const names=["Dispatch board","Reserve pump","Delivery pump","Asset register","Alarm panel","Manual override","Shift record"];
+  const inventory=stagedInventory(source,{nodes:names});
+  const batches=stagedLinkBatches(source,inventory), units=batches.flat();
+  const pair=units.find(({id})=>id===2), explicit=units.find(({id})=>id===4);
+  assert.deepEqual(pair.paired,{anchor:4,members:[2,3]});
+  assert.deepEqual([...pair.endpoints],[4,2,3]);
+  assert.equal(pair.closed,false);
+  assert.deepEqual(pair.arrows,[]);
+  assert.deepEqual(explicit.arrows,[[7,5,"directed"],[7,6,"directed"]]);
+  assert.equal(explicit.closed,true);
+  const prompt=JSON.parse(stagedLinksPrompt(inventory,[pair]).split("\n").at(-1));
+  assert.deepEqual(prompt.pairedReferences,[[2,"Asset register",["Reserve pump","Delivery pump"]]]);
+  const plan=[["Asset register","Reserve pump",2],["Asset register","Delivery pump",2]];
+  assert.deepEqual(stagedLinks(inventory,[pair],{connections:plan},{named:true}).rows,[[4,2],[4,3]]);
+  for (const [connections,error] of [
+    [[plan[0]],/Include both named members/],
+    [[plan[0],["Delivery pump","Asset register",2]],/consistently directed/],
+    [[["Reserve pump","Delivery pump",2],plan[1]],/consistently directed/],
+    [[["Asset register","Reserve pump",2,"","undirected"],plan[1]],/consistently directed/],
+    [[["Asset register","Alarm panel",2],plan[1]],/endpoint missing/],
+  ]) assert.throws(()=>stagedLinks(inventory,[pair],{connections},{named:true}),error);
+  assert.ok(stagedSourceReview(inventory,batches).unresolved.some(({id})=>id===2));
+  assert.throws(()=>mergeStagedTopology(source,inventory,[],[[pair]]),/requirement 2/);
+});
+
+test("counted passive destinations resolve a unique same-paragraph pair",()=>{
+  const list=[
+    "Gate scan is recorded in Access ledger.",
+    "Batch log and Audit photo are recorded in Archive ledger.",
+    "Both ledgers are listed in Review index.",
+  ];
+  const source=stagedTopologySource(list.join(" "));
+  const inventory=stagedInventory(source,{nodes:["Gate scan","Access ledger","Batch log","Audit photo","Archive ledger","Review index"]});
+  const batches=stagedLinkBatches(source,inventory);
+  const {fixed}=splitStagedRelationshipWork(source,inventory,batches);
+  assert.deepEqual(fixed.rows,[[2,6,"","directed"],[5,6,"","directed"]]);
+  assert.equal(batches.flat().find(({id})=>id===3).closed,true);
+});
+
+test("unproved both references preserve ambiguity and refuse invented members",()=>{
+  const requirePair="Asset register identifies a replacement for both pumps.";
+  const archivedPair=[
+    "Gate scan is recorded in Access ledger.",
+    "Batch log and Audit photo are recorded in Archive ledger.",
+  ], passive="Both ledgers are listed in Review index.";
+  for (const clauses of [
+    ["Dispatch board schedules Reserve pump or Delivery pump.",requirePair],
+    ["Dispatch board compares Reserve pump, which feeds Delivery pump.",requirePair],
+    ["Dispatch board schedules Reserve pump and Alarm panel.",requirePair],
+    ["Dispatch board schedules Reserve pump and Delivery pump.","\n\n",requirePair],
+    ["Dispatch board schedules Reserve pump and Delivery pump.","Shift record covers weekends.",requirePair],
+    ["Dispatch board schedules Reserve pump and Pump cabinet.",requirePair],
+    ["Dispatch board schedules Reserve pump and Reserve pump.",requirePair],
+    ["Dispatch board schedules Reserve pump and Delivery pump.","Asset register may identify a replacement for both pumps."],
+    ["Dispatch board schedules Reserve pump and Delivery pump.","Asset register does not annotate both."],
+    [...archivedPair,"Both ledgers are not listed in Review index."],
+    [archivedPair[0],"Batch log and Audit photo are registered in Archive ledger.",passive],
+    ["Delivery pump is recorded in Shift ledger.",...archivedPair,passive],
+    [archivedPair[0],"\n\n",archivedPair[1],passive],
+    [archivedPair[0],"Shift record is available today.",archivedPair[1],passive],
+  ]) {
+    const names=["Dispatch board","Reserve pump","Delivery pump","Alarm panel","Asset register","Shift record","Gate scan",
+      "Access ledger","Batch log","Audit photo","Archive ledger","Review index","Shift ledger"];
+    const source=stagedTopologySource(["Pump cabinet contains "+names.join(", ")+".",...clauses].join(" "));
+    const inventory=stagedInventory(source,{groups:["Pump cabinet"],nodes:names.map(name=>[name,1])});
+    const batches=stagedLinkBatches(source,inventory), id=source.units.at(-1)[0];
+    const unit=batches.flat().find(record=>record.id===id);
+    assert.ok(unit?.unresolvedReference,clauses.join(" "));
+    assert.deepEqual(unit.arrows,[]);
+    assert.throws(()=>stagedLinks(inventory,[unit],{connections:[["Asset register","Reserve pump",id]]},{named:true}),
+      /Clarify the referenced components/);
+    assert.throws(()=>mergeStagedTopology(source,inventory,[],[[unit]]),/Clarify the referenced components/);
+  }
+});
+
 test("a mixed copy requirement keeps verified supply separate from model proposals",()=>{
   const request=[
     "Show exactly 2 connections between the named components.",

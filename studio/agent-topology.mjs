@@ -526,6 +526,7 @@ function pluralRole(word) {
   return word+(/(?:s|x|z|ch|sh)$/i.test(word) ? "es" : "s");
 }
 const sameRole=(left,right)=>left===right || pluralRole(left)===right || pluralRole(right)===left;
+const labelRole=value=>value.match(/(?:^|\s)([\p{L}][\p{L}\p{Pd}]*)$/u)?.[1].toLowerCase();
 const incompleteList=/\b(?:among others|at least|at most|up to|for example|such as|including|possibly|optionally|related|etc|only|except|excluding)\b/i;
 
 function precedingRecipients(previous,objects,role) {
@@ -556,7 +557,7 @@ function precedingRecipients(previous,objects,role) {
     coordination=join;
   }
   if (new Set([sender.node,...members.map(({node})=>node)]).size!==members.length+1) return null;
-  const roleSuffix = ({start,end})=>previous.slice(start,end).match(/(?:^|\s)([\p{L}][\p{L}\p{Pd}]*)$/u)?.[1].toLowerCase();
+  const roleSuffix=({start,end})=>labelRole(previous.slice(start,end));
   const suffix=roleSuffix(members[0]);
   if (!suffix || !sameRole(suffix,role) || !members.every(member=>roleSuffix(member)===suffix)) return null;
   // A disjunction can establish every possible named recipient for a later
@@ -595,6 +596,84 @@ function precedingCohortLinks(sentence,reference,previous,objects,nodeCount) {
     arrows.push(directed(target,following));
   }
   return arrows;
+}
+
+const pairModal="(?:(?:does|did)\\s+not|may|might|could|can|should|would|never)";
+const qualifiedPairAction=new RegExp("^"+pairModal+"\\s+","iu");
+const pairedObject=new RegExp("^((?:"+pairModal+"\\s+)?[\\p{L}]+(?:\\s+[^,;.!?]+?\\s+for)?)\\s+both"+
+  "(?:\\s+("+cohortRole+"))?(?:\\s+with\\s+([^,;.!?]+))?[.!?;]*$","iu");
+const pairedSubject=new RegExp("^both\\s+("+cohortRole+")\\s+(.+)$","iu");
+const passiveRecord=/^(is|are)\s+(filed|recorded|registered|logged|listed|deposited)\s+in$/i;
+const namedContext=/^(?:identif(?:y|ies)|allocates?|prepares?|specif(?:y|ies)|provides?|requests?)\s+[^,;.!?]+\s+for$/i;
+
+function namedPair(sentence,objects) {
+  if (!sentence) return [];
+  const [actor,left,right,...rest]=namedMentions(sentence,objects);
+  if (!right || rest.length || new Set([actor.node,left.node,right.node]).size!==3 ||
+      !/^(?:the)?$/i.test(sentence.slice(0,actor.start).trim()) ||
+      !endOfSentence.test(sentence.slice(right.end).trim()) ||
+      !/^,?\s*and$/i.test(sentence.slice(left.end,right.start).trim())) return [];
+  const predicate=sentence.slice(actor.end,left.start).trim();
+  if (!unqualifiedSource(predicate) || incompleteList.test(predicate) ||
+      /^(?:rejects?|excludes?|denies?|ignores?|omits?|replaces?)$/i.test(predicate) ||
+      !(/^[\p{L}]+$/u.test(predicate) || explicitCohortDirection(predicate))) return [];
+  return [left,right];
+}
+
+function filedDestination(sentence,objects) {
+  if (!sentence) return null;
+  const named=namedMentions(sentence,objects);
+  const target=named.at(-1), sources=named.slice(0,-1);
+  if (!sources.length || !/^(?:the)?$/i.test(sentence.slice(0,sources[0].start).trim()) ||
+      !endOfSentence.test(sentence.slice(target.end).trim()) ||
+      new Set(named.map(({node})=>node)).size!==named.length ||
+      !sources.slice(1).every(({start},i)=>bareListSeparator.test(sentence.slice(sources[i].end,start).trim())))
+    return null;
+  const filing=passiveRecord.exec(sentence.slice(sources.at(-1).end,target.start).trim());
+  if (!filing || (filing[1].toLowerCase()==="is")!==(sources.length===1)) return null;
+  return {node:target.node,action:filing[2].toLowerCase()};
+}
+
+function adjacentPair(sentence,source,id,objects,nodeCount) {
+  if (!/\bboth\b/i.test(sentence)) return null;
+  const names=namedMentions(sentence,objects);
+  if (names.length!==1) return null;
+  const [anchor]=names;
+  const leading=sentence.slice(0,anchor.start).trim(), trailing=sentence.slice(anchor.end).trim();
+  const object=/^(?:the)?$/i.test(leading) && pairedObject.exec(trailing);
+  const subject=endOfSentence.test(trailing) && pairedSubject.exec(leading);
+  const subjectAction=subject?.[2]?.replace(qualifiedPairAction,"").replace(/^(is|are)\s+(?:not|never)\s+/i,"$1 ");
+  const passive=subjectAction && passiveRecord.exec(subjectAction);
+  const fromPair=Boolean(subjectAction && (explicitCohortDirection(subjectAction) || passive?.[1].toLowerCase()==="are"));
+  const intoPair=subjectAction && reversePredicate(subjectAction) && !incompleteList.test(subjectAction);
+  const objectAction=object?.[1]?.replace(qualifiedPairAction,"");
+  const qualifiesObject=object && (explicitCohortDirection(objectAction) || reversePredicate(objectAction) ||
+    /^annotates?$/i.test(objectAction) || namedContext.test(objectAction));
+  if (!(qualifiesObject || fromPair || intoPair)) return null;
+  if (object && objectAction!==object[1] || subject && subjectAction!==subject[2]) return {unresolved:true};
+
+  const role=(subject?.[1] || object?.[2])?.toLowerCase();
+  const previous=source.paragraphStarts.has(id) ? null : source.units[id-2]?.[1];
+  const pair=namedPair(previous,objects);
+  if (!pair.length && passive && previous && !source.paragraphStarts.has(id-1)) {
+    const first=filedDestination(source.units[id-3]?.[1],objects), second=filedDestination(previous,objects);
+    const older=source.paragraphStarts.has(id-2) ? null : filedDestination(source.units[id-4]?.[1],objects);
+    const earlierMatch=older && older.node!==first?.node && older.node!==second?.node &&
+      older.action===first?.action && sameRole(labelRole(objects[older.node-1].name)??"",role);
+    if (first && second && first.action===second.action && !earlierMatch) pair.push(first,second);
+  }
+  const members=pair.map(({node})=>node);
+  const distinct=new Set([anchor.node,...members]);
+  if (anchor.node>nodeCount || distinct.size!==3 || members.some(index=>index>nodeCount ||
+      role && !sameRole(labelRole(objects[index-1].name)??"",role)) ||
+      object && (!unqualifiedSource([objectAction,object[3]].filter(Boolean).join(" ")) ||
+        incompleteList.test(objectAction) || object[3] && incompleteList.test(object[3]))) return {unresolved:true};
+
+  const outward=intoPair || object && (explicitCohortDirection(objectAction) || /^annotates?$/i.test(objectAction));
+  const inward=fromPair || object && reversePredicate(objectAction);
+  const arrows=outward || inward ? members.map(node=>outward ?
+    directed(anchor,{node}) : directed({node},anchor)) : [];
+  return {anchor:anchor.node,members,arrows};
 }
 
 function declaredLeadingLink(sentence,mentions) {
@@ -665,15 +744,17 @@ export function stagedLinkBatches(source, inventory) {
     const endpoints=new Set(mentions.map(({node})=>node));
     const reference=precedingRoleLink(sentence,mentions,units.at(-1),id,inventory.nodes);
     const cohort=cohortReference(sentence);
+    const pair=cohort ? null : adjacentPair(sentence,source,id,objects,inventory.nodes.length);
     const previous=source.paragraphStarts.has(id) ? null : source.units[id-2]?.[1];
     const references=reference ? [reference] : cohort ?
-      precedingCohortLinks(sentence,cohort,previous,objects,inventory.nodes.length) : [];
+      precedingCohortLinks(sentence,cohort,previous,objects,inventory.nodes.length) : pair?.arrows??[];
+    for (const member of pair?.members??[]) endpoints.add(member);
     for (const [from,to] of references) {
       endpoints.add(from);
       endpoints.add(to);
     }
     const roleWording=cohort && outsideNames(sentence.slice(cohort.length),objects);
-    const unresolvedReference=Boolean(cohort && !references.length && (relationshipWording.test(roleWording) ||
+    const unresolvedReference=Boolean(pair?.unresolved || cohort && !references.length && (relationshipWording.test(roleWording) ||
       /\b(?:contributes?|(?:files?|logs?|records?|registers?|deposits?)\s+[^.!?;]+\s+in)\b/i.test(roleWording)));
     if (endpoints.size<2 && !unresolvedReference && !/\b(?:itself|self[- ]loop)\b/i.test(sentence) &&
         !(endpoints.size && /^the\s+(?:former|latter)\b/i.test(sentence))) continue;
@@ -684,7 +765,9 @@ export function stagedLinkBatches(source, inventory) {
       declaredCopySource(sentence,mentions)??declaredLeadingLink(sentence,mentions);
     arrows.push(...written);
     if (partial) arrows.push(partial);
-    units.push({id,sentence,endpoints,arrows,closed:closed||written.length>0,...(unresolvedReference && {unresolvedReference})});
+    const paired=pair?.members && !pair.arrows.length ? {anchor:pair.anchor,members:pair.members} : null;
+    units.push({id,sentence,endpoints,arrows,closed:closed||written.length>0,
+      ...(unresolvedReference && {unresolvedReference}),...(paired && {paired})});
   }
   if (!units.length) return [];
   if (units.length>=4 && ((source.counts.edges??0)>48 || inventory.nodes.length>46)) {
@@ -697,6 +780,8 @@ export function stagedLinkBatches(source, inventory) {
 export function stagedLinksPrompt(inventory,batch,{feedback,retained=false}={}) {
   const labels=inventory.nodes.map(({name})=>name);
   const verified=retained ? batch.flatMap(({id,arrows})=>arrows.map(([a,b,direction])=>[labels[a-1],labels[b-1],id,direction])) : [];
+  const pairedReferences=batch.flatMap(({id,paired})=>paired ?
+    [[id,labels[paired.anchor-1],paired.members.map(index=>labels[index-1])]] : []);
   return [
     'Extract the relationships expressly stated in these numbered requirements. Return one JSON object with "connections".',
     'Each connection is [source name,target name,requirement number,optional caption,optional direction]. Direction defaults to "directed". Other directions are "bidirectional" and "undirected".',
@@ -704,9 +789,10 @@ export function stagedLinksPrompt(inventory,batch,{feedback,retained=false}={}) 
     'Use [] when no links are stated. A name occurring elsewhere in the brief is not evidence for this requirement.',
     "Omit relationships inferred from adjacency or containment. Leave the caption field out unless the requirement explicitly names a caption.",
     ...(verified.length ? ["Relationships listed as verified are already preserved. Return only any additional relationship actually stated in the same requirement."] : []),
+    ...(pairedReferences.length ? ["A paired reference is [requirement number, anchor, both named members]. Return one directed relationship between the anchor and each member, in one direction indicated by the current sentence. Never connect the members to each other."] : []),
     ...(feedback ? ["Correct the rejected relationships: "+feedback] : []),
     stringifyData({requirements:batch.map(({id,sentence,endpoints})=>[id,sentence,[...endpoints].map(index=>labels[index-1])]),
-      ...(verified.length && {verified})}),
+      ...(verified.length && {verified}),...(pairedReferences.length && {pairedReferences})}),
   ].join("\n");
 }
 
@@ -715,7 +801,7 @@ export function stagedLinks(inventory,batch,proposal,{retained=false,named=false
     throw Error("Return only the supported connections list.");
   const byRequirement=new Map(batch.map(unit=>[unit.id,unit]));
   const nodeNumbers=named ? new Map(inventory.nodes.map(({name},i)=>[name,i+1])) : null;
-  const evidence=new Set();
+  const evidence=new Set(), pairRows=new Map();
   const linkRows=proposal.connections.map((row,i)=>{
     if (!Array.isArray(row) || row.length<3 || row.length>5)
       throw Error(`Connection ${i+1} needs two endpoints and its numbered source requirement.`);
@@ -730,6 +816,16 @@ export function stagedLinks(inventory,batch,proposal,{retained=false,named=false
       throw Error("Clarify the referenced components in requirement "+witness+".");
     if (!unit?.endpoints.has(from) || !unit.endpoints.has(to))
       throw Error(`Connection ${i+1} has an endpoint missing from its source requirement.`);
+    if (unit.paired) {
+      const {anchor,members}=unit.paired;
+      const outward=from===anchor, member=outward ? to : from;
+      const recorded=pairRows.get(witness)??{outward,members:new Set()};
+      if (edge.direction!=="directed" || !outward && to!==anchor || !members.includes(member) ||
+          recorded.outward!==outward || recorded.members.has(member))
+        throw Error("Use one consistently directed connection between the anchor and each named member in requirement "+witness+".");
+      recorded.members.add(member);
+      pairRows.set(witness,recorded);
+    }
     const matching=unit.arrows.filter(([a,b])=>(a===from && b===to)||(a===to && b===from));
     if (unit.closed && !matching.length)
       throw Error(`Connection ${i+1} adds a relationship absent from its source requirement.`);
@@ -742,6 +838,10 @@ export function stagedLinks(inventory,batch,proposal,{retained=false,named=false
     evidence.add(witness);
     return [from,to,...appearance];
   }).filter(Boolean);
+  for (const [witness,recorded] of pairRows) {
+    if (recorded.members.size!==byRequirement.get(witness).paired.members.length)
+      throw Error("Include both named members in requirement "+witness+".");
+  }
   const compiled=linkRows.map((row,i)=>edgeRow(row,i+1,inventory.nodes.length));
   verifyDeclarations(inventory.groups,inventory.nodes,compiled);
   if (!retained) for (const unit of batch) for (const [from,to,direction] of unit.arrows) {
@@ -756,7 +856,7 @@ const relationshipWording=/\b(?:connect(?:s|ed|ion|ions)?|links?|routes?|route[d
 function openRelationship(unit,inventory) {
   if (unit.closed) return false;
   const wording=outsideNames(unit.sentence,inventory.nodes);
-  return unit.unresolvedReference || relationshipWording.test(wording) || /(?:->|<-|→|←|↔)/u.test(wording);
+  return Boolean(unit.paired) || unit.unresolvedReference || relationshipWording.test(wording) || /(?:->|<-|→|←|↔)/u.test(wording);
 }
 
 function prohibitNamedConnections(source,inventory,connections) {
@@ -787,7 +887,10 @@ export function mergeStagedTopology(source,inventory,sections,batches=null) {
   enforceCount(source.counts.edges,connections.length,"connections");
   const missing=units.find(unit=>
     !evidence.has(unit.id) && openRelationship(unit,inventory));
-  if (missing) throw Object.assign(Error(`Clarify the relationship in requirement ${missing.id}.`),{clarification:true});
+  if (missing) {
+    const message=missing.paired ? "Include both named members in requirement " : "Clarify the relationship in requirement ";
+    throw Object.assign(Error(message+missing.id+"."),{clarification:true});
+  }
   if (connections.length>stagedTopologyLimits.edges) throw Error("The staged plan exceeds 160 connections.");
   const edges=connections.map((row,i)=>edgeRow(row,i+1,inventory.nodes.length));
   prohibitNamedConnections(source,inventory,edges);
