@@ -463,6 +463,31 @@ test("a rejected model inventory falls back to complete source containment witho
   assert.equal(styled.document.nodes.find(({label})=>label==="Incident desk").NodeParams.shape,"diamond");
 });
 
+test("a counted adjacent reference compiles with exact native endpoints and no provider calls",async()=>{
+  const document={...makeTemplate("approval"),nodes:[],edges:[]};
+  const request=[
+    "Create a diagram with exactly 5 components, exactly 2 groups and exactly 4 connections.",
+    "Use the wording supplied in the brief for colleagues who need to check the handoff documents. Include only expressly stated transitions, with each object independently editable. The final destination stays in its own area.",
+    "Field lab contains Sample list, Build log, and Edition memo.",
+    "Review room contains Review inbox and Final shelf.",
+    "The three distinct records are Sample list, Build log, and Edition memo.",
+    "Each of those records forwards a copy to Review inbox.",
+    "Review inbox feeds Final shelf.",
+  ].join("\n");
+  const result=await runStudioAgent({document,request,provider:"ollama",whole:true,vision:false,
+    selection:{nodes:[],edges:[]},
+    infer:async()=>assert.fail("The checked reference needs no model."),
+    capture:async()=>({image:png,receipt:{image_sha256:"captured",quality:{small_labels:0}}}),
+  });
+  const names=new Map(result.document.nodes.map(node=>[node.id,node.label]));
+  assert.equal(result.receipt.turns,0);
+  assert.deepEqual(result.document.edges.map(edge=>[names.get(edge.source),names.get(edge.target),edge.EdgeParams.direction]),[
+    ["Sample list","Review inbox","directed"],["Build log","Review inbox","directed"],
+    ["Edition memo","Review inbox","directed"],["Review inbox","Final shelf","directed"],
+  ]);
+  assert.deepEqual(document.edges,[]);
+});
+
 test("explicit counted group lists and named arrows compile without a local model",async()=>{
   const task=studioLiveAuthoring[0], document={...makeTemplate("approval"),nodes:[],edges:[]};
   const result=await runStudioAgent({document,request:task.request,provider:"ollama",

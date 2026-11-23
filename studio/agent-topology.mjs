@@ -79,9 +79,13 @@ export function stagedTopologySource(request,{title=null}={}) {
   if (Object.entries(counts).some(([field,count])=>count!==null && count>stagedTopologyLimits[field]) ||
       (counts.nodes??0)+(counts.groups??0)>stagedTopologyLimits.nodes)
     throw Error("Describe up to 100 shapes including groups and 160 connections, or use prepared topology for a larger diagram.");
-  const units=request.trim().split(/(?:\r?\n+|(?<=[.!?;])\s+)/u).map(sentence=>sentence.trim()).filter(Boolean)
-    .map((sentence,index)=>[index+1,sentence]);
-  return {request,counts,units,title};
+  const units=[], paragraphStarts=new Set();
+  for (const paragraph of request.trim().split(/\r?\n[^\S\r\n]*\r?\n/u)) {
+    const sentences=paragraph.split(/(?:\r?\n+|(?<=[.!?;])\s+)/u).map(sentence=>sentence.trim()).filter(Boolean);
+    if (sentences.length) paragraphStarts.add(units.length+1);
+    for (const sentence of sentences) units.push([units.length+1,sentence]);
+  }
+  return {request,counts,units,title,paragraphStarts};
 }
 
 function enforceCount(expected, count, label) {
@@ -452,6 +456,61 @@ function precedingRoleLink(sentence,mentions,previous,id,nodes) {
   return noun.node===target.node ? null : directed(noun,target);
 }
 
+const cardinalWord="(?:[1-9][0-9]?|"+smallNumbers.join("|")+")";
+const cohortRole="[\\p{L}][\\p{L}\\p{Pd}]*";
+const roleQualifier="(?:(?:separate|distinct|named)\\s+)?";
+const cohortReference=new RegExp("^(each|both|all)(?:\\s+("+cardinalWord+"))?\\s+of\\s+(?:those|these)"+
+  "(?:\\s+("+cardinalWord+"))?\\s+("+cohortRole+")\\s+","iu");
+const beforeCohort=new RegExp("^the\\s+("+cardinalWord+")\\s+"+roleQualifier+
+  "("+cohortRole+")\\s+are\\s*:?$","iu");
+const afterCohort=new RegExp("^(?:as|are\\s+the)\\s+("+cardinalWord+")\\s+"+roleQualifier+
+  "("+cohortRole+")[.!?;]*$","iu");
+
+function precedingCohort(previous,objects) {
+  if (!previous) return null;
+  const mentions=namedMentions(previous,objects);
+  if (mentions.length<2) return null;
+  const before=previous.slice(0,mentions[0].start).trim();
+  const after=previous.slice(mentions.at(-1).end).trim();
+  const header=endOfSentence.test(after) && beforeCohort.exec(before);
+  const trailer=afterCohort.exec(after);
+  // A following count and role can label a list directly or after a named actor
+  // and a single affirmative action. We use no direction from that action.
+  const action=previous.slice(mentions[0].end,mentions[1].start).trim();
+  const assigned=trailer && /^as\b/i.test(after) && /^\p{L}+$/u.test(action) &&
+    unqualifiedSource(action) && !bareListSeparator.test(action) &&
+    !/^(?:rejects?|excludes?|denies?|omits?|remove[sd]?|replaces?)$/i.test(action) && /^(?:the)?$/i.test(before);
+  const declaration=header || trailer;
+  if (!declaration || (!header && !assigned && before && !/^the$/i.test(before))) return null;
+  const members=assigned ? mentions.slice(1) : mentions;
+  if (members.length<2 || roleCount(declaration[1])!==members.length ||
+      new Set(members.map(({node})=>node)).size!==members.length ||
+      !members.slice(1).every((member,i)=>bareListSeparator.test(previous.slice(members[i].end,member.start).trim())))
+    return null;
+  return {members,role:declaration[2].toLowerCase()};
+}
+
+function precedingCohortLinks(sentence,reference,previous,objects,nodeCount) {
+  const [,quantifier,beforeCount,afterCount,role]=reference;
+  const declaration=precedingCohort(previous,objects);
+  if (!declaration || declaration.role!==role.toLowerCase() ||
+      declaration.members.some(({node})=>node>nodeCount)) return [];
+  const expected=declaration.members.length;
+  if (quantifier.toLowerCase()==="both" && expected!==2 ||
+      [beforeCount,afterCount].some(count=>count && roleCount(count)!==expected) ||
+      beforeCount && quantifier.toLowerCase()!=="all") return [];
+  const mentions=namedMentions(sentence,objects);
+  if (mentions.length!==1) return [];
+  const [target]=mentions;
+  if (target.node>nodeCount || target.start<reference[0].length ||
+      declaration.members.some(({node})=>node===target.node) || !endOfSentence.test(sentence.slice(target.end).trim())) return [];
+  const predicate=sentence.slice(reference[0].length,target.start).trim();
+  if (!unqualifiedSource(predicate)) return [];
+  if (directPredicate(predicate)) return declaration.members.map(from=>directed(from,target));
+  if (reversePredicate(predicate)) return declaration.members.map(to=>directed(target,to));
+  return [];
+}
+
 function declaredLeadingLink(sentence,mentions) {
   if (mentions.length<3) return null;
   const [from,to,next]=mentions;
@@ -504,7 +563,7 @@ function statedArrows(sentence,mentions) {
 }
 
 export function stagedLinkBatches(source, inventory) {
-  const units=[];
+  const units=[], objects=[...inventory.nodes,...inventory.groups];
   const orderedGroups=source.units.some(([,sentence])=>
     /^(?:connect|link)\s+(?:each|every)\s+(?:listed\s+)?member\s+to\s+(?:its|the)\s+next\s+member\s+(?:in|within)\s+(?:that same|the same|its own)\s+group(?:,\s*one\s+(?:link|connection)\s+per\s+consecutive\s+pair)?[.!?;]*$/i.test(sentence)) &&
     !source.units.some(([,sentence])=>/\b(?:never|do not|no)\b.*\b(?:connect|link|connections?|links?)\b.*\b(?:group|member|within|inside)\b/i.test(sentence));
@@ -519,16 +578,26 @@ export function stagedLinkBatches(source, inventory) {
     const mentions=namedMentions(sentence,inventory.nodes);
     const endpoints=new Set(mentions.map(({node})=>node));
     const reference=precedingRoleLink(sentence,mentions,units.at(-1),id,inventory.nodes);
-    if (reference) endpoints.add(reference[0]);
-    if (endpoints.size<2 && !/\b(?:itself|self[- ]loop)\b/i.test(sentence) &&
+    const cohort=cohortReference.exec(sentence);
+    const previous=source.paragraphStarts.has(id) ? null : source.units[id-2]?.[1];
+    const references=reference ? [reference] : cohort ?
+      precedingCohortLinks(sentence,cohort,previous,objects,inventory.nodes.length) : [];
+    for (const [from,to] of references) {
+      endpoints.add(from);
+      endpoints.add(to);
+    }
+    const unresolvedReference=Boolean(cohort && !references.length &&
+      relationshipWording.test(outsideNames(sentence.slice(cohort[0].length),objects)));
+    if (endpoints.size<2 && !unresolvedReference && !/\b(?:itself|self[- ]loop)\b/i.test(sentence) &&
         !(endpoints.size && /^the\s+(?:former|latter)\b/i.test(sentence))) continue;
-    const {arrows,closed}=statedArrows(sentence,mentions);
-    const written=arrows.length ? [] : reference ? [reference] : explicitSentenceLinks(sentence,mentions,source.units[id]?.[1]??"");
-    const partial=arrows.length || written.length ? null :
+    const {arrows,closed}=unresolvedReference ? {arrows:[],closed:false} : statedArrows(sentence,mentions);
+    const written=arrows.length || unresolvedReference ? [] : references.length ? references :
+      explicitSentenceLinks(sentence,mentions,source.units[id]?.[1]??"");
+    const partial=arrows.length || written.length || unresolvedReference ? null :
       declaredCopySource(sentence,mentions)??declaredLeadingLink(sentence,mentions);
     arrows.push(...written);
     if (partial) arrows.push(partial);
-    units.push({id,sentence,endpoints,arrows,closed:closed||written.length>0});
+    units.push({id,sentence,endpoints,arrows,closed:closed||written.length>0,...(unresolvedReference && {unresolvedReference})});
   }
   if (!units.length) return [];
   if (units.length>=4 && ((source.counts.edges??0)>48 || inventory.nodes.length>46)) {
@@ -570,6 +639,8 @@ export function stagedLinks(inventory,batch,proposal,{retained=false,named=false
     if (named && (from===undefined || to===undefined))
       throw Error(`Connection ${i+1} must copy an exact source and target name from requirement ${Number.isSafeInteger(witness)?witness:"number"}.`);
     const edge=edgeRow([from,to,...appearance],i+1,inventory.nodes.length);
+    if (unit?.unresolvedReference)
+      throw Error("Clarify the referenced components in requirement "+witness+".");
     if (!unit?.endpoints.has(from) || !unit.endpoints.has(to))
       throw Error(`Connection ${i+1} has an endpoint missing from its source requirement.`);
     const matching=unit.arrows.filter(([a,b])=>(a===from && b===to)||(a===to && b===from));
@@ -594,11 +665,11 @@ export function stagedLinks(inventory,batch,proposal,{retained=false,named=false
   return {rows:linkRows,evidence};
 }
 
-const relationshipWording=/\b(?:connect(?:s|ed|ion|ions)?|links?|routes?|route[ds]|routing|sends?|transfers?|pass(?:es)?|forwards?|suppl(?:y|ies)|feeds?|deliver(?:s|ed)?|receiv(?:e|es|ed)|carr(?:y|ies)|reports?|assigns?|reads?|writes?|loads?|consumes?|dependencies|depends? on|recipients?|inputs?|outputs?|handoffs?|originates?|belongs in|(?:takes?|gets?|retrieves?) a copy of|(?:draws?|needs?|gets?)\b[^.!?;]*\bfrom)\b/i;
+const relationshipWording=/\b(?:connect(?:s|ed|ion|ions)?|links?|routes?|route[ds]|routing|sends?|transfers?|pass(?:es)?|forwards?|suppl(?:y|ies)|feeds?|deliver(?:s|ed)?|receiv(?:e|es|ed)|carr(?:y|ies)|reports?|assigns?|triggers?|controls?|reads?|writes?|loads?|consumes?|dependencies|depends? on|recipients?|inputs?|outputs?|handoffs?|originates?|belongs in|(?:takes?|gets?|retrieves?) a copy of|(?:draws?|needs?|gets?)\b[^.!?;]*\bfrom)\b/i;
 function openRelationship(unit,inventory) {
   if (unit.closed) return false;
   const wording=outsideNames(unit.sentence,inventory.nodes);
-  return relationshipWording.test(wording) || /(?:->|<-|→|←|↔)/u.test(wording);
+  return unit.unresolvedReference || relationshipWording.test(wording) || /(?:->|<-|→|←|↔)/u.test(wording);
 }
 
 function prohibitNamedConnections(source,inventory,connections) {
@@ -622,8 +693,12 @@ function prohibitNamedConnections(source,inventory,connections) {
 export function mergeStagedTopology(source,inventory,sections,batches=null) {
   const connections=sections.flatMap(item=>item.rows);
   const evidence=new Set(sections.flatMap(item=>[...item.evidence]));
+  const units=(batches??stagedLinkBatches(source,inventory)).flat();
+  const unresolvedReference=units.find(unit=>unit.unresolvedReference);
+  if (unresolvedReference) throw Object.assign(
+    Error("Clarify the referenced components in requirement "+unresolvedReference.id+"."),{clarification:true});
   enforceCount(source.counts.edges,connections.length,"connections");
-  const missing=(batches??stagedLinkBatches(source,inventory)).flat().find(unit=>
+  const missing=units.find(unit=>
     !evidence.has(unit.id) && openRelationship(unit,inventory));
   if (missing) throw Object.assign(Error(`Clarify the relationship in requirement ${missing.id}.`),{clarification:true});
   if (connections.length>stagedTopologyLimits.edges) throw Error("The staged plan exceeds 160 connections.");

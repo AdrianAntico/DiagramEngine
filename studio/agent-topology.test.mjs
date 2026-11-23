@@ -247,6 +247,71 @@ test("explicit adjacent ordinal references bind named roles without choosing a g
   assert.deepEqual(stagedSourceReview(inventory,[units]).unresolved.map(({id})=>id),[7,9,11]);
 });
 
+test("adjacent counted lists ground direct and inverse demonstrative references",()=>{
+  const clauses=[
+    "The three named records are Access ticket, Proof log, and Revision sheet.",
+    "Each of these records sends a receipt to Central vault.",
+    "Status dock names Access ticket and Proof log as two distinct outputs.",
+    "Both of those outputs write to Revision sheet.",
+    "Access ticket and Proof log are the two viewers.",
+    "All two of those viewers read input from Central vault.",
+  ];
+  const source=stagedTopologySource(clauses.join(" "));
+  const inventory=stagedInventory(source,{nodes:["Access ticket","Proof log","Revision sheet","Central vault","Status dock"]});
+  const units=stagedLinkBatches(source,inventory).flat();
+  const references=units.filter(({closed,id})=>closed && id%2===0);
+  assert.deepEqual(references.map(({id,arrows})=>[id,arrows]),[
+    [2,[[1,4,"directed"],[2,4,"directed"],[3,4,"directed"]]],
+    [4,[[1,3,"directed"],[2,3,"directed"]]],
+    [6,[[4,1,"directed"],[4,2,"directed"]]],
+  ]);
+  assert.deepEqual(references.map(unit=>[...unit.endpoints].sort()),[[1,2,3,4],[1,2,3],[1,2,4]]);
+  assert.throws(()=>stagedLinks(inventory,[references[0]],{connections:[["Central vault","Access ticket",2]]},{named:true}),
+    /reverses or changes/);
+});
+
+test("unresolved demonstrative relationships require clarification and cannot ground self-loops",()=>{
+  const list="The two records are Access ticket and Proof log.";
+  const direct="Both of those records send a copy to Central vault.";
+  for (const clauses of [
+    ["Access ticket and Proof log appear in the diagram.",direct],
+    ["The two records are Access ticket or Proof log.",direct],
+    ["The two records are Access ticket, Proof log, and Central vault.",direct],
+    ["Status dock does not designate Access ticket and Proof log as two records.",direct],
+    ["Status dock excludes Access ticket and Proof log as two records.",direct],
+    ["The two records are Access ticket and Secured area.",direct],
+    ["Access ticket and Proof log and Central vault as two named records.",direct],
+    [list,"Status dock is on level two.",direct],
+    [list,"\n\n",direct],
+    [list,"Each of those outputs sends a copy to Central vault."],
+    [list,"All three of those records send a copy to Central vault."],
+    [list,"Both of those records do not send a copy to Central vault."],
+    [list,"Both of those records send a copy to Secured area."],
+    [list,"Both of those records send a copy to Access ticket."],
+    [list,"Both of those records may send a copy to Central vault."],
+    [list,"Both of those records send a copy to an unnamed location."],
+  ]) {
+    const source=stagedTopologySource([
+      "Secured area contains Access ticket, Proof log, Central vault and Status dock.",...clauses,
+    ].join(" "));
+    const inventory=stagedInventory(source,{groups:["Secured area"],nodes:
+      ["Access ticket","Proof log","Central vault","Status dock"].map(name=>[name,1])});
+    const batches=stagedLinkBatches(source,inventory);
+    const witness=source.units.at(-1)[0];
+    const unit=batches.flat().find(({id})=>id===witness);
+    assert.ok(unit?.unresolvedReference,clauses.join(" "));
+    assert.deepEqual(unit.arrows,[]);
+    assert.ok(stagedSourceReview(inventory,batches).unresolved.some(({id})=>id===witness));
+    assert.throws(()=>stagedLinks(inventory,[unit],{connections:[["Central vault","Central vault",witness]]},{named:true}),
+      /Clarify the referenced components/);
+    assert.throws(()=>mergeStagedTopology(source,inventory,[],batches),/Clarify the referenced components/);
+  }
+
+  const source=stagedTopologySource(list+" Both of those records remain available for a month.");
+  const inventory=stagedInventory(source,{nodes:["Access ticket","Proof log"]});
+  assert.ok(!stagedLinkBatches(source,inventory).flat().some(({id})=>id===2));
+});
+
 test("a mixed copy requirement keeps verified supply separate from model proposals",()=>{
   const request=[
     "Show exactly 2 connections between the named components.",
