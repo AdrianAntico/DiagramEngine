@@ -39,6 +39,11 @@
       "commit": "5c8c1dd67a0bb19e71a6d299a774b455e2b6e2fe",
       "tree": "58720e9c7d861f350d06c5ec5073609f031cb136",
       "scope": "Full-size photo intake, scoped raster crossing recovery, prose grounding and linked publication with fitted type measurement"
+    },
+    {
+      "commit": "983c0d7ec2a40090649ec98b4ce1a17d8d4419da",
+      "tree": "8418fb3196237d6e48e5455b04f28a9c8f50ed68",
+      "scope": "Direct Windows provider cancellation, installed mixed workflow, tighter clause witnesses and folded native publication"
     }
   ],
   "qualificationPolicy": {
@@ -71,11 +76,11 @@
     },
     {
       "capability": "performance",
-      "next": "Repeat mixed installed navigation, history and recovery on 100 or 200 objects and separate model events, actual frame opportunities, and memory high water."
+      "next": "Apply the existing native scope rules to a bounded selected edit in an existing 200-node document. Qualify mixed editing, provider cancellation, save and recovery without increasing whole-document inference limits."
     },
     {
       "capability": "competitive-standing",
-      "next": "Import the frozen approval drawing directly and complete the same branch edit, persist and reopen it in the installed Studio. Keep timed human comparisons separate."
+      "next": "Exercise independent human construction and revisions on unfamiliar tasks. The frozen six-node approval edit and persistence comparison is verified in both actual editors."
     }
   ],
   "activeExperiments": [
@@ -141,9 +146,10 @@
       "id": "manual-editing",
       "readiness": 8,
       "requiredBehavior": "Select and edit objects, ports, groups and routes with predictable focus and history.",
-      "measuredShortcomings": "Previous keyboard purchase approval took 641 Tab presses before direct command improvements. End-to-end human effort is unmeasured.",
+      "measuredShortcomings": "Installed Studio completed the frozen draw.io branch caption edit, history and exact reopen with named diamond attachments. Relative human effort is unmeasured.",
       "evidence": [
-        "docs/qualification/STUDIO-ROAD-TO-10.md"
+        "docs/qualification/STUDIO-ROAD-TO-10.md",
+        "docs/qualification/STUDIO-CLOSURE.md"
       ],
       "knownFailures": [],
       "independentGaps": "Independent mouse and keyboard authoring with errors and time.",
@@ -270,7 +276,7 @@
       "id": "ai-authoring",
       "readiness": 7,
       "requiredBehavior": "Turn unfamiliar requirements into correct, editable complex diagrams with inspectable assumptions.",
-      "measuredShortcomings": "The live 27-object brief completed with 24 exact links. The independent 25-object draft kept 27 of 30 links and all group memberships, with zero extras. The 50- and 100-object briefs still refused.",
+      "measuredShortcomings": "Live 27- and independent 25-object cases exactly reconstructed. The 25-object case preserved all 30 directed links in three real calls. Independent 50- and 100-object cases still refuse.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-CONTINUOUS.md",
@@ -515,7 +521,7 @@
       "id": "competitive-standing",
       "readiness": 6,
       "requiredBehavior": "Show repeatable task and output quality against established products across the supported scope.",
-      "measuredShortcomings": "The official draw.io editor completed a frozen approval edit, Undo/Redo, export and fresh reopen. Fixed-frame Graphviz retains fewer crossings on pprof at smaller type. Matched Studio interchange and human task timing remain open.",
+      "measuredShortcomings": "Both actual editors edited and reopened the same frozen approval graph with six retained attachments. Studio now opens the competitor's editable result directly. Manual authoring speed and broader tasks remain unqualified.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-VISUAL-QUALITY.md",
@@ -555,6 +561,6 @@
       "fresh-machine Windows installation",
       "independent blind artifact review"
     ],
-    "nextAction": "Finish direct external diagram import and qualify named attachments against a captured draw.io editing workflow. Retest adjacent source references with a real model."
+    "nextAction": "Validate selected-object authoring on larger native diagrams, then repeat matched 200-node packaged editing, cancellation and recovery. Preserve the existing whole-diagram limits."
   }
 }
