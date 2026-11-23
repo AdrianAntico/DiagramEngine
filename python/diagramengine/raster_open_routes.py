@@ -123,8 +123,41 @@ def _flat_contact(point, tangent, box, outbound, np, *, allow_corner=False):
     return candidates[0] if len(candidates) == 1 else None
 
 
+def _skew_contact(point, tangent, box, vertices, outbound, ink, np):
+    starts = np.asarray(vertices)
+    spans = np.roll(starts, -1, axis=0) - starts
+    relative = starts - point
+    lengths = np.linalg.norm(spans, axis=1)
+    # Sketch vertices are in clockwise page order. Meet the interior of
+    # one locally painted side, away from corners and grazing crossings.
+    normal = np.column_stack((spans[:, 1], -spans[:, 0])) / lengths[:, None]
+    incidence = normal @ tangent
+    matches = []
+    for index in np.flatnonzero(incidence * (1 if outbound else -1) >= .35):
+        distance = float((relative[index] @ normal[index]) / incidence[index])
+        if abs(distance) > 4.1:
+            continue
+        contact = point + distance*tangent
+        side_unit = spans[index]/lengths[index]
+        along = float((contact-starts[index]) @ side_unit)
+        if not 6 <= along <= lengths[index]-6:
+            continue
+        if not all(_contact_painted(ink, contact, side_unit, first, last, np)
+                   for first, last in ((-6, -3), (3, 6))):
+            continue
+        inside = tangent * (-1 if outbound else 1)
+        if _contact_painted(ink, contact, inside, 5, 10, np):
+            continue
+        axis = int(np.argmax(abs(normal[index])))
+        side = (("left", "right"), ("top", "bottom"))[axis][int(normal[index, axis] > 0)]
+        low, high = box[1-axis], box[3-axis]
+        if low < contact[1-axis] < high:
+            matches.append((distance, contact, {"side": side, "offset": float((contact[1-axis]-low)/(high-low))}))
+    return matches[0] if len(matches) == 1 else None
+
+
 def _contact(point, tangent, outbound, boxes, leaves, ovals, ink, np, *, allow_corner=False,
-             markerless=False):
+             markerless=False, skew=None):
     hits = []
     for i in leaves:
         left, top, right, bottom = box = boxes[i]
@@ -138,7 +171,8 @@ def _contact(point, tangent, outbound, boxes, leaves, ovals, ink, np, *, allow_c
             root = point + distance * tangent
             anchor = _surface_anchor(root, box)
         else:
-            contact = _flat_contact(point, tangent, box, outbound, np, allow_corner=allow_corner)
+            contact = (_skew_contact(point, tangent, box, skew[i], outbound, ink, np) if skew and i in skew
+                       else _flat_contact(point, tangent, box, outbound, np, allow_corner=allow_corner))
             if contact is None:
                 continue
             distance, root, anchor = contact
@@ -195,7 +229,7 @@ def same_stroke(first, second, np):
     return close(a, b) and close(b, a)
 
 
-def _fit(points, boxes, leaves, ovals, ink, np):
+def _fit(points, boxes, leaves, ovals, ink, np, *, skew=None):
     # A thin, diagonally connected pixel sequence can skip buckets after
     # rotation and rounding. Use that fallback only for a markerless link.
     projected = _project(points, np, allow_rounding_gaps=True)
@@ -218,6 +252,8 @@ def _fit(points, boxes, leaves, ovals, ink, np):
     first, start_point, start_head, start_length = left
     last, end_point, end_head, end_length = right
     markerless = not (first or last)
+    if markerless and skew:
+        return None
     if not markerless and (not counts.all() or (first and last and start_head != end_head)):
         return None
     body = widths[first:length - last]
@@ -236,9 +272,9 @@ def _fit(points, boxes, leaves, ovals, ink, np):
     if min(lengths) < 3:
         return None
     starts = _contact(start_point, tangents[0] / lengths[0], True, boxes, leaves, ovals, ink, np,
-                      markerless=markerless)
+                      markerless=markerless, skew=skew)
     stops = _contact(end_point, tangents[1] / lengths[1], False, boxes, leaves, ovals, ink, np,
-                     markerless=markerless)
+                     markerless=markerless, skew=skew)
     if starts is None or stops is None or starts[0] == stops[0] or {starts[0], stops[0]} <= ovals:
         return None
     if markerless and not ({starts[0], stops[0]} & ovals):
@@ -258,7 +294,7 @@ def _fit(points, boxes, leaves, ovals, ink, np):
     )
 
 
-def open_head_routes(boxes, leaves, ovals, free, ink, rgb, np, runs, color, *, deferred_loops=None):
+def open_head_routes(boxes, leaves, ovals, free, ink, rgb, np, runs, color, *, deferred_loops=None, skew=None):
     """Yield measured strokes with unique contacts and supported terminal geometry."""
     if len(leaves) < 2 and not (ovals and deferred_loops is not None):
         return
@@ -269,12 +305,14 @@ def open_head_routes(boxes, leaves, ovals, free, ink, rgb, np, runs, color, *, d
         points = np.array([(x, y) for y, start, stop in component for x in range(start, stop)])
         if np.ptp(points, axis=0).max() < 17:
             continue
-        result = _fit(points, boxes, leaves, ovals, ink, np) if len(leaves) > 1 else None
+        result = _fit(points, boxes, leaves, ovals, ink, np, skew=skew) if len(leaves) > 1 else None
         if result is not None:
             layers, anchors, heads, shaft, path, shape = result
+            if skew and not any(index in skew for index in layers):
+                continue
             yield _Route(layers, anchors, tuple(bool(length) for length in heads),
                          color(rgb[points[:, 1], points[:, 0]]), max(1, round(shaft)), path), heads, shape, None
-        else:
+        elif not skew:
             recovered = (recover_obscured_head(points, boxes, leaves, ovals, ink, np, runs)
                          if len(leaves) > 1 else None)
             if recovered is not None:

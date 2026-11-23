@@ -1623,7 +1623,7 @@ def _merge_straight_measurements(connections, measurements, stroke_observations)
 
 def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stroke_observations=None,
                  *, outlines=None, inverted=False, block_context=None, card_frames=None,
-                 topology_ambiguities=None, supplemental_records=()):
+                 topology_ambiguities=None, supplemental_records=(), paper=False):
     radial = {i: model.shape for i, model in (outlines or {}).items() if model.shape in ("ellipse", "diamond")}
     cardinal = set(radial) | {i for i, model in (outlines or {}).items() if model.half_cap is not None}
     sketches = {i for i, model in (outlines or {}).items() if model.points is not None}
@@ -1652,11 +1652,12 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                         for node_id, anchor in zip((first, second), anchors))
         markerless = measured_head is not None and measured_head[1] == "markerless"
         compact = head_preparation in ("compact_terminal_taper", "compact_self_loop")
-        if (markerless or any(item is not None for item in (caption, hollow, block, dashes, knockout))) and key in recorded:
+        skew_contact = head_preparation == "painted_skew_outline_contact"
+        if (markerless or skew_contact or any(item is not None for item in (caption, hollow, block, dashes, knockout))) and key in recorded:
             return
         regions = frozenset(layers)
         if measured_head is not None and path is not None and any(
-                (compact or not prior_measured) and same_stroke(path, prior, np)
+                (compact or skew_contact or not prior_measured) and same_stroke(path, prior, np)
                 for prior, prior_measured in recorded_paths.get(regions, ())):
             return
         if axis == "curved" and measured_head is None and any(
@@ -1831,6 +1832,28 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
             record(axis, route.layers, route.anchors, route.heads, route.color, route.width, route.path,
                    measured_head=(heads, shape), wall_contact=evidence)
 
+    def record_paper_skew_routes():
+        if not paper:
+            return
+        skew = {i: model.sketch.points for i, model in (outlines or {}).items()
+                if model.sketch is not None and i not in containers and i not in flat_sketches
+                and not any(j != i and _overlap(boxes[i], other) for j, other in enumerate(boxes))}
+        contacts = sorted({*measured_contacts, *skew})
+        if not skew or len(contacts) < 2:
+            return
+        free = outside_shapes(ink, boxes, containers, np, cardinal=radial)
+        # Read established routes first. Only the supplemental reader sees
+        # the original ink in the corners outside a measured skew contour.
+        for i, contour in skew.items():
+            left, top, right, bottom = boxes[i]
+            area = np.s_[top:bottom+1, left:right+1]
+            y, x = np.ogrid[top:bottom+1, left:right+1]
+            free[area] = ink[area] & (_polygon_clearance(x, y, contour, np) < -.25)
+        for route, heads, shape, _ in open_head_routes(boxes, contacts, ovals, free, ink, rgb, np, runs, color,
+                                                       skew=skew):
+            record("curved", route.layers, route.anchors, route.heads, route.color, route.width, route.path,
+                   measured_head=(heads, shape), head_preparation="painted_skew_outline_contact")
+
     if len(containers | sketches) == len(boxes):
         polygons = {i: np.array(model.polygon.points) for i, model in (outlines or {}).items()
                     if model.polygon is not None and i not in containers}
@@ -1845,6 +1868,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
         if len(measured_contacts) >= 2:
             record_measured_routes(outside_shapes(ink, boxes, containers, np, cardinal=radial))
         record_boundary_routes()
+        record_paper_skew_routes()
         return _merge_straight_measurements(connections, straight_measurements, stroke_observations)
 
     leaves = [(i, box) for i, box in enumerate(boxes) if i not in containers and i not in sketches]
@@ -1965,6 +1989,7 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                         if route.compact_heads else None)
             record(axis, route.layers, route.anchors, route.heads, route.color, route.width, route.path,
                    measured_head=measured, knockout=evidence)
+    record_paper_skew_routes()
     return _merge_straight_measurements(connections, straight_measurements, stroke_observations)
 
 
@@ -2520,7 +2545,8 @@ def _read_raster(source, observations=None, rectification=None, normalize_lighti
     connections = _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np,
                                observations["strokes"] if observations is not None else None,
                                outlines=outlines, inverted=inverted, block_context=block_context,
-                               card_frames=card_frames, supplemental_records=faint_records, topology_ambiguities=(
+                               card_frames=card_frames, supplemental_records=faint_records, paper=contrast is not None,
+                               topology_ambiguities=(
                                    observations["topology_ambiguities"] if observations is not None else None
                                ))
     # Keep evidence in source pixels and apply the same conversion to every
