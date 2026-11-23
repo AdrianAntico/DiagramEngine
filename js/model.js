@@ -331,7 +331,7 @@ export function fitLabels(d,ids=null,{expandContainers=true}={}){
   if(g.shape==='group')continue;
   const s=n.NodeStyleParams,font=s.font_family||t.font,polygonLabel=rectangularPolygonLabel(n,font);
   const m=polygonLabel?{height:polygonLabel.lines.length*s.font_size*1.4+6}:
-   labelMeasure(n.label,s.font_size,font,s.font_weight,nodeLabelWidth(g));
+   labelMeasure(n.label,s.font_size,font,s.font_weight,diamondSingleLineWidth(n,font)??nodeLabelWidth(g));
   const sections=contentSections(n,t);
   g.height=Math.max(g.height,Math.ceil(sections.length?sections.reduce((sum,v)=>sum+v.height,0):(m.height-6+24)*(g.shape==='diamond'?1.45:1)));
   if(['bpmn-start','bpmn-end','bpmn-timer-catch'].includes(n.NodeContentParams.kind))g.width=g.height=Math.max(g.width,g.height);
@@ -1663,6 +1663,31 @@ function wrapMeasured(text,width,measure){
 }
 const nodeLabelWidth=g=>g.width*(g.shape==='diamond'||contouredStencil(g.shape)?.7:1)-24;
 
+let diamondTextContext=null;
+export function diamondSingleLineWidth(node,font,ctx){
+ const g=node.NodeParams,s=node.NodeStyleParams,text=node.label;
+ if(g.shape!=='diamond'||node.NodeContentParams.kind!=='plain'||g.clip_path||s.mask_path||
+    s.label_angle||!text||text!==text.trim()||/[\r\n\t]/.test(text))return null;
+ // The middle 30% of a diamond contains a 70%-wide rectangular band.
+ // Keep the entire line and its overhang inside that band and its border.
+ const margin=s.border_width/2+1,bandHeight=(g.height-2)*.3-2*margin;
+ const width=(g.width-2)*.7-2*margin,baseline=s.font_size*.35;
+ if(width<=0||s.font_size*1.4>bandHeight)return null;
+ const context=ctx??(typeof document==='undefined'?null:
+  diamondTextContext??=document.createElement('canvas').getContext('2d'));
+ if(!context)return null;
+ context.font=`${s.font_weight} ${s.font_size}px ${font}`;
+ const prior=context.textAlign;
+ context.textAlign='left';
+ const measured=context.measureText(text);
+ context.textAlign=prior;
+ const inkWidth=Math.max(measured.width,measured.width+2*(measured.actualBoundingBoxLeft??0),
+  2*(measured.actualBoundingBoxRight??measured.width)-measured.width);
+ const inkHeight=2*Math.max((measured.actualBoundingBoxAscent??0)-baseline,
+  (measured.actualBoundingBoxDescent??0)+baseline);
+ return measured.width>nodeLabelWidth(g)&&inkWidth<=width&&inkHeight<=bandHeight?width:null;
+}
+
 // Near-rectangular outlines can use more of their interior. Gate on ordered
 // corner regions and validate each measured text line against the outline.
 function rectangularPolygonLabel(n,font){
@@ -1791,8 +1816,9 @@ export const svgCaptionPadding=40;
 export function nodeSVGLabel(node,font,ctx) {
  const g=node.NodeParams,s=node.NodeStyleParams,size=s.font_size,isGroup=g.shape==='group';
  const external=bpmnExternalLabel(node),polygon=external?null:rectangularPolygonLabel(node,font);
+ const diamond=external?null:diamondSingleLineWidth(node,font,ctx);
  const lines=polygon?.lines??wrapped(isGroup?node.label.toUpperCase():node.label,
-  external?.width??nodeLabelWidth(g),size,font,s.font_weight,ctx);
+  external?.width??diamond??nodeLabelWidth(g),size,font,s.font_weight,ctx);
  const x=external?external.x+external.width/2:isGroup?14:g.width/2;
  const y=external?external.y+size:isGroup?10+size*.9:g.height/2-(lines.length-1)*size*.7+size*.35;
  return {lines,x,y,step:size*1.4,external,inset:polygon?.inset};

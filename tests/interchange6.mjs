@@ -67,6 +67,7 @@ const compressed=xml=>deflateRawSync(encodeURIComponent(xml)).toString('base64')
 const drawioPage=body=>'<mxfile><diagram id="intake" name="Review">'+body+'</diagram></mxfile>';
 assert.deepEqual(await m.importInterchange(drawioPage(compressed(rawPage)),'drawio'),
  await m.importInterchange(drawioPage(rawPage),'drawio'));assertions++;
+check((await m.importInterchange(drawioPage(rawPage),'drawio')).title==='Review');
 check((await m.importInterchange('<mxfile><diagram>'+compressed(rawPage)+'</diagram></mxfile>','drawio')).nodes[0].label.endsWith('\u03bb'));
 for(const payload of [
  compressed('<!DOCTYPE mxGraphModel><mxGraphModel/>'),

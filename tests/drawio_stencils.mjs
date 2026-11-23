@@ -66,6 +66,23 @@ assert.deepEqual(attachment(fixed,'source'),['decision','right',.25,484,171]);
 assert.deepEqual(attachment(fixed,'target'),['action','left',.5,640,170]);
 assert.equal(fixed.nodes[0].NodeParams.shape,'diamond');
 assert.equal(fixed.nodes[1].NodeParams.shape,'roundrect');
+const decision=fixed.nodes[0],decisionBefore=model.clone(decision);
+const textMetrics={textAlign:'center',measureText(text){return {width:text.length*8,
+ actualBoundingBoxAscent:11,actualBoundingBoxDescent:3};}};
+assert.equal(model.diamondSingleLineWidth(decision,'Inter',textMetrics),87.5);
+assert.deepEqual(model.nodeSVGLabel(decision,'Inter',textMetrics).lines,['Approved?']);
+assert.equal(textMetrics.textAlign,'center');
+for(const variation of [
+ {label:'No'},{label:'Approval requirements satisfied?'},{label:'Approved?\nConfirm'},
+ {NodeParams:{...decision.NodeParams,height:52}},
+ {NodeStyleParams:{...decision.NodeStyleParams,label_angle:15}},
+ {NodeStyleParams:{...decision.NodeStyleParams,border_width:14}},
+]){
+ assert.equal(model.diamondSingleLineWidth({...decision,...variation},'Inter',textMetrics),null);
+}
+const overhang={measureText:()=>({width:72,actualBoundingBoxRight:90})};
+assert.equal(model.diamondSingleLineWidth(decision,'Inter',overhang),null);
+assert.deepEqual(decision,decisionBefore);
 assert.equal(fixed.edges[0].id,'result');
 assert.equal(fixed.edges[0].label,'Yes');
 assert.deepEqual(fixed.edges[0].EdgeParams.waypoints,[[570,-0],[590,170]]);

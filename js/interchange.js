@@ -506,6 +506,8 @@ export async function importInterchange(text,format,preserve=true,inflate=inflat
    diagram=attributes;
   }
   if(!model?.root)fail('drawio requires one mxGraphModel page');
+  const pageName=diagram?.['@_name'];
+  if(typeof pageName==='string'&&pageName.trim())d.title=pageName;
   for(const [where,value,child]of [['mxfile',parsed.mxfile,'diagram'],['diagram',diagram,'mxGraphModel'],['mxGraphModel',model,'root']])if(value){if(typeof value!=='object'||Array.isArray(value))fail('Malformed drawio '+where);requireKeys(value,[child,...Object.keys(value).filter(k=>k.startsWith('@_'))],'drawio '+where);const attributes=Object.fromEntries(Object.entries(value).filter(([k])=>k.startsWith('@_')));if(Object.keys(attributes).length){d.metadata.interchange[where]=attributes;}}
   requireKeys(model.root,['mxCell'],'drawio root');let cells=model.root.mxCell;if(!cells)fail('drawio contains no cells');if(!Array.isArray(cells))cells=[cells];const ids=new Set();for(const c of cells){if(typeof c['@_id']!=='string'||ids.has(c['@_id']))fail('Duplicate or missing drawio identity');ids.add(c['@_id']);}const baseCells=cells.filter(c=>!c['@_vertex']&&!c['@_edge']);for(const c of baseCells){requireKeys(c,['@_id','@_parent'],'drawio base cell');if(!['0','1'].includes(c['@_id']))fail('Multiple drawio layers are unsupported');}const containers=new Set(baseCells.map(c=>c['@_id']));const nodes=new Map(),fixed=[],groupedRoutes=[],plainGroups=new Set();
   const rhombusPerimeters=new Set();
