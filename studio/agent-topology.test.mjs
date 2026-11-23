@@ -577,6 +577,13 @@ test("provider endpoint names are exact and remain bound to a single source requ
   assert.deepEqual(prompt.requirements.map(([, ,eligible])=>eligible),[["Intake","Queue"],["Archive","Intake"]]);
   assert.deepEqual(stagedLinks(inventory,batch,{connections:[["Queue","Intake",1]]},{named:true}).rows,[[1,2]]);
   assert.deepEqual(stagedLinks(inventory,batch,{connections:[["Queue","Intake","1"]]},{named:true}).rows,[[1,2]]);
+  assert.deepEqual(stagedLinks(inventory,batch,{connections:[["Queue","Intake",1,"directed"]]},{named:true}).rows,[[1,2]]);
+  for (const unsupported of ["bidirectional","undirected"])
+    assert.throws(()=>stagedLinks(inventory,batch,{connections:[["Queue","Intake",1,unsupported]]},{named:true}),
+      /caption absent from its source requirement/);
+  const captioned=[{...batch[0],sentence:batch[0].sentence+" Caption this connection directed."}];
+  assert.deepEqual(stagedLinks(inventory,captioned,{connections:[["Queue","Intake",1,"directed"]]},{named:true}).rows,
+    [[1,2,"directed"]]);
   for (const wrong of ["01","1.0"," 1",true,"2"])
     assert.throws(()=>stagedLinks(inventory,batch,{connections:[["Queue","Intake",wrong]]},{named:true}),
       /missing from its source requirement/);

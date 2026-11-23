@@ -820,6 +820,10 @@ export function stagedLinks(inventory,batch,proposal,{retained=false,named=false
     const to=nodeNumbers ? nodeNumbers.get(receiver) : receiver;
     if (named && (from===undefined || to===undefined))
       throw Error(`Connection ${i+1} must copy an exact source and target name from requirement ${Number.isSafeInteger(witness)?witness:"number"}.`);
+    // The neutral direction can be emitted in the first optional slot.
+    // Honor a literal caption when the author actually supplied that text.
+    if (named && appearance.length===1 && appearance[0]==="directed" && !unit?.sentence.includes("directed"))
+      appearance.pop();
     const edge=edgeRow([from,to,...appearance],i+1,inventory.nodes.length);
     if (unit?.unresolvedReference)
       throw Error("Clarify the referenced components in requirement "+witness+".");
