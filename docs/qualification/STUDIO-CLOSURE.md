@@ -58,3 +58,17 @@ The same frozen six-shape, six-connector approval diagram was edited in the offi
 The previous native import rejected both draw.io artifacts. The candidate preserves two named attachments at off-tip positions on the editable decision diamond. R and Python agreed on the imported record and retained every attachment through native and draw.io round trips. Office 16 verified six attached connectors, two distinct diamond connection sites, native diamond movement and an edited connector caption after saving and reopening. Files with unsupported custom perimeters or nonzero attachment offsets still refuse.
 
 The focused interchange set passed 114 Node tests, 32 installed Python tests and five subtests, 31 native R assertions and the incremental R code-generation check. The 200-object mixed run reached the Assistant after ordinary edits, then encountered the existing 50-object limit even though its scope contained one selected node. That scope contract remains an open engineering item.
+
+## Selected edits, bounded reference review and Motion video
+
+Studio now permits selected shape labels and typography on an existing diagram of up to 200 nodes and 400 connections. Geometry, named attachments and unselected records remain protected. The 200-node, 181-connector package witness proposed a selected label edit with zero model calls and two production selection captures in 4.62 seconds. Explicit Apply, Undo/Redo, distinct numeric and string identities, and signed zero all passed. A longer label refused because it would require more space. The whole-diagram agent limit still applies to existing documents.
+
+The package completed six mixed cycles at 200 nodes with a 108.9 ms median keyboard navigation path and a 7.6 ms median edit-to-model event. It canceled a real loopback provider request before the reply, reopened the exact saved project and restored a validated recovery copy. Hidden frame scheduling and a single bounded run cannot establish long-session responsiveness or memory stability.
+
+The installed imported approval diagram now retains the external page title. Its 132 × 104 decision diamond rendered `Approved?` on one line at the authored 14 px, weight 600. The actual matched app run repeated the native branch edit and exact companion and project reopening.
+
+The 50-object repair brief now recovered all objects and group memberships, with 57/63 exact directed links, zero extras and one local model call. A separate 51-object acoustics brief progressed from a provider refusal to an editable draft with 58/64 exact links across three calls after dense relationship work split by its source evidence. The six missing relationships and five group title suffix differences remain recorded in its oracle comparison.
+
+The CTU development scan now shows two distinct source crops for nearly closed rounded outlines in the packaged review. The existing reconstruction retained its two native objects and zero links and kept the previous project open. Neither frozen scan holdout produced a new finding. These cues improve review of ambiguous ink; they leave automatic reconstruction counts unchanged.
+
+An additional witness tested MP4 with an explicit, hash-verified optional FFmpeg executable. Installed R and Python produced byte-identical H.264 video at 480 × 270 with eight distinct frames and exact 125 ms presentation intervals. The workstation installation and Studio package remain independent of the evidence-only encoder. [Published FFmpeg wheel source](https://pypi.org/project/imageio-ffmpeg/0.6.0/)

@@ -44,6 +44,16 @@
       "commit": "983c0d7ec2a40090649ec98b4ce1a17d8d4419da",
       "tree": "8418fb3196237d6e48e5455b04f28a9c8f50ed68",
       "scope": "Direct Windows provider cancellation, installed mixed workflow, tighter clause witnesses and folded native publication"
+    },
+    {
+      "commit": "0334165ed79a88522d372dc277747985664b5b18",
+      "tree": "ee5eeccc27f2133a1533ccde21125fdc97404ce8",
+      "scope": "Direct external diagram open, editable decision attachments and exact independent 25-object live authoring"
+    },
+    {
+      "commit": "88ca522650730980c2207fe92078fcb6398ce357",
+      "tree": "ef639d0c44a097ac86043d9e50e6678f58a30b54",
+      "scope": "Selected-object editing, 200-node mixed recovery, imported titles and contour-safe diamond typography"
     }
   ],
   "qualificationPolicy": {
@@ -72,11 +82,11 @@
     },
     {
       "capability": "image-reconstruction",
-      "next": "Improve observed shape containment and boundary detection on annotated scans and phone photographs. Keep source-pixel witness geometry and report text and directed links separately."
+      "next": "Separate handwritten text, attached ink and actual closed contours on multiple independently annotated writers. Positive open-outline evidence is currently a review cue only."
     },
     {
       "capability": "performance",
-      "next": "Apply the existing native scope rules to a bounded selected edit in an existing 200-node document. Qualify mixed editing, provider cancellation, save and recovery without increasing whole-document inference limits."
+      "next": "Measure a longer representative authoring session including real frame presentation and accountable heap retention. The scoped 200-node functional cycle is verified."
     },
     {
       "capability": "competitive-standing",
@@ -196,7 +206,7 @@
       "id": "typography",
       "readiness": 7,
       "requiredBehavior": "Produce readable labels and captions at declared publication dimensions with stable, reversible changes.",
-      "measuredShortcomings": "Linked views meet the 16 px target in the measured pprof and World Dynamics books. One intentionally narrow example still fits at 7.4 px and emits a visible warning in Studio.",
+      "measuredShortcomings": "The framed pprof and World Dynamics linked publications exceeded 16 fitted px. The imported decision diamond now keeps a one-line label at authored 14 px, and a genuine 7.4 px shortfall warns in Studio.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-CLOSURE.md"
@@ -276,7 +286,7 @@
       "id": "ai-authoring",
       "readiness": 7,
       "requiredBehavior": "Turn unfamiliar requirements into correct, editable complex diagrams with inspectable assumptions.",
-      "measuredShortcomings": "Live 27- and independent 25-object cases exactly reconstructed. The 25-object case preserved all 30 directed links in three real calls. Independent 50- and 100-object cases still refuse.",
+      "measuredShortcomings": "Independent Tide exact at 25 objects and 30 links. Repair at 50 objects reached 57/63 links with no extras; acoustics at 51 reached 58/64, with five group title suffix differences. The independent 100-object case remains incomplete.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-CONTINUOUS.md",
@@ -333,7 +343,7 @@
       "id": "image-reconstruction",
       "readiness": 6,
       "requiredBehavior": "Recover editable topology, content and visual structure from unfamiliar references with honest ambiguity review.",
-      "measuredShortcomings": "Original photos now reach reconstruction. Four unfamiliar whiteboard holdouts still lack supported outlines. On two held-out annotated scans, six of thirteen positions and no directed links were recovered.",
+      "measuredShortcomings": "Six of thirteen held-out scanned shapes matched positions and zero held-out directed links matched. Packaged review exposed two distinct original crops on the development scan, with no automatic additions.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/INCREMENTAL-RECONSTRUCTION.md",
@@ -367,7 +377,7 @@
       "id": "motion",
       "readiness": 8,
       "requiredBehavior": "Author, preview, edit and export coherent native multi-mechanism animation with deterministic evaluation.",
-      "measuredShortcomings": "Nested gantry, three typed moving attachments, frame export, playback and R/Python precision were verified. Automatic target-following camera and installed MP4 verification remain open.",
+      "measuredShortcomings": "Nested native gantry preserved three typed links and exact samples. Optional explicit FFmpeg produced byte-identical R/Python 8-frame H.264 video. Automatic target-follow camera remains open.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-CLOSURE.md"
@@ -444,7 +454,7 @@
       "id": "performance",
       "readiness": 7,
       "requiredBehavior": "Keep editing responsive with bounded latency and memory across realistic dense working sessions.",
-      "measuredShortcomings": "Ten bounded 50-node cycles preserve exact state with model events separate from slow hidden frame opportunities. Private renderer memory partially recovered after the final checkpoint. Larger repeated workloads need separate attribution.",
+      "measuredShortcomings": "Six 200-node mixed cycles verified navigation, cancellation, history, save and recovery. The scoped native text draft used two captures in 4.62 seconds. Long-session memory attribution remains open.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-CLOSURE.md"
@@ -470,7 +480,7 @@
       "id": "reliability",
       "readiness": 8,
       "requiredBehavior": "Preserve valid edits through long runs, explicit failures, save/reopen and recovery.",
-      "measuredShortcomings": "Windows direct interpreter cancels the owned provider connection promptly. Ten mixed installed 50-node cycles preserved edits, native export and recovery. Larger sustained runs remain open.",
+      "measuredShortcomings": "Installed 50- and 200-node mixed sequences passed provider cancellation, export, exact fresh reopen and validated recovery. The native startup recovery dialog was outside the automated witness.",
       "evidence": [
         "docs/qualification/STUDIO-ROAD-TO-10.md",
         "docs/qualification/STUDIO-CLOSURE.md"
@@ -561,6 +571,6 @@
       "fresh-machine Windows installation",
       "independent blind artifact review"
     ],
-    "nextAction": "Validate selected-object authoring on larger native diagrams, then repeat matched 200-node packaged editing, cancellation and recovery. Preserve the existing whole-diagram limits."
+    "nextAction": "Resolve compact source references in larger ordinary workflows, verify exact names and complete directions on independent prose, and keep improving automatic scanned and photographed structure recovery."
   }
 }
