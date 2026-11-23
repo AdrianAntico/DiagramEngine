@@ -5,7 +5,7 @@ import {publicationReview} from './publication-review';
 import {editNodePorts,portConnectionCounts,renamePort} from './port-edit';
 
 import {browserLayoutSolver} from './browser-layout';
-import {printPublicationNavigation} from './print-publication';
+import {printPublicationNavigation,separatePrintShadows} from './print-publication';
 
 import {importInterchange,exportInterchange} from './interchange';
 import {validateBpmn} from './bpmn';
@@ -116,6 +116,7 @@ export function renderPrintSheets(diagram,doc=document,visibleLayers=false){
    const parsed=new DOMParser().parseFromString(visibleLayers?desktopPublicationSvg(page):svg(page,false),'image/svg+xml');
    if(parsed.documentElement.localName!=='svg')fail('Could not prepare the printable diagram');
    const picture=doc.importNode(parsed.documentElement,true);
+   separatePrintShadows(picture);
    picture.setAttribute('role','img');
    picture.setAttribute('aria-label',page.title);
    return picture;
@@ -166,6 +167,7 @@ export function renderPrintSheets(diagram,doc=document,visibleLayers=false){
     .de-print-heading a { color: #254d77; text-decoration: underline; }
     svg { display: block; width: 100%; height: 100%; min-height: 0; print-color-adjust: exact; }
     .de-print-line-art svg [filter], .de-print-line-art svg [style*="drop-shadow"] { filter: none !important; }
+    .de-print-line-art svg [data-de-print-shadow] { display: none; }
     @media print {
      body { background: white; }
      header { display: none; }

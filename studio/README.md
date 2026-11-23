@@ -104,6 +104,10 @@ Choose **Export diagram**, select **Editable PowerPoint**, and choose **Multi-sc
 
 Choose **Quality-reviewed publication** to compare rendered source layouts before the same export. Choose **Briefing** to favor opening-page readability, **Relationship tracing** to favor fewer links to reach editable connectors, or **Balanced** for the default review. Keep the `.review.json` decision report with the deck and companions. The Python environment needs `diagramengine[slides,preview]` and installed Chrome, or Edge with `DIAGRAMENGINE_PREVIEW_CHANNEL=msedge`. [Quality-reviewed publication](../docs/SOURCE-HIERARCHY.md#select-a-quality-reviewed-publication)
 
+### Print a single diagram
+
+Use **Canvas tools → Print / PDF** to choose paper size and orientation. Clear **Include shadows and glow** for line art. The authored drawing keeps its effects. Print keeps standard shape contours, text and connectors as vectors. Soft shadows use raster effects in PDF, and embedded photographs remain raster images.
+
 ### Publish grouped diagrams
 
 For a diagram with two to eight declared top-level groups, or distinct sections inside one unconnected outer group, choose **Export diagram**, select **Editable PowerPoint**, then choose **Overview and group details**. Studio uses the maintained [overview/detail builder](../examples/overview-detail-publication.py) to produce a projected overview, one detail page per group and the exact original diagram as an appendix. The original Studio project stays intact. The overview inherits source theme colors and the theme font. Detail pages retain authored object styles.
