@@ -13,6 +13,7 @@ import {extractDiagramGoal} from "./operator-goals.mjs";
 import {reviewedReconstructionMetadata} from "../js/reconstruction-review.js";
 import {collectReconstructionFindings, findingGroups} from "./reconstruction-findings.js";
 import {prepareReviewedRoute} from "./reconstruction-route.js";
+import {prepareReviewedOutline, reviewedOutlineRegions} from "./reconstruction-outline.js";
 
 const byId = id => document.getElementById(id);
 const syntax = new Compartment();
@@ -2166,6 +2167,21 @@ function canReviewMeasuredRoutes(draft, preview) {
     preview && previewDiagram.diagramEngine === preview);
 }
 
+function addReviewedOutline(findingId, preview) {
+  const draft = reconstructionDraft;
+  if (reconstructionBusy || !canReviewMeasuredRoutes(draft, preview)) return;
+  const {revision, mode, document} = preview.Inspect();
+  if (mode !== "author" || !document.EditorParams.editable || draft.referenceGuide?.referenceId !== referenceList.value) return;
+  try {
+    const patch = prepareReviewedOutline(document, findingId, draft.referenceGuide.sha256);
+    preview.Update(patch, revision);
+    preview.Select([patch.nodes.at(-1).id], []);
+    refreshReconstructionNotes();
+    focusReconstructionNote("correct");
+    referenceFeedback("Added the measured outline. You can edit its label or undo this change.");
+  } catch (error) { diagnostic(error); }
+}
+
 async function addReviewedRoute(choice, preview, button) {
   const draft = reconstructionDraft;
   if (reconstructionBusy || !canReviewMeasuredRoutes(draft, preview)) return;
@@ -2331,6 +2347,10 @@ function reviewFindingCard(finding, diagram, preview) {
   const actions = reviewElement("div", null, "reconstruction-finding-actions");
   const traces = [];
   if (canReviewMeasuredRoutes(reconstructionDraft, preview)) {
+    if (finding.outlineId && reconstructionDraft.referenceGuide?.referenceId === referenceList.value) {
+      actions.append(reviewButton("Add measured outline", "confirm-outline",
+        () => addReviewedOutline(finding.outlineId, preview)));
+    }
     for (const route of finding.routeChoices ?? []) {
       const relation = route.direction === "bidirectional"
         ? "both ways between " + route.sourceLabel + " and " + route.targetLabel
@@ -2395,6 +2415,16 @@ function reviewFindingCard(finding, diagram, preview) {
 }
 
 function showReconstructionNotes(diagram, preview = null, projectSession = token) {
+  const guide = preview && reconstructionDraft?.mode === "faithful" && reconstructionDraft.referenceGuide;
+  if (guide) {
+    const previous = guide.regions.filter(region => region.reviewedOutline);
+    const current = reviewedOutlineRegions(diagram, guide);
+    if (previous.length !== current.length || current.some((region, i) =>
+        region.id !== previous[i].id || region.label !== previous[i].label)) {
+      guide.regions = [...guide.regions.filter(region => !region.reviewedOutline), ...current];
+      showRasterGuide(guide);
+    }
+  }
   const scope = preview ? reconstructionDraft?.id ?? preview : projectSession;
   if (reviewSession?.scope !== scope || reviewSession?.id !== diagram.id || reviewSession?.preview !== Boolean(preview)) {
     reviewSession = {scope, id:diagram.id, preview:Boolean(preview)};

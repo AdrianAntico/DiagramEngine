@@ -82,6 +82,7 @@ export function collectReconstructionFindings(diagram, choices = []) {
   const findings = new Map(), reviewed = new Set();
   const objects = {nodes: new Map(), edges: new Map()};
   const confirmedRoutes = new Set((diagram?.edges ?? []).map(edge => edge.metadata?.reconstructionConfirmedRoute));
+  const confirmedOutlines = new Set((diagram?.nodes ?? []).map(node => node.metadata?.reconstructionConfirmedOutline));
   const routesByFinding = new Map();
   for (const choice of choices) {
     if (!routesByFinding.has(choice.findingId)) routesByFinding.set(choice.findingId, []);
@@ -124,6 +125,9 @@ export function collectReconstructionFindings(diagram, choices = []) {
     const [group, text] = observations[item.code];
     const kind = item.target?.kind === "node" ? "nodes" : item.target?.kind === "edge" ? "edges" : null;
     const object = objects[kind]?.get(item.target.id);
+    const outline = item.code === "region_unmatched" && item.target == null && typeof item.id === "string" &&
+      item.source_evidence?.kind === "unresolved_rounded_outline";
+    if (outline && confirmedOutlines.has(item.id)) continue;
     const key = kind ? JSON.stringify([group, kind, item.target.id]) : JSON.stringify([group, index]);
     if (reviewed.has(key)) continue;
     const measuredRoutes = item.code === "source_crossing_unresolved" ? routesByFinding.get(item.id) : undefined;
@@ -131,6 +135,7 @@ export function collectReconstructionFindings(diagram, choices = []) {
     if (availableRoutes && !availableRoutes.length &&
         measuredRoutes.length === item.source_evidence?.straight_through?.length) continue;
     const finding = add(key, group, kind, object);
+    if (outline) finding.outlineId = item.id;
     if (!finding.observations.includes(text)) finding.observations.push(text);
     if (item.code === "source_crossing_unresolved") {
       if (availableRoutes) finding.routeChoices = availableRoutes.map(route => ({
