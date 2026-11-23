@@ -130,15 +130,15 @@ function reconstructionStage({id, expected, snapshot, result, reference, direct,
     redesignError:result.redesign_error || "", referenceCheck:checkReference ? result.reference_check : null,
     rasterConnections:guide ? base.edges.length : null, referenceGuide, aiStatus:result.optimization?.ai ?? null};
 }
-async function checkpoint(value = current.value) {
+async function checkpoint(value = current.value, entries = historyEntries, cursor = historyCursor) {
   await mkdir(dirname(recoveryPath()), {recursive: true});
   if (changed || value !== current.value)
-    await saveRecovery(recoveryPath(), {file: file ?? null, token: current.token, project: value});
+    await saveRecovery(recoveryPath(), {file: file ?? null, token: current.token, project: value}, entries, cursor);
   else await unlink(recoveryPath()).catch(error => { if (error.code !== "ENOENT") throw error; });
 }
-async function retainEdit(value) {
+async function retainEdit(value, entries = historyEntries, cursor = historyCursor) {
   if (value === current.value) return false;
-  await checkpoint(value);
+  await checkpoint(value, entries, cursor);
   agentWorking?.abort("stale_revision");
   current.value = value;
   changed = true;
@@ -158,23 +158,21 @@ function requireChangedAgentDraft(id) {
 }
 
 async function retainRevision(value, origin) {
-  const previous = projectSnapshot(current.value);
-  if (!await retainEdit(value)) return false;
-  const next = projectSnapshot(value);
-  historyEntries.splice(historyCursor);
-  historyEntries.push({previous, next, origin});
-  historyCursor++;
-  if (historyEntries.length > 8) {
-    historyEntries.shift();
-    historyCursor--;
-  }
+  if (value === current.value) return false;
+  const entries = historyEntries.slice(Math.max(0, historyCursor - 7), historyCursor);
+  entries.push({previous: projectSnapshot(current.value), next: projectSnapshot(value), origin});
+  // Write the proposed document and its Undo position together. If the atomic
+  // write fails, the active document and the in-memory journal both stay put.
+  await retainEdit(value, entries, entries.length);
+  historyEntries.splice(0, historyEntries.length, ...entries);
+  historyCursor = entries.length;
   window.webContents.send("studio:history", historyStatus());
   return true;
 }
 
-function takeJournal(loaded) {
-  const history = projectHistory(loaded.value);
-  if (history) {
+function takeJournal(loaded, restore = true) {
+  const history = restore ? projectHistory(loaded.value) : null;
+  if (Object.hasOwn(loaded.value, "history")) {
     const {history: journal, ...value} = loaded.value;
     loaded.value = value;
   }
@@ -190,7 +188,7 @@ function restoreJournal(history) {
 async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
   agentWorking?.abort("stale_revision");
   stagedAgent = undefined;
-  const savedHistory = takeJournal(loaded);
+  const savedHistory = takeJournal(loaded, broadcast);
   if (broadcast) {
     stagedReconstruction = undefined;
     resetHistory();
@@ -1266,8 +1264,10 @@ app.whenReady().then(async () => {
     const undo = direction === "undo";
     const entry = undo ? historyEntries[historyCursor - 1] : direction === "redo" ? historyEntries[historyCursor] : null;
     if (!entry) throw Error("No project edit is available in that direction.");
-    await retainEdit(applyRevision(current.value, undo ? entry.next : entry.previous, undo ? entry.previous : entry.next));
-    historyCursor += undo ? -1 : 1;
+    const cursor = historyCursor + (undo ? -1 : 1);
+    await retainEdit(applyRevision(current.value, undo ? entry.next : entry.previous, undo ? entry.previous : entry.next),
+      historyEntries, cursor);
+    historyCursor = cursor;
     return response();
   });
   request("referenceContext", async (context, expected) => {
@@ -1473,15 +1473,9 @@ app.whenReady().then(async () => {
     }
     if (answer.response === 1) {
       const target = await recoveryTarget(recovery);
-      if (target) await assign(target.file, {value: recovery.project, token: target.token}, {restore: true});
-      else {
-        current = {value: recovery.project, token: null};
-        changed = true;
-        await checkpoint();
-        emit();
-        if (recovery.file) window.webContents.send("studio:conflict",
+      await assign(target?.file ?? null, {value: recovery.project, token: target?.token ?? null}, {restore: true});
+      if (!target && recovery.file) window.webContents.send("studio:conflict",
           "Recovered a separate copy. The original changed or could not be reopened. Use Save As to keep both versions.");
-      }
     } else {
       await checkpoint();
       await tryOpenStartupProject();

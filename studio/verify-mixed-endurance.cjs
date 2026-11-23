@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const {execFile} = require("node:child_process");
 const {createHash} = require("node:crypto");
+const {openSync, writeSync, closeSync, unlinkSync} = require("node:fs");
 const {mkdir, mkdtemp, readFile, stat, writeFile} = require("node:fs/promises");
 const {createServer} = require("node:http");
 const {join, resolve} = require("node:path");
@@ -112,7 +113,45 @@ async function within(promise, message) {
   } finally {clearTimeout(timeout);}
 }
 
-async function memory(page, app, checkpoint) {
+async function quiescentHeap(page, directory, checkpoint, capture) {
+  const session = await page.context().newCDPSession(page);
+  try {
+    // Use the same idle interval, garbage collection, and CDP session per sample.
+    await new Promise(resolve => setTimeout(resolve, 250));
+    await session.send("HeapProfiler.collectGarbage");
+    const heap = await session.send("Runtime.getHeapUsage");
+    const dom = await session.send("Memory.getDOMCounters");
+    if (!capture) return {heap, dom};
+    const file = join(directory, checkpoint + ".heapsnapshot");
+    const fd = openSync(file, "wx"), digest = createHash("sha256");
+    let bytes = 0, complete = false;
+    const receive = ({chunk}) => {
+      const data = Buffer.from(chunk);
+      bytes += data.length;
+      if (bytes <= 128 * 1024 * 1024) {
+        writeSync(fd, data);
+        digest.update(data);
+      }
+    };
+    try {
+      session.on("HeapProfiler.addHeapSnapshotChunk", receive);
+      await session.send("HeapProfiler.takeHeapSnapshot", {reportProgress:false});
+      assert.ok(bytes > 0 && bytes <= 128 * 1024 * 1024, "Renderer heap snapshot outside bounded fixture size");
+      complete = true;
+    } finally {
+      session.off("HeapProfiler.addHeapSnapshotChunk", receive);
+      closeSync(fd);
+      if (!complete) unlinkSync(file);
+    }
+    return {heap, dom, snapshot:{file, bytes, sha256:digest.digest("hex")}};
+  } finally {
+    await session.detach();
+  }
+}
+
+async function memory(page, app, checkpoint, directory, capture = false) {
+  const quiescent = process.env.DIAGRAMENGINE_TEST_HEAP === "1"
+    ? await quiescentHeap(page, directory, checkpoint, capture) : null;
   const processes = await app.evaluate(({app:owned, BrowserWindow}) => {
     const renderer = BrowserWindow.getAllWindows()[0].webContents.getOSProcessId();
     return Object.fromEntries(owned.getAppMetrics()
@@ -120,7 +159,7 @@ async function memory(page, app, checkpoint) {
       .map(({pid,memory}) => [pid === renderer ? "renderer" : "main",
         {workingSetKiB:memory.workingSetSize, privateKiB:memory.privateBytes ?? null}]));
   });
-  return {checkpoint, processes, heap:await page.evaluate(() => {
+  return {checkpoint, processes, quiescent, heap:await page.evaluate(() => {
     const value = performance.memory;
     return value ? {usedBytes:value.usedJSHeapSize, committedBytes:value.totalJSHeapSize} : null;
   })};
@@ -189,16 +228,26 @@ async function controllerRoundTrip(page, provider) {
 
 async function recover(checkpoint, project, output) {
   const projectModule = resolve(process.env.DIAGRAMENGINE_TEST_PROJECT_BUNDLE || join(__dirname,"dist/project.mjs"));
-  const {effective, load, loadRecovery, recoveryTarget, save} = await import(pathToFileURL(projectModule).href);
+  const {applyRevision, effective, load, loadRecovery, projectHistory, recoveryTarget, save} =
+    await import(pathToFileURL(projectModule).href);
   const record = await loadRecovery(checkpoint), target = await recoveryTarget(record);
   const saved = await load(project);
   assert.equal(record.file, project);
   assert.deepEqual(target, {file:project,token:saved.token});
   assert.notDeepEqual(effective(record.project), effective(saved.value));
+  const history = projectHistory(record.project);
+  if (saved.value.history?.version === 2) {
+    assert.ok(history?.cursor > 0, "Recovered revision must include durable Undo");
+    const step = history.entries[history.cursor - 1];
+    const undone = applyRevision(record.project, step.next, step.previous);
+    assert.deepEqual(effective(undone), effective(saved.value));
+    assert.deepEqual(effective(applyRevision(undone, step.previous, step.next)), effective(record.project));
+  }
   await save(output,record.project);
   assert.deepEqual(effective((await load(output)).value),effective(record.project));
   process.stdout.write(JSON.stringify({checkpointBytes:(await stat(checkpoint)).size,
     matchedDurableToken:target.token, recoveryCopy:output, exactRecoveryCopy:true,
+    journalVersion:saved.value.history?.version, recoveredUndoSteps:history?.cursor ?? 0,
     projectModule, projectModuleSHA256:hash(await readFile(projectModule))}));
 }
 
@@ -249,7 +298,7 @@ async function verify(executable, evidence, fixture, count = "6") {
           assert.deepEqual(await page.$eval("#diagram",root=>root.diagramEngine.Inspect().selection.nodes),["1"]);
           return ms(performance.now()-start);
         };
-        memorySamples.push(await memory(page,app,"baseline"));
+        memorySamples.push(await memory(page,app,"baseline",folder));
         for (let cycle = 1; cycle <= cycles; cycle++) {
           const before = structuredClone(expected), label = before.nodes.find(node=>node.id==="1").label;
           const navigation = await locate(label);
@@ -266,7 +315,8 @@ async function verify(executable, evidence, fixture, count = "6") {
           assert.deepEqual(await native(page),expected);
           samples.push({cycle,navigation,edit,undo,redo,
             save:cycle === 1 || cycle === Math.ceil(cycles/2) || cycle === cycles ? await save() : null});
-          if (samples.at(-1).save !== null) memorySamples.push(await memory(page,app,"saved-" + cycle));
+          if (samples.at(-1).save !== null)
+            memorySamples.push(await memory(page,app,"saved-" + cycle,folder,cycle === 1 || cycle === cycles));
         }
         await locate(expected.nodes.find(node=>node.id==="1").label);
         const assistant = await controllerRoundTrip(page,provider);
@@ -294,7 +344,7 @@ async function verify(executable, evidence, fixture, count = "6") {
         assert.equal(hash(await readFile(project)),projectHash);
         assert.ok(await page.evaluate(() => window.mixedFlow === document.querySelector("#diagram").diagramEngine.flow));
         recovered = expected;
-        memorySamples.push(await memory(page,app,"after-recovery-checkpoint"));
+        memorySamples.push(await memory(page,app,"after-recovery-checkpoint",folder));
         return {assistant,exportMs,recoveryEdit,projectHash};
       });
     // Validate the application-written recovery in a fresh non-GUI process.
@@ -318,7 +368,19 @@ async function verify(executable, evidence, fixture, count = "6") {
         const saved = await openChecked(durable);
         await app.evaluate((_electron,input)=>{globalThis.nextEnduranceOpen=input;},recoveryCopy);
         const restored = await openChecked(recovered);
-        return {saved,restored};
+        let exactUndoRedo = false;
+        if (recovery.recoveredUndoSteps) {
+          const labelIs = (page,expected) => wait(page, label => document.querySelector("#diagram").diagramEngine.Save()
+            .nodes.some(node=>node.id==="1" && node.label===label), expected.nodes.find(node=>node.id==="1").label);
+          await button(page,"Undo project edit").press("Enter");
+          await labelIs(page,durable);
+          assert.deepEqual(await native(page),durable);
+          await button(page,"Redo project edit").press("Enter");
+          await labelIs(page,recovered);
+          assert.deepEqual(await native(page),recovered);
+          exactUndoRedo = true;
+        }
+        return {saved,restored,exactRecoveredUndoRedo:exactUndoRedo};
       });
     const receipt = {folder,executable,fixture,fixtureSHA256:hash(fixtureBytes),nodes:original.nodes.length,
       edges:original.edges.length,cycles, samples, authored, reopen, recovery, memory:memorySamples,

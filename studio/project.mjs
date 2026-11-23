@@ -321,8 +321,18 @@ export async function loadRecovery(path) {
   return {...record, project: check(record.project)};
 }
 
-export async function saveRecovery(path, record) {
-  const raw = stringifyData(record);
+export async function saveRecovery(path, record, entries, cursor) {
+  const project = entries ? withHistory(record.project, entries, cursor) : record.project;
+  let raw;
+  try {
+    raw = stringifyData({...record, project});
+  } catch (error) {
+    if (!entries || !project.history || error.message !== "Metadata nesting exceeds 30") throw error;
+  }
+  if (entries && project.history && (!raw || Buffer.byteLength(raw, "utf8") > maxRecoveryBytes)) {
+    const {history, ...active} = project;
+    raw = stringifyData({...record, project: active});
+  }
   ensure(Buffer.byteLength(raw, "utf8") <= maxRecoveryBytes, "Recovery exceeds the Studio file size limit.");
   await atomicFile(path, raw);
 }
@@ -349,7 +359,7 @@ export async function atomicFile(path, raw) {
   }
 }
 
-export async function saveWithHistory(path, value, expected, entries, cursor) {
+function withHistory(value, entries, cursor) {
   const {history: persisted, ...active} = value;
   let history;
   try {
@@ -357,12 +367,18 @@ export async function saveWithHistory(path, value, expected, entries, cursor) {
   } catch (error) {
     if (error.message !== "Metadata nesting exceeds 30") throw error;
   }
-  value = active;
+  return history ? {...active, history} : active;
+}
+
+export async function saveWithHistory(path, value, expected, entries, cursor) {
+  const next = withHistory(value, entries, cursor);
   try {
-    return await save(path, history ? {...value, history} : value, expected);
+    return await save(path, next, expected);
   } catch (error) {
-    if (!history || error.message !== "Project exceeds the 64 MiB reopen limit.") throw error;
-    return save(path, value, expected);
+    if (!next.history || !["Project exceeds the 64 MiB reopen limit.", "Metadata nesting exceeds 30"].includes(error.message))
+      throw error;
+    const {history, ...active} = next;
+    return save(path, active, expected);
   }
 }
 
