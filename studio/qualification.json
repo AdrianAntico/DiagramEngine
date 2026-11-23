@@ -64,6 +64,11 @@
       "commit": "62c9284d83232ec203c8ce7129200b7d843a0fa5",
       "tree": "63cb4c9cead70d60ff49493a1b98dbe6023b79da",
       "scope": "Exact live 50-object authoring, installed 500-node grouped navigation and protected 100-object inspection"
+    },
+    {
+      "commit": "ea5a5b83103f6b00ed1a1b55ad626851663267da",
+      "tree": "cf1ea7937bb3f5561547266be353275d74e5896c",
+      "scope": "Exact live 51-object authoring, measured skew-paper attachments and installed repeated history and recovery"
     }
   ],
   "qualificationPolicy": {
@@ -88,7 +93,7 @@
   "priorityQueue": [
     {
       "capability": "ai-authoring",
-      "next": "Represent local type scopes, counted cohorts and coordinated named roles before asking the model for links in the frozen 100-object workflow."
+      "next": "Retain independently named relative handoffs, then resolve counted local roles with explicit evidence. The 100-object live workflow is the next authoring gate."
     },
     {
       "capability": "image-reconstruction",
@@ -322,7 +327,7 @@
         "local-provider",
         "frozen-intent-oracles"
       ],
-      "nextExperiment": "Represent local referent roles as source-bounded sets and support counted and mixed lists without weakening exact endpoint validation. Retest the frozen 100-object input.",
+      "nextExperiment": "Retain named relative handoffs and source-bounded counted sets. The 100-object offline benchmark now has 35 exact source-proven links of 124. The live workflow remains unqualified.",
       "status": "in-progress"
     },
     {
@@ -484,7 +489,7 @@
         "bounded-headless-electron",
         "matched-workloads"
       ],
-      "nextExperiment": "Measure repeated mixed edits and fresh reopen on 100 and 500 object fixtures, reporting p50, p95 and max.",
+      "nextExperiment": "Compare exact compact persisted history and record attributable heap behavior in repeated workflows. The 200-node project retained four durable actions occupying 2.84 MB before formatting.",
       "status": "open"
     },
     {
@@ -584,6 +589,6 @@
       "fresh-machine Windows installation",
       "independent blind artifact review"
     ],
-    "nextAction": "Begin with source-bounded cohort evidence for coordinated named and counted roles on the 100-object benchmark. Compare exact expected topology without auto-adopting ambiguous output. Improve near-closed paper outlines and freehand heads independently next."
+    "nextAction": "Start with exact named relative handoffs and bounded counted cohorts on the independent 100-object brief. Maintain the current endpoint refusal contract. Separately develop measured four-sided paper contours and freehand arrowheads."
   }
 }
