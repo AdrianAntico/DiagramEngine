@@ -13,6 +13,8 @@ For precise topology, try “Build a processing graph with these four exact labe
 
 **Preview request** also supports exact operations without a provider. Try `Rename "Review" to "Final review".` with the shape selected. **Review a JSON edit plan** exposes the [documented Operator actions](../docs/OPERATOR.md).
 
+In a larger brief, give each component one distinct title and group. Studio can recognize that title in later prose with different capitalization when it identifies one component. If two titles differ only by case, use their exact spelling. State any two-way or undirected connections explicitly. When a counted role has several possible meanings, **Clarify connections** shows the sentence and can offer a previous list of names. Confirming the list edits the request and lets you run it again.
+
 ### Check readability
 
 Choose **Tools → Visual design → Preview layout**, or ask the Assistant to “Improve readability. Preserve every relationship.” Both paths compare production renders at 800 × 520 and show the result before applying it. The manual review can explicitly compare an alternate direction. It keeps selected shapes and connector endpoints fixed when selection protection is enabled. Locked and hidden objects, authored routes, explicit caption placements and Motion geometry constrain which candidates can be offered. For larger diagrams, **Export diagram → Editable PowerPoint → Multi-scale publication** can produce linked detail pages with a native source appendix.

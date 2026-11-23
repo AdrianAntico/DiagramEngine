@@ -204,6 +204,8 @@ For diagrams up to 200 nodes and 400 connections, select up to eight individual 
 
 When Studio needs clarification, **Clarify connections** shows the requirements to revise and the connections already stated explicitly. **Edit this requirement** selects the original sentence in your request. To construct a diagram without a model, give exact component and group counts, list each group's members, and give the exact connection count with named arrows such as `Intake -> Review`. Inspect the editable draft before applying it.
 
+If a requirement says “all three observations” and the previous sentence lists three candidates, Studio can offer their names for confirmation. Check the list, choose **Use** with those names, then choose **Run agent**. This updates the wording of your request. **Apply edits** is the separate action that changes the diagram.
+
 Open **Compare rendered diagrams** to inspect the draft and **Execution receipt** to check the validation and quality measurements. **Apply edits** adds one undoable revision to the project. **Cancel inference** keeps the active diagram and stops the run. If a run prepared a publication, **Export prepared slides** opens a save dialog for the editable deck and its companion files.
 
 For a changed technical manifest, choose **Review updated manifest**, resolve any conflicts, then choose **Continue in Assistant**. Run a layout review of the prepared update and apply it when ready. The declarations and compatible canvas edits stay in the same undoable revision. [Standalone agent guide](AGENT.md)
