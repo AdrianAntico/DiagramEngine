@@ -97,6 +97,10 @@ test("a counted container outline uses exact native membership without treating 
   const batches=stagedLinkBatches(source(request),inventory);
   assert.deepEqual(batches.flat().map(({id})=>id),[5]);
   assert.deepEqual([...inventory.memberLists.values()],[[1,2,3],[4,5,6]]);
+  const sentences=request.replace("Signals:", "Signals comprises").replace("Records:", "Records houses");
+  const fromSentences=recoverClosedInventory(source(sentences),{outlineOnly:true});
+  assert.deepEqual(fromSentences.proposal,inventory.proposal);
+  assert.deepEqual(stagedLinkBatches(source(sentences),fromSentences).flat().map(({id})=>id),[5]);
   for (const text of [
     request.replace("The two named work areas below are containers.\n",""),
     request.replace("two named","three named"),
@@ -108,6 +112,8 @@ test("a counted container outline uses exact native membership without treating 
     request+"\nChange Edge meter to a diamond.",
     request+"\nAdd one separate component.",
     request.replace("Records:","Keep the condition from the original brief.\nRecords:"),
+    sentences.replace("Records houses","Records sometimes houses"),
+    sentences.replace("Records houses","Records may house"),
   ]) assert.equal(recoverClosedInventory(source(text),{outlineOnly:true}),null);
 });
 

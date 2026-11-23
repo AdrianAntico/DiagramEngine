@@ -171,7 +171,12 @@ export function stagedInventory(source, proposal) {
 
 // Recover omissions only from a complete inventory of explicitly listed components.
 // The list parser is deliberately limited to flat, unqualified containment.
-const literalGroupList=sentence=>/^(?:the\s+)?(.+?)\s+contains\s+(.+?)[.!?;]*$/iu.exec(sentence);
+function literalGroupList(sentence) {
+  const match=/^(?:the\s+)?(.+?)\s+(?:contains|houses|comprises)\s+(.+?)[.!?;]*$/iu.exec(sentence);
+  if (!match || !unqualifiedSource(match[1]) ||
+      /\b(?:currently|generally|occasionally|often|sometimes|typically|usually)\s*$/i.test(match[1])) return null;
+  return match;
+}
 const inventoryName=/^[\p{L}\p{N}][\p{L}\p{N}_'’\p{Pd} ]*$/u;
 
 function listedComponents(source,groups) {
@@ -212,7 +217,7 @@ function outlineMembership(source) {
   const [number]=counts;
   if (number<1 || number>stagedTopologyLimits.groups) return null;
   const entries=source.units.map(([id,sentence])=>{
-    const match=/^([^:]+):\s*(.+?)[.!?;]*$/u.exec(sentence);
+    const match=/^([^:]+):\s*(.+?)[.!?;]*$/u.exec(sentence) ?? literalGroupList(sentence);
     if (!match) return null;
     const name=match[1].trim();
     const members=match[2].split(/\s*,\s*(?:and\s+)?/iu).map(member=>member.trim());
