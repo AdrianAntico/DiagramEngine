@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {arrange, bpmnExternalLabel, clone, contentSections, defaults, edgePath, edgePorts, equalNative, estimatedCompartmentWidth, estimatedPlainLabelHeight, fail, fitLabels, key, labelMeasure, newEdge, newNode,
+import {arrange, bpmnExternalLabel, captionRouteObstacles, clone, contentSections, defaults, edgePath, edgePorts, equalNative, estimatedCompartmentWidth, estimatedPlainLabelHeight, fail, fitLabels, key, labelMeasure, newEdge, newNode,
  parseData, positions, routeCaptionGap, routeContext, schema, separateCaptions, stringifyData, theme, validate} from './model';
 import {routeCrossings, routeOverlaps, separateEditableCaptions} from './route-review';
 import {arrangeBoundStar} from './hub-layout';
@@ -150,6 +150,10 @@ function publicationCardHeight(node, design) {
  const sections=contentSections(node,design);
  const browserHeight=sections.reduce((sum,section)=>sum+section.height,0);
  const font=node.NodeStyleParams.font_size,width=node.NodeParams.width-24;
+ // Preserve explicit paragraphs (including blank ones) at publication type size.
+ // The headless fit used to count characters across the breaks as one paragraph.
+ if(!sections.length&&['rect','roundrect','note'].includes(node.NodeParams.shape)&&node.label.includes('\n'))
+  return estimatedPlainLabelHeight(node.label,Math.max(1,width),font,node.NodeStyleParams.font_weight);
  // Reserve the current R/Python DrawingML text-box estimate as well as
  // the browser's word-aware estimate. This is derived page geometry.
  const officeHeight=sections.reduce((sum,{role,text})=>{
@@ -217,9 +221,9 @@ function publicationEdge(original,frame) {
 const summaryCaption=edge=>Boolean(edge.label)&&Array.isArray(edge.metadata.source_connections);
 const markerClearance=edge=>edge.EdgeParams.arrow_size*edge.EdgeStyleParams.width+2;
 
-function coversSummaryArrow(edge,box,points) {
+function coversOwnArrow(edge,box,points) {
  const params=edge.EdgeParams;
- if(!summaryCaption(edge)||!points||points.length<2||params.arrowhead==='none'||params.direction==='undirected') return false;
+ if(!points||points.length<2||params.arrowhead==='none'||params.direction==='undirected') return false;
  const halo=markerClearance(edge);
  const covers=(tip,previous)=>{
   const dx=tip.x-previous.x,dy=tip.y-previous.y,length=Math.hypot(dx,dy);
@@ -236,7 +240,7 @@ function coversSummaryArrow(edge,box,points) {
 function measure(page, frame, relationships=false, bounds=null) {
  const byId=new Map(page.nodes.map(node=>[key(node.id),node]));
  const world=positions(page),context=routeContext(page),font=theme(page).font,routes=[],captionGaps=[];
- let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,smallest=Infinity,collisions=0,coveredSummaryArrows=0;
+ let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,smallest=Infinity,collisions=0,coveredSummaryArrows=0,coveredArrows=0;
  const include=(x,y,w=0,h=0)=>{
   left=Math.min(left,x);
   right=Math.max(right,x+w);
@@ -260,7 +264,10 @@ function measure(page, frame, relationships=false, bounds=null) {
    include(box.x,box.y,box.width,box.height);
    if(route?.points){
     captionGaps.push(routeCaptionGap(box,route.points));
-    if(coversSummaryArrow(edge,box,route.points)) coveredSummaryArrows++;
+    if(coversOwnArrow(edge,box,route.points)){
+     coveredArrows++;
+     if(summaryCaption(edge))coveredSummaryArrows++;
+    }
    }
    smallest=Math.min(smallest,style.font_size);
   }
@@ -285,7 +292,7 @@ function measure(page, frame, relationships=false, bounds=null) {
   .3*detached/Math.max(1,captionGaps.length)+.0015*captionGap;
  return {fit,coverage,collisions,crossings:count,sharedPairs:crowd.pairs.length,
   ...(fanCrossings?{crossingsWithFans:fanCrossings.pairs.reduce((sum,pair)=>sum+pair.points.length,0)}:{}),
-  sharedInk:crowd.ink*scale,detachedCaptions:detached,maxCaptionGap:captionGap,coveredSummaryArrows,
+  sharedInk:crowd.ink*scale,detachedCaptions:detached,maxCaptionGap:captionGap,coveredSummaryArrows,coveredArrows,
   incomplete:!crossings.complete||!crowd.complete||crossings.unassessed>0||crowd.unassessed>0||
    Boolean(fanCrossings&&(!fanCrossings.complete||fanCrossings.unassessed)),score,readability};
 }
@@ -626,9 +633,10 @@ function arrangePage(draft,frame,relationships=false,preserveTypography=false,tr
  const spine=tryWorkflow?workflowSpine(draft):null;
  if(spine) best=compactWorkflow(spine,columns,best,frame,relationships,propose);
  else if(tryWorkflow) best=compactBranchingDetail(best,frame);
- if(best.metrics.coveredSummaryArrows&&n<=32&&draft.edges.length<=64) {
+ const markerMetric=relationships?'coveredArrows':'coveredSummaryArrows';
+ if(best.metrics[markerMetric]&&n<=32&&draft.edges.length<=64) {
   const {page,metrics}=best,font=theme(page).font;
-  const corridors=page.edges.filter(summaryCaption).map(edge=>{
+  const corridors=page.edges.filter(edge=>relationships?edge.label:summaryCaption(edge)).map(edge=>{
    const style=edge.EdgeStyleParams,plate=labelMeasure(edge.label,style.font_size,style.font_family||font);
    const clearance=2*markerClearance(edge)+8;
    return {width:plate.width+clearance,height:plate.height+clearance};
@@ -644,13 +652,18 @@ function arrangePage(draft,frame,relationships=false,preserveTypography=false,tr
   if(alternatives.length>1) alternatives.push(options);
   const eligible=alternatives
    .map(option=>propose({...best.option,...option},best.order,page))
-   .filter(({metrics:next})=>next.coveredSummaryArrows<metrics.coveredSummaryArrows);
+   .filter(({metrics:next})=>next[markerMetric]<metrics[markerMetric]);
   for(const candidate of eligible)
-   if(candidate.metrics.coveredSummaryArrows<best.metrics.coveredSummaryArrows||
-    candidate.metrics.coveredSummaryArrows===best.metrics.coveredSummaryArrows&&
+   if(candidate.metrics[markerMetric]<best.metrics[markerMetric]||
+    candidate.metrics[markerMetric]===best.metrics[markerMetric]&&
     candidate.metrics.readability<best.metrics.readability){
-    const reviewed=retainedCaptionMetrics(page,candidate.page,frame,relationships);
-    if(reviewed) best={...candidate,metrics:reviewed};
+    // Reposition plates after opening a routing corridor. A spacing proposal
+    // can expose the arrow and temporarily put a caption on a different wire.
+    const repaired=relationships?repairSplitCaptions(candidate.page,frame,true):null;
+    const placed=repaired?.page??candidate.page;
+    const reviewed=retainedCaptionMetrics(page,placed,frame,relationships);
+    if(reviewed&&(!relationships||reviewed.crossingsWithFans<=metrics.crossingsWithFans))
+     best={...candidate,page:placed,metrics:reviewed};
    }
  }
  if(relationships&&best.metrics.crossingsWithFans>0){
@@ -949,7 +962,8 @@ function arrangeDependencyFlow(draft,frame,stages) {
    const width=Math.min(shape.width,Math.ceil(Math.max(5*style.font_size,label.width+24)));
    const fittedLabel=labelMeasure(node.label,style.font_size,style.font_family||font,
     style.font_weight,width-24);
-   const height=Math.ceil(fittedLabel.height+24);
+   const height=Math.max(Math.ceil(fittedLabel.height+24),
+    publicationCardHeight({...node,NodeParams:{...shape,width}},design));
    if(height<=shape.height)Object.assign(shape,{width,height});
   }
   Object.assign(page.LayoutParams,{algorithm:'grid',direction});
@@ -1532,7 +1546,7 @@ function retainedCaptionMetrics(previous, page, frame, relationships) {
 }
 
 function repairSplitCaptions(page,frame,relationships){
- const review=captionReview(page);
+ const review=captionReview(page,{includeMarkers:true});
  if(!review.complete||!review.problems.length||review.count>32)return null;
  const bounds={},before=measure(page,frame,relationships,bounds);
  const width=bounds.right-bounds.left+padding,height=bounds.bottom-bounds.top+padding;
@@ -1540,12 +1554,51 @@ function repairSplitCaptions(page,frame,relationships){
  const frameWidth=frame.width/scale,frameHeight=frame.height/scale;
  const routeFrame={left:bounds.right-frameWidth+padding,right:bounds.left+frameWidth-padding,
   top:bounds.bottom-frameHeight+padding,bottom:bounds.top+frameHeight-padding};
- const repair=separateCaptions(page,review.problems.map(({id})=>id),
-  {attachToRoute:true,repairConflicts:true,routeFrame});
+ const fixedLabels=captionRouteObstacles(page).markers;
+ const repair=separateCaptions(page,null,{reassociate:true,repairConflicts:true,routeFrame,fixedLabels});
  if(!repair.moved||repair.remaining||!repair.routeReviewComplete)return null;
  const metrics=retainedCaptionMetrics(page,repair.document,frame,relationships);
- return metrics&&metrics.fit>=before.fit&&metrics.captionConflicts<review.problems.length?
-  {page:repair.document,metrics}:null;
+ if(!metrics||metrics.fit+.01<before.fit)return null;
+ const after=captionReview(repair.document,{includeMarkers:true});
+ const contacts=report=>report.problems.reduce((sum,issue)=>sum+issue.connections.length+issue.nodes.length+issue.captions.length,0);
+ return after.complete&&contacts(after)<contacts(review)?{page:repair.document,metrics}:null;
+}
+
+// A short link can fit its text or its arrowhead alone but lack room for
+// both. Open the local gap on a freshly derived relationship sheet before
+// moving an entire rank. Reviewed layouts and the original appendix bypass it.
+function clearRelationshipMarkers(page,frame,before){
+ if(!before.coveredArrows||page.nodes.length>32||page.edges.length>64)return null;
+ const review=captionReview(page,{includeMarkers:true});
+ if(!review.complete)return null;
+ const records=new Map(page.nodes.map(node=>[key(node.id),node]));
+ const blocked=new Set(review.problems.filter(p=>p.connections.some(id=>key(id)===key(p.id))).map(p=>key(p.id)));
+ let trials=0;
+ for(const edge of page.edges){
+  if(!blocked.has(key(edge.id))||edge.EdgeParams.waypoints.length)continue;
+  const ends=[records.get(key(edge.source)),records.get(key(edge.target))];
+  if(ends[0]===ends[1]||ends.some(n=>n.NodeParams.parent!==null||n.NodeParams.shape==='group'))continue;
+  const [a,b]=ends.map(n=>n.NodeParams);
+  const dx=b.x+b.width/2-a.x-a.width/2,dy=b.y+b.height/2-a.y-a.height/2;
+  const axis=Math.abs(dx)>=Math.abs(dy)?'x':'y',sign=Math.sign(axis==='x'?dx:dy);
+  for(const step of [.5,1])for(const [index,node] of ends.entries()){
+   if(++trials>24)return null;
+   const geometry={...node.NodeParams};
+   geometry[axis]+=Math.ceil(markerClearance(edge)*step)*sign*(index?1:-1);
+   if(page.nodes.some(other=>{
+    if(other===node)return false;
+    const q=other.NodeParams;
+    return geometry.x<q.x+q.width&&geometry.x+geometry.width>q.x&&geometry.y<q.y+q.height&&geometry.y+geometry.height>q.y;
+   }))continue;
+   const shifted={...page,nodes:page.nodes.map(n=>n===node?{...node,NodeParams:geometry}:n)};
+   const repaired=repairSplitCaptions(shifted,frame,true);
+   const proposed=repaired?.page??shifted;
+   const metrics=retainedCaptionMetrics(page,proposed,frame,true);
+   if(metrics&&metrics.coveredArrows<before.coveredArrows&&metrics.crossingsWithFans<=before.crossingsWithFans&&
+      metrics.sharedInk<=before.sharedInk+.01)return {page:proposed,metrics};
+  }
+ }
+ return null;
 }
 
 function carryReviewedLayout(old, previousPlan, draft, frame, relationships) {
@@ -1709,9 +1762,13 @@ export function composePublication(document, frame, previous=null, hierarchy=nul
     const tryWorkflow=metadata.publication.kind==='detail';
     ({page:result,metrics,laneVariant}=preview??arrangeEditorialPage(draft,frame,relationships,editorial,null,
      lanes??savedLanes(old),stages,tryWorkflow));
-    if(!old&&splitScope&&result.edges.some(edge=>edge.label)){
+    if(!old&&(splitScope||relationships)&&result.edges.some(edge=>edge.label)){
      const repair=repairSplitCaptions(result,frame,relationships);
      if(repair)({page:result,metrics}=repair);
+     if(relationships){
+      const cleared=clearRelationshipMarkers(result,frame,metrics);
+      if(cleared)({page:result,metrics}=cleared);
+     }
     }
     const paint=old&&carryReviewedPaint(old,oldDraft,draft,result,frame);
     if(paint) paintReview.push(paint);

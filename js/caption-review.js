@@ -18,7 +18,7 @@ export function captionGeometry(document,footprints=null,limit=Infinity){
  return {captions:result,count,world,index};
 }
 
-export function captionReview(document,{footprints=null,limit=500,workLimit=100000}={}){
+export function captionReview(document,{footprints=null,limit=500,workLimit=100000,includeMarkers=false}={}){
  const {captions,count,world}=captionGeometry(document,footprints,limit);
  const routes=captions.length?captionRouteObstacles(document,{world}):{boxes:[],assessed:0,count:0,complete:true};
  const obstacles=document.nodes.map(node=>{
@@ -48,6 +48,12 @@ export function captionReview(document,{footprints=null,limit=500,workLimit=1000
    }
   }
   const hit=new Set();
+  if(includeMarkers)for(const marker of routes.markers??[]){
+   if(++checks>workLimit)return finish(false);
+   if(overlap(caption,marker)&&!hit.has(key(marker.id))){
+    entry(caption.id).connections.push(marker.id);hit.add(key(marker.id));
+   }
+  }
   for(const obstacle of routes.boxes){
    if(obstacle.owner===key(caption.id)||hit.has(obstacle.owner))continue;
    if(++checks>workLimit)return finish(false);

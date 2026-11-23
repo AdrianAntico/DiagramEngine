@@ -35,6 +35,25 @@ def original_equal(actual, expected):
     assert math.copysign(1, next(n for n in actual['nodes'] if n['id'] == 1)['metadata']['tolerance']) == -1
 
 
+@pytest.mark.parametrize("shape", ["roundrect", "note"])
+def test_derived_multiline_note_reserves_authored_paragraphs(shape):
+    label = ("Batch acceptance record\n\nInstrument A-14\nQuality gate 4\n"
+             "Owner review required\n\nArchive the signed record")
+    diagram = de.Diagram([
+        de.Node("record", label, de.NodeParams(shape=shape, width=340, height=70)),
+        de.Node("sign", "Sign off"), de.Node("intake", "Collect sample"),
+        de.Node("store", "Store sample"),
+    ], [de.Edge("approve", "record", "sign"), de.Edge("archive", "intake", "store")])
+    before = deepcopy(diagram)
+    book = de.ComposePublication(diagram)
+    derived = [node for page in book["pages"][:-1] for node in page["nodes"] if node["id"] == "record"]
+    assert len(derived) == 1
+    record = derived[0]
+    assert record["label"] == label
+    assert record["NodeParams"]["height"] >= len(label.splitlines()) * record["NodeStyleParams"]["font_size"] * 1.4
+    assert book["pages"][-1] == diagram == before
+
+
 @pytest.mark.parametrize("placement", ["banner", "rail"])
 def test_editorial_publication_uses_native_geometry_and_preserves_the_review(tmp_path, placement):
     original = source()

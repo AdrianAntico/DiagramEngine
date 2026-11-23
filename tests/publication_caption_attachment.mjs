@@ -70,3 +70,17 @@ assert.equal(clippedCaption.y,clippedFrame.top,'Use the available off-center pla
 assert.equal(m.routeCaptionGap(clippedCaption,owningWire),0);
 assert.deepEqual(m.captionReview(clipped.document,{footprints}).problems,[]);
 console.log('Frame boundary permits the nearest attached off-center plate when a centered plate would clip');
+
+// A caption can cover its own direction marker even with no other wire nearby.
+const short=m.clone(original);
+short.nodes=short.nodes.slice(0,2);
+short.edges=short.edges.slice(0,1);
+short.edges[0].label='42';
+short.edges[0].EdgeParams.label_offset_y=0;
+short.nodes.forEach((n,i)=>Object.assign(n.NodeParams,{x:165*i,y:0,width:140,height:80}));
+assert.equal(m.captionRouteObstacles(short).markers.length,1);
+assert.deepEqual(m.captionReview(short,{includeMarkers:true}).problems[0].connections,[1]);
+short.edges[0].EdgeParams.direction='bidirectional';
+assert.equal(m.captionRouteObstacles(short).markers.length,2);
+short.edges[0].EdgeParams.direction='undirected';
+assert.equal(m.captionRouteObstacles(short).markers.length,0);

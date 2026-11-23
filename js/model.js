@@ -603,7 +603,7 @@ export function editSelection(d,ids,kind,patch){
 export function captionRouteObstacles(d,{world=positions(d),index=null,context=null,limit=500,segmentLimit=10000}={}){
  index??=new Map(d.nodes.map(node=>[key(node.id),node]));
  const eligible=d.edges.filter(edge=>edge.EdgeParams.routing==='orthogonal');
- const boxes=[];let assessed=0;
+ const boxes=[],markers=[];let assessed=0;
  if(eligible.length)context??=routeContext(d);
  for(const edge of eligible.slice(0,limit)){
   const source=index.get(key(edge.source)),target=index.get(key(edge.target));
@@ -611,6 +611,23 @@ export function captionRouteObstacles(d,{world=positions(d),index=null,context=n
   if(!route?.points)continue;
   if(boxes.length+route.points.length-1>segmentLimit)break;
   const pad=Math.max(1,edge.EdgeStyleParams.width/2)+2;
+  const {direction,arrowhead,arrow_size}=edge.EdgeParams;
+  if(direction!=='undirected'&&arrowhead!=='none'){
+   const extent=arrow_size*edge.EdgeStyleParams.width+2;
+   const addTip=(tip,previous)=>{
+    const dx=tip.x-previous.x,dy=tip.y-previous.y,length=Math.hypot(dx,dy);
+    if(!length)return;
+    const x=tip.x-extent*dx/length,y=tip.y-extent*dy/length;
+    const rx=Math.abs(dy/length)*extent/2,ry=Math.abs(dx/length)*extent/2;
+    markers.push({id:edge.id,x:Math.min(x,tip.x)-rx,y:Math.min(y,tip.y)-ry,
+     width:Math.abs(x-tip.x)+2*rx,height:Math.abs(y-tip.y)+2*ry});
+   };
+   const pts=route.points;
+   if(pts.length>=2){
+    addTip(pts.at(-1),pts.at(-2));
+    if(direction==='bidirectional')addTip(pts[0],pts[1]);
+   }
+  }
   for(let i=1;i<route.points.length;i++){
    const a=route.points[i-1],b=route.points[i];
    if(a.x!==b.x&&a.y!==b.y)continue;
@@ -618,7 +635,7 @@ export function captionRouteObstacles(d,{world=positions(d),index=null,context=n
   }
   assessed++;
  }
- return {boxes,assessed,count:eligible.length,complete:assessed===eligible.length};
+ return {boxes,markers,assessed,count:eligible.length,complete:assessed===eligible.length};
 }
 // Shortest separation between a caption rectangle and its own orthogonal wire.
 export function routeCaptionGap(box,points){
@@ -1837,7 +1854,14 @@ export function edgeSVGCaption(label,size,font,ctx=document.createElement('canva
 export function svg(d,includeMetadata=true,preparedRouting=null){validate(d);const routing=preparedRouting??(d.edges.some(e=>e.EdgeParams.routing==='orthogonal')?routeContext(d):null);const scope='de-svg-'+crypto.randomUUID(),world=positions(d),nodeIndex=new Map(d.nodes.map((n,i)=>[key(n.id),{n,i}])),edgeIndex=new Map(d.edges.map((e,i)=>[key(e.id),i])),t=theme(d),xs=d.nodes.map(n=>world.get(key(n.id)).x),ys=d.nodes.map(n=>world.get(key(n.id)).y),initialMinX=(xs.length?Math.min(...xs):0)-40,initialMinY=(ys.length?Math.min(...ys):0)-40,initialMaxX=(xs.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).x+n.NodeParams.width)):400)+40,initialMaxY=(ys.length?Math.max(...d.nodes.map(n=>world.get(key(n.id)).y+n.NodeParams.height)):300)+40;
  let minX=initialMinX,minY=initialMinY,maxX=initialMaxX,maxY=initialMaxY;
  const objects=[...d.edges.map(edge=>({edge,z:edge.EdgeParams.z_index})),...d.nodes.map(node=>({node,z:node.NodeParams.z_index+(node.NodeParams.shape==='group'?-100:0)}))].sort((a,b)=>a.z-b.z),defs=['<filter id="'+scope+'-shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.08"/></filter>'],body=[];
- for(const item of objects){if(item.edge){const e=item.edge,p=e.EdgeParams,s=e.EdgeStyleParams,from=nodeIndex.get(key(e.source)).n,to=nodeIndex.get(key(e.target)).n,[a,b]=edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),d.LayoutParams),[path,x,y,route]=edgePath(e,a,b,same(from.id,to.id),routing),color=s.color||t.accent,marker=scope+'-arrow-'+edgeIndex.get(key(e.id)),font=s.font_family||t.font,stroke=marker+'-stroke';
+ // Paint sibling wires before their captions. Explicit layer order and nodes
+ // still occlude lower layers. Earlier connectors keep legible editable labels.
+ let captionLayer=null;
+ const captions=[];
+ const flushCaptions=()=>{for(const caption of captions)body.push(caption);captions.length=0;};
+ for(const item of objects){
+ if(captions.length&&(!item.edge||item.z!==captionLayer))flushCaptions();
+ if(item.edge){captionLayer=item.z;const e=item.edge,p=e.EdgeParams,s=e.EdgeStyleParams,from=nodeIndex.get(key(e.source)).n,to=nodeIndex.get(key(e.target)).n,[a,b]=edgePorts(e,from,world.get(key(from.id)),to,world.get(key(to.id)),d.LayoutParams),[path,x,y,route]=edgePath(e,a,b,same(from.id,to.id),routing),color=s.color||t.accent,marker=scope+'-arrow-'+edgeIndex.get(key(e.id)),font=s.font_family||t.font,stroke=marker+'-stroke';
  if(s.stroke_end)defs.push(strokeDefinition(stroke,color,s.stroke_end,a.x,a.y,b.x,b.y));
  // Engine paths use absolute M/L/Q/C coordinates. Their control-point hull
  // also bounds curves and self-loops, which have no orthogonal route record.
@@ -1847,7 +1871,7 @@ export function svg(d,includeMetadata=true,preparedRouting=null){validate(d);con
  for(const point of footprint){minX=Math.min(minX,point.x-margin);minY=Math.min(minY,point.y-margin);maxX=Math.max(maxX,point.x+margin);maxY=Math.max(maxY,point.y+margin);}
  defs.push(`<marker id="${marker}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${p.arrow_size}" markerHeight="${p.arrow_size}" orient="auto-start-reverse">${p.arrowhead==='circle'?`<circle cx="5" cy="5" r="4" fill="${color}"/>`:`<path d="M 0 0 L 10 5 L 0 10${p.arrowhead==='arrow'?'':' Z'}" fill="${p.arrowhead==='arrow'?'none':color}" stroke="${color}"/>`}</marker>`);
  body.push(`<path ${glowStyle(s)?`style="filter:${glowStyle(s)}"`:''} data-edge-id="${escape(JSON.stringify(e.id))}" d="${path}" fill="none" stroke="${s.stroke_end?`url(#${stroke})`:color}" stroke-width="${s.width}" opacity="${s.opacity}" stroke-dasharray="${s.dash==='dashed'?'7 5':s.dash==='dotted'?'2 4':''}" ${p.direction!=='undirected'&&p.arrowhead!=='none'?`marker-end="url(#${marker})"`:''} ${p.direction==='bidirectional'&&p.arrowhead!=='none'?`marker-start="url(#${marker})"`:''}/>`);
- if(e.label){const lx=x+p.label_offset_x,ly=y+p.label_offset_y;const {lines,width:w,height:h,step}=edgeSVGCaption(e.label,s.font_size,font);minX=Math.min(minX,lx-w/2-svgCaptionPadding);minY=Math.min(minY,ly-h/2-svgCaptionPadding);maxX=Math.max(maxX,lx+w/2+svgCaptionPadding);maxY=Math.max(maxY,ly+h/2+svgCaptionPadding);body.push(`<g data-edge-label-id="${escape(JSON.stringify(e.id))}" opacity="${s.opacity}"><rect x="${lx-w/2}" y="${ly-h/2}" width="${w}" height="${h}" rx="5" fill="${t.node}" stroke="${t.grid}"/><text text-anchor="middle" font-size="${s.font_size}" fill="${s.label_color||color}" font-family="${escape(font)}">${lines.map((line,i)=>`<tspan x="${lx}" y="${ly-h/2+3+s.font_size+i*step}">${escape(line)}</tspan>`).join('')}</text></g>`);}
+ if(e.label){const lx=x+p.label_offset_x,ly=y+p.label_offset_y;const {lines,width:w,height:h,step}=edgeSVGCaption(e.label,s.font_size,font);minX=Math.min(minX,lx-w/2-svgCaptionPadding);minY=Math.min(minY,ly-h/2-svgCaptionPadding);maxX=Math.max(maxX,lx+w/2+svgCaptionPadding);maxY=Math.max(maxY,ly+h/2+svgCaptionPadding);captions.push(`<g data-edge-label-id="${escape(JSON.stringify(e.id))}" opacity="${s.opacity}"><rect x="${lx-w/2}" y="${ly-h/2}" width="${w}" height="${h}" rx="5" fill="${t.node}" stroke="${t.grid}"/><text text-anchor="middle" font-size="${s.font_size}" fill="${s.label_color||color}" font-family="${escape(font)}">${lines.map((line,i)=>`<tspan x="${lx}" y="${ly-h/2+3+s.font_size+i*step}">${escape(line)}</tspan>`).join('')}</text></g>`);}
  }else{const n=item.node,g=n.NodeParams,s=n.NodeContentParams.kind==='bpmn-end'?{...n.NodeStyleParams,border_width:n.NodeStyleParams.border_width*3}:n.NodeStyleParams,p=world.get(key(n.id)),isGroup=g.shape==='group',font=s.font_family||t.font,size=s.font_size,paint=scope+'-paint-'+nodeIndex.get(key(n.id)).i,glow=glowStyle(s),gradient=gradientPaint(s),attrs=`fill="${gradient?`url(#${paint})`:s.fill||t.node}" fill-opacity="${gradient?1:s.fill_opacity}" stroke="${s.stroke_end?`url(#${paint}-stroke)`:s.border_color||t.accent}" stroke-width="${s.border_width}" stroke-dasharray="${s.border_style==='dashed'?'7 5':s.border_style==='dotted'?'2 4':''}"${isGroup?' opacity="0.55"':''}${glow?` style="filter:${glow}"`:s.shadow?` filter="url(#${scope}-shadow)"`:''}`;
  if(gradient){const {tag,attrs}=gradient;defs.push(`<${tag} id="${paint}" ${Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')}>${fillStops(s,t.node).map(([offset,color,alpha])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('')}</${tag}>`);}
  const margin=svgEffectMargin(s);
@@ -1894,7 +1918,7 @@ export function svg(d,includeMetadata=true,preparedRouting=null){validate(d);con
  }
  if(external){minX=Math.min(minX,p.x+external.x-40);minY=Math.min(minY,p.y+external.y-40);maxX=Math.max(maxX,p.x+external.x+external.width+40);maxY=Math.max(maxY,p.y+external.y+lines.length*size*1.4+40);}
  const sections=contentSections(n,t);if(sections.length)defs.push(`<clipPath id="${clip}-body"><rect x="0" y="0" width="${g.width}" height="${g.height}"/></clipPath>`);const content=sections.map((v,j)=>`${j?`<line x1="0" y1="${v.y}" x2="${g.width}" y2="${v.y}" stroke="${s.border_color||t.accent}" stroke-width="${s.border_width}"/>`:''}<text data-content-role="${v.role}" text-anchor="${v.role==='header'?'middle':'start'}" font-family="${escape(font)}" font-size="${size}" font-weight="${v.role==='header'?s.font_weight:400}" fill="${s.color||t.foreground}">${v.lines.map((line,i)=>`<tspan x="${v.role==='header'?g.width/2:(v.padding?.x??12)}" y="${v.y+(v.padding?.top??8)+size+i*size*1.4}">${escape(line)}</tspan>`).join('')}</text>`).join('');const label=lines.map((line,i)=>`<tspan x="${labelX}" y="${start+i*labelStep}">${escape(line)}</tspan>`).join('');body.push(`<g data-node-id="${escape(JSON.stringify(n.id))}" transform="translate(${p.x} ${p.y})" opacity="${s.opacity}">${shape}<text ${s.label_angle&&!external&&!isGroup&&!sections.length?`transform="rotate(${s.label_angle} ${g.width/2} ${g.height/2})"`:''} ${external?'':'clip-path="url(#'+clip+')"'} text-anchor="${isGroup?'start':'middle'}" font-family="${escape(font)}" font-size="${size}" font-weight="${s.font_weight}" fill="${s.color||t.foreground}">${sections.length?'':label}</text>${sections.length?`<g clip-path="url(#${clip}-body)">${content}</g>`:''}${n.ports.map(q=>{const a=port(n,{x:0,y:0},q.id,'source');return `<circle cx="${a.x}" cy="${a.y}" r="3" fill="${t.accent}"/><text x="${a.x+(q.side==='right'?-7:7)}" y="${a.y-5}" text-anchor="${q.side==='right'?'end':'start'}" font-size="9" font-family="${escape(font)}" fill="${t.muted}">${escape(q.label)}</text>`;}).join('')}</g>`);
- }}return `<svg xmlns="http://www.w3.org/2000/svg" width="${maxX-minX}" height="${maxY-minY}" viewBox="${minX} ${minY} ${maxX-minX} ${maxY-minY}" style="background:${t.background}" role="img"><title>${escape(d.title)}</title>${includeMetadata?'<metadata>'+escape(stringifyData(d))+'</metadata>':''}<defs>${defs.join('')}</defs>${body.join('')}</svg>`;
+ }}flushCaptions();return `<svg xmlns="http://www.w3.org/2000/svg" width="${maxX-minX}" height="${maxY-minY}" viewBox="${minX} ${minY} ${maxX-minX} ${maxY-minY}" style="background:${t.background}" role="img"><title>${escape(d.title)}</title>${includeMetadata?'<metadata>'+escape(stringifyData(d))+'</metadata>':''}<defs>${defs.join('')}</defs>${body.join('')}</svg>`;
 }
 
 
