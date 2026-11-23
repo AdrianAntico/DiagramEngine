@@ -174,6 +174,62 @@ test("relative subjects cannot be misread as recipients of the original sender",
   assert.deepEqual(units.map(({closed})=>closed),[false,true,false,false,true]);
 });
 
+test("coordinated and relative clauses restrict semantic interpretation to independently cited endpoints",()=>{
+  const source=stagedTopologySource([
+    "Hydrometer feeds Reading, and Balance depends on Reference.",
+    "Reading sends an alert to Operator, which returns it to Technician.",
+    "Balance depends on Reading, and Technician depends on Reference.",
+    "Hydrometer feeds Reading and Balance, which returns it to Technician.",
+  ].join("\n"));
+  const inventory=stagedInventory(source,{nodes:["Hydrometer","Reading","Balance","Reference","Operator","Technician"]});
+  const [mixed,relative,independent,ambiguous]=stagedLinkBatches(source,inventory).flat();
+  assert.deepEqual(mixed.frames.map(frame=>mixed.sentence.slice(...frame.span)),["Hydrometer feeds Reading","Balance depends on Reference."]);
+  assert.deepEqual(mixed.arrows,[[1,2,"directed"]]);
+  assert.deepEqual(relative.arrows,[[2,5,"directed"],[5,6,"directed"]]);
+  assert.equal(relative.closed,true);
+  assert.equal(ambiguous.frames,undefined);
+  assert.ok(!ambiguous.arrows.some(([a,b])=>a===3 && b===6));
+  const validate=(unit,connections)=>stagedLinks(inventory,[unit],{connections},{retained:true,named:true});
+  assert.throws(()=>validate(mixed,[["Reference","Hydrometer",1]]),/crosses separately named clauses/);
+  assert.deepEqual(validate(mixed,[["Reference","Balance",1]]).rows,[[4,3]]);
+  assert.throws(()=>validate(independent,[["Reading","Balance",3]]),/named relationship.*Technician depends on Reference/);
+  assert.deepEqual(validate(independent,[["Reading","Balance",3],["Reference","Technician",3]]).rows,[[2,3],[4,6]]);
+});
+
+test("counted role membership requires both exact names and paragraph evidence",()=>{
+  const names=["Heater","East coil","West coil","Upper coil","Relay","Gauge","Service line"];
+  const statements=["Heater feeds East coil and West coil.","Gauge feeds Upper coil."];
+  const claim="All three coils and Relay feed Service line.";
+  const build=(prose,nodes=names)=>{
+    const source=stagedTopologySource(prose);
+    const inventory=stagedInventory(source,{nodes});
+    return stagedLinkBatches(source,inventory).flat().at(-1);
+  };
+  const unit=build([...statements,claim].join(" "));
+  assert.deepEqual(unit.arrows,[[2,7],[3,7],[4,7],[5,7]].map(pair=>[...pair,"directed"]));
+  assert.equal(unit.closed,true);
+  assert.deepEqual(unit.roleEvidence.antecedents.map(row=>[row.requirement,
+    statements[row.requirement-1].slice(...row.span)]),[[1,"East coil"],[1,"West coil"],[2,"Upper coil"]]);
+  for (const wording of [[...statements,claim.replace("three","four")].join(" "),
+    statements.join(" ")+"\n\n"+claim,statements[0]+" Gauge might feed Upper coil. "+claim]) {
+    const unresolved=build(wording);
+    assert.ok(unresolved.unresolvedReference);
+    assert.deepEqual(unresolved.arrows,[]);
+  }
+  const names2=["Header","Ballast","Gauge","Ray trace","Verifier"];
+  const explicit="Header feeds Ballast, Gauge and Ray trace.";
+  const uncertain="All three measurements feed Verifier.";
+  const review=build(explicit+" "+uncertain,names2);
+  assert.equal(review.unresolvedReference,true);
+  assert.deepEqual(review.suggestion,{requirement:1,labels:["Ballast","Gauge","Ray trace"],
+    replacement:"Ballast, Gauge and Ray trace feed Verifier."});
+  assert.deepEqual(review.arrows,[]);
+  assert.equal(build(explicit+"\n\n"+uncertain,names2).suggestion,undefined);
+  assert.equal(build(explicit+" "+uncertain.replace("three","four"),names2).suggestion,undefined);
+  assert.deepEqual(build(explicit+" "+review.suggestion.replacement,names2).arrows,
+    [[2,5],[3,5],[4,5]].map(pair=>[...pair,"directed"]));
+});
+
 test("literal inverse handoffs recover named dependencies from exact held-out prose",()=>{
   const request=[
     "Risk review needs the synopsis from Case screening, the numbers from Usage estimates, and the comments from Maintainer input.",

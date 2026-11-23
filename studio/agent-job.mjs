@@ -6,7 +6,7 @@ import {motionField} from "../js/motion.js";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {advancedTools, runAdvancedTool} from "./agent-native.mjs";
 import {compileAgentTopology, compilePreparedTopology, knownStagedLinks, mergeStagedTopology, parsePreparedTopology, preparedTopologyFormat,
-  preparedTopologyLimits, recoverClosedInventory, splitStagedRelationshipWork, stagedInventory, stagedInventoryPrompt, stagedLinkBatches, stagedLinks, stagedLinksPrompt,
+  preparedTopologyLimits, recoverClosedInventory, relationshipRepairScope, splitStagedRelationshipWork, stagedInventory, stagedInventoryPrompt, stagedLinkBatches, stagedLinks, stagedLinksPrompt,
   stagedSourceReview, stagedTopologyLimits, stagedTopologyRequest, stagedTopologySource, topologyPlanningPrompt} from "./agent-topology.mjs";
 import {layoutRequest} from "./layout-quality.mjs";
 import {actionBrief, createRecordHandles, declaredScopedEdits, declaredTopology, explicitPublication, nativeEditTools, offeredTools, requestedTitle, resolveToolArguments, routineLayout, scopedRecords, taskFocus} from "./agent-planning.mjs";
@@ -497,6 +497,9 @@ export async function runStudioAgent({document, request, model="", criticModel =
         ...(inventoryRecovery && {rejectedProposal:inventoryRecovery})});
 
       const batches=stagedLinkBatches(source,inventory), sections=[];
+      const unbound=batches.flat().find(unit=>unit.unresolvedReference);
+      if (unbound) throw Object.assign(Error(`Clarify the referenced components in requirement ${unbound.id}.`),
+        {sourceReview:stagedSourceReview(inventory,batches)});
       let plan=knownStagedLinks(source,inventory,batches);
       if (!model && !plan)
         throw Object.assign(Error("Declare the exact connection count and use named arrows, or choose an installed model."),
@@ -512,9 +515,24 @@ export async function runStudioAgent({document, request, model="", criticModel =
       for (const [index,batch] of open.entries()) {
         emit("planning",`Checking source relationships (${index+1} of ${open.length}).`);
         const retained=Boolean(fixed);
-        const section=await planStep("topology_relationships",options=>stagedLinksPrompt(inventory,batch,{...options,retained}),
+        let repair=null;
+        const section=await planStep("topology_relationships",options=>stagedLinksPrompt(inventory,repair?.pending??batch,{...options,retained}),
           proposal=>{
-            const checked=stagedLinks(inventory,batch,proposal,{retained,named:true});
+            if (repair) {
+              // A correction cannot revise previously retained clauses.
+              stagedLinks(inventory,repair.pending,proposal,{retained,named:true});
+              proposal={connections:[...repair.kept,...proposal.connections]};
+            }
+            let checked;
+            try { checked=stagedLinks(inventory,batch,proposal,{retained,named:true}); }
+            catch (error) {
+              if (!repair) {
+                repair=relationshipRepairScope(inventory,batch,proposal,{retained});
+                if (repair) complete("topology_repair_scope",{batch:index+1,
+                  pendingRequirements:repair.pending.map(unit=>unit.id),retainedProposedRows:repair.kept.length});
+              }
+              throw error;
+            }
             if (index===open.length-1) plan=mergeStagedTopology(source,inventory,[...sections,checked],batches);
             return checked;
           },open.length-index-1).catch(error=>{

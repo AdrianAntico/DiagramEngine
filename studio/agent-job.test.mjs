@@ -334,6 +334,31 @@ function frozenConnections(task,prompt) {
   return task.links.filter(([, ,sentence])=>units.has(sentence)).map(([from,to,sentence])=>[from,to,units.get(sentence)]);
 }
 
+test("a local correction revisits only the rejected requirement and revalidates the combined native plan",async()=>{
+  const original={...makeTemplate("approval"),nodes:[],edges:[]};
+  const request=[
+    "Draw exactly 12 components with exactly 3 directed connections. The two named sections are containers.",
+    "Water circuit: Inlet, Filter, Meter, Monitor, Terminal, Summary.",
+    "Backup circuit: Pump, Relay, Intake, Outlet, Warning, Result.",
+    "Filter depends on Inlet. Relay depends on Pump. Meter feeds Monitor.",
+  ].join("\n");
+  const asked=[];
+  const result=await runStudioAgent({document:original,request,model,provider:"ollama",whole:true,vision:false,
+    selection:{nodes:[],edges:[]},capture:async()=>({image:png,receipt:{image_sha256:"capture",quality:{small_labels:0}}}),
+    infer:async ({prompt})=>{
+      const data=JSON.parse(prompt.split("\n").at(-1));
+      const queries=data.requirements.filter(([,line])=>line.includes("depends on"));
+      asked.push(queries.map(([,line])=>line));
+      return packet({connections:queries.map(([id,line])=>line.startsWith("Filter") ?
+        ["Inlet","Filter",id] : [asked.length===1?"Unstated pump":"Pump","Relay",id])});
+    }});
+  assert.deepEqual(asked,[["Filter depends on Inlet.","Relay depends on Pump."],["Relay depends on Pump."]]);
+  const names=new Map(result.document.nodes.map(node=>[node.id,node.label]));
+  assert.deepEqual(result.document.edges.map(edge=>[names.get(edge.source),names.get(edge.target)]).sort(),
+    [["Meter","Monitor"],["Inlet","Filter"],["Pump","Relay"]].sort());
+  assert.equal(original.nodes.length,0);
+});
+
 for (const [taskIndex,task] of semanticAuthoring.entries()) test(`staged authoring preserves all names, hierarchy and links on ${task.id}`,async t=>{
   const blank={...makeTemplate("approval"),nodes:[],edges:[]};
   const prompts=[];

@@ -593,8 +593,31 @@ function showAgentRequestReview({components,groups,verified,unresolved}) {
   byId("agent-unresolved-count").textContent =
     `${unresolved.length} ${unresolved.length === 1 ? "requirement needs" : "requirements need"} clarification`;
   byId("agent-unresolved-review").open = true;
-  byId("agent-unresolved-requirements").replaceChildren(...unresolved.map(({text}) => {
+  const reviewOrder=[...unresolved].sort((a,b)=>Number(Boolean(b.explanation))-Number(Boolean(a.explanation)));
+  byId("agent-unresolved-requirements").replaceChildren(...reviewOrder.map(({text,explanation,suggestion}) => {
     const item = listItem(text);
+    if (explanation) {
+      const detail=document.createElement("p");
+      detail.textContent=explanation;
+      item.append(detail);
+    }
+    if (suggestion) {
+      const confirm=document.createElement("button");
+      confirm.type="button";
+      confirm.textContent="Use "+suggestion.labels.join(", ");
+      const start=operatorRequest.value.indexOf(text);
+      confirm.disabled=start<0 || start!==operatorRequest.value.lastIndexOf(text) ||
+        operatorRequest.value.length-text.length+suggestion.replacement.length>operatorRequest.maxLength;
+      confirm.onclick=()=>{
+        const current=operatorRequest.value;
+        if (current.indexOf(text)!==start || current.lastIndexOf(text)!==start) return;
+        operatorRequest.setRangeText(suggestion.replacement,start,start+text.length,"select");
+        operatorRequest.dispatchEvent(new Event("input",{bubbles:true}));
+        clearOperatorPreview("Updated the named components in your request. Run Assistant to check the revised diagram.");
+        operatorRequest.focus();
+      };
+      item.append(confirm," ");
+    }
     const edit = document.createElement("button");
     edit.type = "button";
     edit.textContent = "Edit this requirement";
