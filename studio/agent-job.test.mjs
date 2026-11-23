@@ -10,6 +10,7 @@ import {studioLiveAuthoring} from "../tests/fixtures/studio-live-authoring.mjs";
 
 const module = await build({stdin:{contents:`
   export {evidencedRepairs,runStudioAgent} from "./studio/agent-job.mjs";
+  export {stagedTopologySource} from "./studio/agent-topology.mjs";
   export {makeTemplate} from "./js/templates.js";
   export {planOperatorActions} from "./js/operator.js";
 `,resolveDir:fileURLToPath(new URL("../",import.meta.url))},
@@ -17,7 +18,7 @@ const module = await build({stdin:{contents:`
 const work=await mkdtemp(join(tmpdir(),"diagramengine-agent-test-"));
 const bundle=join(work,"agent.mjs");
 await writeFile(bundle,module.outputFiles[0].text);
-const {evidencedRepairs,runStudioAgent,makeTemplate,planOperatorActions}=await import(pathToFileURL(bundle));
+const {evidencedRepairs,runStudioAgent,stagedTopologySource,makeTemplate,planOperatorActions}=await import(pathToFileURL(bundle));
 await unlink(bundle);
 await rmdir(work);
 
@@ -245,7 +246,7 @@ for (const [taskIndex,task] of semanticAuthoring.entries()) test(`staged authori
     purposes:receipt.calls.map(call=>call.purpose),wall_ms:receipt.elapsed_ms,captures:receipt.captures.length}));
 });
 
-test("staged plans refuse an ungrounded component or reversed explicit relationship",async()=>{
+test("staged plans refuse an ungrounded component or a provider attempt to reverse a retained relationship",async()=>{
   const task=semanticAuthoring[1], original={...makeTemplate("approval"),nodes:[],edges:[]};
   const options={document:original,model,provider:"ollama",whole:true,vision:false,request:task.request,
     selection:{nodes:[],edges:[]},maxTurns:2,capture:async()=>assert.fail("An unverified graph must never be rendered")};
@@ -255,9 +256,13 @@ test("staged plans refuse an ungrounded component or reversed explicit relations
   await assert.rejects(runStudioAgent({...options,infer:async ({prompt})=>{
     if (prompt.startsWith("List the editable")) return packet(task.inventory);
     const connections=frozenConnections(task,prompt);
-    const [source,target,witness]=connections.pop();
+    const [from,to,sentence]=task.links.at(-1);
+    const [witness]=stagedTopologySource(task.request).units.find(([,unit])=>unit===sentence);
+    const source=task.inventory.nodes.findIndex(([name])=>name===from)+1;
+    const target=task.inventory.nodes.findIndex(([name])=>name===to)+1;
+    assert.ok(!prompt.includes(sentence));
     return packet({connections:[...connections,[target,source,witness]]});
-  }}),/reverses or changes an explicit relationship/);
+  }}),/missing from its source requirement/);
   await assert.rejects(runStudioAgent({...options,infer:async ({prompt})=>{
     if (prompt.startsWith("List the editable")) return packet(task.inventory);
     assert.ok(!prompt.includes("Put Polar receiver"));
@@ -316,6 +321,46 @@ test("a request without a link count refuses an uncited relationship and leaves 
   });
   assert.equal(result.document.edges.length,13);
   assert.equal(original.nodes.length,0);
+});
+
+test("provider work excludes proved relationships and a verified echo cannot resolve an open clause",async()=>{
+  const document={...makeTemplate("approval"),nodes:[],edges:[]};
+  const open="Record desk retrieves a copy of Snapshot and raw data from Signals.";
+  const request=[
+    'Create a technical handoff diagram titled "Telemetry assembly". Include exactly 5 components, exactly 2 groups, and exactly 4 directed connections.',
+    "Supply contains Sensor rack, Snapshot and Signals.",
+    "Handling contains Queue monitor and Record desk.",
+    "Telemetry results originate at Sensor rack and are received by Queue monitor.",
+    "Queue monitor has a single recipient: Record desk.",
+    open,
+    "Do not connect Snapshot to Queue monitor.",
+  ].join("\n");
+  const supplied={groups:["Supply","Handling"],nodes:[["Sensor rack",1],["Snapshot",1],["Signals",1],["Queue monitor",2],["Record desk",2]]};
+  const prompts=[];
+  const witness=7;
+  const options={document,request,model,provider:"ollama",whole:true,vision:false,
+    selection:{nodes:[],edges:[]},capture:async()=>({image:png,receipt:{image_sha256:"captured",quality:{small_labels:0}}})};
+  const reply=rows=>async ({prompt})=>{
+    if (prompt.startsWith("List the editable")) return packet(supplied);
+    prompts.push(JSON.parse(prompt.split("\n").at(-1)));
+    return packet({connections:rows});
+  };
+  await assert.rejects(runStudioAgent({...options,infer:reply([[3,5,witness]]),
+    capture:()=>assert.fail("A fixed edge is not a new answer.")}),error=>{
+    assert.match(error.message,/exactly 4 connections.*supplied 3/);
+    assert.equal(error.sourceReview.verified.length,3);
+    return true;
+  });
+  const result=await runStudioAgent({...options,infer:reply([[3,5,witness],[2,5,witness]])});
+  const names=new Map(result.document.nodes.map(node=>[node.id,node.label]));
+  assert.deepEqual(result.document.edges.map(edge=>[names.get(edge.source),names.get(edge.target)]),
+    [["Sensor rack","Queue monitor"],["Queue monitor","Record desk"],["Signals","Record desk"],["Snapshot","Record desk"]]);
+  assert.equal(result.receipt.turns,2);
+  assert.equal(document.edges.length,0);
+  for (const {requirements,verified} of prompts) {
+    assert.deepEqual(requirements,[[witness,open]]);
+    assert.deepEqual(verified,[[3,5,witness,"directed"]]);
+  }
 });
 
 test("complete literal containment makes an invented title container redundant and exact links skip inference",async()=>{

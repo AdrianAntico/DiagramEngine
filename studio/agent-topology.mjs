@@ -291,11 +291,11 @@ function statedParents(units,groups,nodes) {
 const bareListSeparator=/^(?:,\s*(?:and)?|and)$/i;
 const positiveDirection=value=>!/\b(?:no|not|never|without|rather than|instead of|except|unless|only after|via|through|if|whether|could|might|asks?|expects?)\b/i.test(value);
 const directPredicate=value=>positiveDirection(value) &&
-  /^(?:also\s+)?(?:feeds?|calls?|triggers?|controls?|suppl(?:y|ies)|(?:is (?:an?|the) input|are (?:separate )?inputs) to|(?:sends?|routes?|forwards?|suppl(?:y|ies)|pass(?:es)?|delivers?|directs?|writes?|publish(?:es)?|submits?)(?:\s+[^,;.!?]+)?\s+to)$/i.test(value);
+  /^(?:(?:also|alone|solely|directly)\s+)?(?:feeds?|calls?|triggers?|controls?|assigns?|suppl(?:y|ies)|(?:is (?:an?|the) input|are (?:separate )?inputs) to|(?:sends?|routes?|forwards?|suppl(?:y|ies)|pass(?:es)?|delivers?|directs?|writes?|publish(?:es)?|submits?|reports?)(?:\s+[^,;.!?]+)?\s+to)$/i.test(value);
 const unqualifiedSource=value=>positiveDirection(value) &&
-  !/\b(?:or|before|after|although|while|when|until|because|between|on behalf of)\b/i.test(value);
+  !/\b(?:or|before|after|although|while|when|until|because|between|on behalf of|may|can|should|would)\b/i.test(value);
 const reversePredicate=value=>unqualifiedSource(value) &&
-  /^(?:also\s+)?(?:receives?|reads?|pulls?|gets?|needs?|draws?)(?:\s+[^,;.!?]+)?\s+from$/i.test(value);
+  /^(?:also\s+)?(?:reads?|consumes?|loads?|(?:receives?|reads?|pulls?|gets?|needs?|draws?)(?:\s+[^,;.!?]+)?\s+from)$/i.test(value);
 const coordinatedClause=value=>/^(?:,\s*(?:and\s+)?|and\s+)(.+)$/i.exec(value)?.[1];
 const continuedRecipient=value=>{
   if (bareListSeparator.test(value)) return true;
@@ -313,14 +313,47 @@ const continuedSource=value=>{
   return /^(?:another|one|(?:the|its|their|a|an|another)\s+[\p{L}\p{N}_'’\p{Pd}]+|(?:access|approval|authority|permission)\s+to\s+[\p{L}\p{N}_'’\p{Pd}]+)\s+from$/iu.test(clause);
 };
 
+const directed=(from,to)=>[from.node,to.node,"directed"];
+const endOfSentence=/^[.!?;]*$/;
+const smallNumbers=["one","two","three","four","five","six","seven","eight","nine","ten"];
+const roleCount=value=>/^[1-9][0-9]?$/.test(value) ? Number(value) : smallNumbers.indexOf(value.toLowerCase())+1;
+
+function declaredRoleLinks(mentions,starts,gaps,ends) {
+  const first=mentions[0], last=mentions.at(-1);
+  if (mentions.length===2 && endOfSentence.test(ends) && unqualifiedSource(starts) &&
+      /^(?:the\s+)?[\p{L}\p{N}][\p{L}\p{N}_'’\p{Pd} ]*\s+originates?\s+(?:at|from)$/iu.test(starts) &&
+      /^and\s+(?:is|are)\s+(?:received|read|consumed|processed)\s+by$/i.test(gaps[0]))
+    return [directed(first,last)];
+  if (!/^(?:the)?$/i.test(starts)) return [];
+  if (endOfSentence.test(ends) && gaps.slice(1).every(gap=>bareListSeparator.test(gap))) {
+    const recipients=/^has\s+(?:(?:the following|these)\s+(?:direct\s+)?recipients|(?:a single|one|the sole)\s+(?:direct\s+)?recipient)\s*:$/i;
+    if (recipients.test(gaps[0]) && (mentions.length===2 || /recipients\s*:$/i.test(gaps[0])))
+      return mentions.slice(1).map(to=>directed(first,to));
+  }
+  if (!gaps.slice(0,-1).every(gap=>bareListSeparator.test(gap))) return [];
+  const finalGap=gaps.at(-1);
+  const roles=/^(is|are)\s+the\s+(sole|[\p{L}]+|[1-9][0-9]?)\s+(?:(?:direct|final)\s+)?recipients?\s+of$/iu.exec(finalGap);
+  const inputs=/^(is|are)\s+the\s+(sole|[\p{L}]+|[1-9][0-9]?)\s+(?:documents?|records?|messages?|files?|packets?|reports?|inputs?)$/iu.exec(finalGap);
+  if (roles && endOfSentence.test(ends) && (roles[1].toLowerCase()==="is")===(mentions.length===2) &&
+      (roles[2].toLowerCase()==="sole" ? 1 : roleCount(roles[2]))===mentions.length-1)
+    return mentions.slice(0,-1).map(to=>directed(last,to));
+  if (inputs && /^(?:reads?|receives?|consumes?|loads?|process(?:es)?)[.!?;]*$/i.test(ends) &&
+      (inputs[1].toLowerCase()==="is")===(mentions.length===2) &&
+      (inputs[2].toLowerCase()==="sole" ? 1 : roleCount(inputs[2]))===mentions.length-1)
+    return mentions.slice(0,-1).map(from=>directed(from,last));
+  return [];
+}
+
 // A standalone sentence can witness a fan-in, fan-out, or passive handoff
 // when its subject, recipients and connector predicate are all present.
 function explicitSentenceLinks(sentence,mentions,following) {
   const [first,...rest]=mentions, last=mentions.at(-1);
-  if (!rest.length || !/^[.!?;]*$/.test(sentence.slice(last.end).trim())) return [];
+  if (!rest.length || new Set(mentions.map(({node})=>node)).size!==mentions.length) return [];
   const starts=sentence.slice(0,first.start).trim();
   const gaps=rest.map(({start},i)=>sentence.slice(mentions[i].end,start).trim());
-  const directed=(from,to)=>[from.node,to.node,"directed"];
+  const ends=sentence.slice(last.end).trim();
+  const roles=declaredRoleLinks(mentions,starts,gaps,ends);
+  if (roles.length || !endOfSentence.test(ends)) return roles;
   const chain=()=>rest.map((to,i)=>directed(mentions[i],to));
   if (/^from$/i.test(starts) && gaps.slice(1).every(gap=>bareListSeparator.test(gap))) {
     if (/^(?:,\s*)?(?:the\s+)?consecutive steps are$/i.test(gaps[0])) return chain();
@@ -343,6 +376,61 @@ function explicitSentenceLinks(sentence,mentions,following) {
   return [];
 }
 
+function precedingRoleLink(sentence,mentions,previous,id,nodes) {
+  if (mentions.length!==1 || !previous?.closed || previous.id!==id-1 || previous.arrows.length!==1 ||
+      previous.arrows[0][2]!=="directed") return null;
+  const [target]=mentions;
+  const starts=sentence.slice(0,target.start).trim();
+  const role=/^the\s+(former|latter)\s+(.+)$/i.exec(starts);
+  if (!role || !unqualifiedSource(role[2]) || !directPredicate(role[2]) ||
+      !endOfSentence.test(sentence.slice(target.end).trim())) return null;
+  const antecedents=namedMentions(previous.sentence,nodes);
+  if (antecedents.length!==2 || antecedents[0].node===antecedents[1].node) return null;
+  const [from,to]=previous.arrows[0];
+  if (antecedents.some(({node})=>node!==from&&node!==to)) return null;
+  const noun=antecedents[role[1].toLowerCase()==="former" ? 0 : 1];
+  return noun.node===target.node ? null : directed(noun,target);
+}
+
+function declaredCopySource(sentence,mentions) {
+  if (mentions.length!==3 || new Set(mentions.map(({node})=>node)).size!==3) return null;
+  const [receiver,record,provider]=mentions;
+  const starts=sentence.slice(0,receiver.start).trim();
+  const copy=sentence.slice(receiver.end,record.start).trim();
+  const supply=sentence.slice(record.end,provider.start).trim();
+  // Taking a copy states what is copied. The separate "from" clause also
+  // identifies its provider, while the copy's provider stays unresolved.
+  if (!/^(?:the)?$/i.test(starts) || !/^(?:takes?|gets?|retrieves?)\s+a\s+copy\s+of$/i.test(copy) ||
+      !/^and\s+(?:(?:a|an|the|its)\s+)?(?:(?:separate|additional|raw|backup)\s+)?(?:data|metadata|inputs?|files?|records?|reports?|messages?|packets?)\s+from$/i.test(supply) ||
+      !endOfSentence.test(sentence.slice(provider.end).trim())) return null;
+  return directed(provider,receiver);
+}
+
+const arrowMarks=new Map([["->","directed"],["→","directed"],["<-","directed"],["←","directed"],
+  ["<->","bidirectional"],["↔","bidirectional"]]);
+
+function statedArrows(sentence,mentions) {
+  if (mentions.length<2) return {arrows:[],closed:false};
+  const gaps=mentions.slice(1).map(({start},i)=>sentence.slice(mentions[i].end,start).trim());
+  const starts=sentence.slice(0,mentions[0].start).trim();
+  const ends=sentence.slice(mentions.at(-1).end).trim();
+  const wording=[starts,...gaps,ends].join(" ");
+  if (!unqualifiedSource(wording) || /\b(?:possible|potential|optional|hypothetical|consider)\b/i.test(wording))
+    return {arrows:[],closed:false};
+  const covered=new Set(), arrows=[];
+  for (const [i,mark] of gaps.entries()) {
+    const direction=arrowMarks.get(mark);
+    if (!direction) continue;
+    covered.add(i);
+    covered.add(i+1);
+    const [first,last]=[mentions[i].node,mentions[i+1].node];
+    arrows.push(["<-","←"].includes(mark) ? [last,first,direction] : [first,last,direction]);
+  }
+  const closed=covered.size===mentions.length && /^(?:(?:connect|link|draw)\s*:?)?$/i.test(starts) &&
+    endOfSentence.test(ends) && gaps.every(gap=>arrowMarks.has(gap) || bareListSeparator.test(gap));
+  return {arrows,closed};
+}
+
 export function stagedLinkBatches(source, inventory) {
   const units=[];
   const orderedGroups=source.units.some(([,sentence])=>
@@ -358,18 +446,16 @@ export function stagedLinkBatches(source, inventory) {
     if (/^(?:(?:do not|never) (?:add|draw|create|show|connect|link|route)|no (?:connections?|links?|edges?|routes?))\b/i.test(sentence)) continue;
     const mentions=namedMentions(sentence,inventory.nodes);
     const endpoints=new Set(mentions.map(({node})=>node));
-    if (endpoints.size<2 && !/\b(?:itself|self[- ]loop)\b/i.test(sentence)) continue;
-    const arrows=[];
-    for (let i=1;i<mentions.length;i++) {
-      const from=mentions[i-1], to=mentions[i];
-      const mark=sentence.slice(from.end,to.start).trim();
-      if (["->","→","<->","↔","<-","←"].includes(mark))
-        arrows.push(["<-","←"].includes(mark) ? [to.node,from.node,"directed"] :
-          [from.node,to.node,["<->","↔"].includes(mark) ? "bidirectional" : "directed"]);
-    }
-    const written=arrows.length ? [] : explicitSentenceLinks(sentence,mentions,source.units[id]?.[1]??"");
+    const reference=precedingRoleLink(sentence,mentions,units.at(-1),id,inventory.nodes);
+    if (reference) endpoints.add(reference[0]);
+    if (endpoints.size<2 && !/\b(?:itself|self[- ]loop)\b/i.test(sentence) &&
+        !(endpoints.size && /^the\s+(?:former|latter)\b/i.test(sentence))) continue;
+    const {arrows,closed}=statedArrows(sentence,mentions);
+    const written=arrows.length ? [] : reference ? [reference] : explicitSentenceLinks(sentence,mentions,source.units[id]?.[1]??"");
+    const partial=arrows.length || written.length ? null : declaredCopySource(sentence,mentions);
     arrows.push(...written);
-    units.push({id,sentence,endpoints,arrows,closed:written.length>0});
+    if (partial) arrows.push(partial);
+    units.push({id,sentence,endpoints,arrows,closed:closed||written.length>0});
   }
   if (!units.length) return [];
   if (units.length>=4 && ((source.counts.edges??0)>48 || inventory.nodes.length>46)) {
@@ -379,21 +465,23 @@ export function stagedLinkBatches(source, inventory) {
   return [units];
 }
 
-export function stagedLinksPrompt(inventory,batch,{feedback}={}) {
+export function stagedLinksPrompt(inventory,batch,{feedback,retained=false}={}) {
   const scope=new Set(batch.flatMap(({endpoints})=>[...endpoints]));
+  const verified=retained ? batch.flatMap(({id,arrows})=>arrows.map(([a,b,direction])=>[a,b,id,direction])) : [];
   return [
     'Extract the relationships expressly stated in these numbered requirements. Return one JSON object with "connections".',
     'Each row is [source number,target number,requirement number,optional caption,optional direction]. Direction defaults to "directed". Other directions are "bidirectional" and "undirected".',
     'Use the supplied component numbers. Both endpoint names must appear in that requirement. Use the exact supplied caption when present. Keep the arrows and the order described by the author.',
     'Response format: {"connections":[[source number,target number,requirement number], ...]}. Use [] when no links are stated.',
     "Omit relationships inferred from adjacency or containment. Leave the caption field out unless the requirement explicitly names a caption.",
+    ...(verified.length ? ["Relationships listed as verified are already preserved. Return only any additional relationship actually stated in the same requirement."] : []),
     ...(feedback ? ["Correct the rejected relationships: "+feedback] : []),
     stringifyData({components:inventory.nodes.flatMap(({name},i)=>scope.has(i+1)?[[i+1,name]]:[]),
-      requirements:batch.map(({id,sentence})=>[id,sentence])}),
+      requirements:batch.map(({id,sentence})=>[id,sentence]),...(verified.length && {verified})}),
   ].join("\n");
 }
 
-export function stagedLinks(inventory,batch,proposal) {
+export function stagedLinks(inventory,batch,proposal,{retained=false}={}) {
   if (!record(proposal) || Object.keys(proposal).length!==1 || !rows(proposal.connections,0,stagedTopologyLimits.edges))
     throw Error("Return only the supported connections list.");
   const byRequirement=new Map(batch.map(unit=>[unit.id,unit]));
@@ -412,14 +500,15 @@ export function stagedLinks(inventory,batch,proposal) {
     if (matching.length && !matching.some(([a,b,direction])=>direction===edge.direction &&
       (a===from && b===to || direction==="bidirectional")))
       throw Error(`Connection ${i+1} reverses or changes an explicit relationship.`);
-    if (edge.caption && (unit.closed || !unit.sentence.includes(edge.caption)))
+    if (edge.caption && (unit.closed || (retained && matching.length) || !unit.sentence.includes(edge.caption)))
       throw Error(`Connection ${i+1} adds a caption absent from its source requirement.`);
+    if (retained && matching.length) return null;
     evidence.add(witness);
     return [from,to,...appearance];
-  });
+  }).filter(Boolean);
   const compiled=linkRows.map((row,i)=>edgeRow(row,i+1,inventory.nodes.length));
   verifyDeclarations(inventory.groups,inventory.nodes,compiled);
-  for (const unit of batch) for (const [from,to,direction] of unit.arrows) {
+  if (!retained) for (const unit of batch) for (const [from,to,direction] of unit.arrows) {
     if (!compiled.some(edge=>edge.direction===direction && (edge.source===from && edge.target===to ||
       direction==="bidirectional" && edge.source===to && edge.target===from)))
       throw Error(`Include the explicit relationship in requirement ${unit.id}.`);
@@ -427,20 +516,42 @@ export function stagedLinks(inventory,batch,proposal) {
   return {rows:linkRows,evidence};
 }
 
-const relationshipWording=/\b(?:connect(?:s|ed|ion|ions)?|links?|routes?|route[ds]|routing|sends?|transfers?|pass(?:es)?|forwards?|suppl(?:y|ies)|feeds?|deliver(?:s|ed)?|receiv(?:e|es|ed)|carr(?:y|ies)|reports?|assigns?|reads?|dependencies|depends? on|recipients?|inputs?|outputs?|handoffs?|originates?|belongs in|takes? a copy of|(?:draws?|needs?|gets?)\b[^.!?;]*\bfrom)\b/i;
-const openRelationship=(unit,inventory)=>!unit.closed && relationshipWording.test(outsideNames(unit.sentence,inventory.nodes));
+const relationshipWording=/\b(?:connect(?:s|ed|ion|ions)?|links?|routes?|route[ds]|routing|sends?|transfers?|pass(?:es)?|forwards?|suppl(?:y|ies)|feeds?|deliver(?:s|ed)?|receiv(?:e|es|ed)|carr(?:y|ies)|reports?|assigns?|reads?|writes?|loads?|consumes?|dependencies|depends? on|recipients?|inputs?|outputs?|handoffs?|originates?|belongs in|(?:takes?|gets?|retrieves?) a copy of|(?:draws?|needs?|gets?)\b[^.!?;]*\bfrom)\b/i;
+function openRelationship(unit,inventory) {
+  if (unit.closed) return false;
+  const wording=outsideNames(unit.sentence,inventory.nodes);
+  return relationshipWording.test(wording) || /(?:->|<-|→|←|↔)/u.test(wording);
+}
+
+function prohibitNamedConnections(source,inventory,connections) {
+  for (const [id,sentence] of source.units) {
+    if (!/^(?:do not|never)\s+(?:connect|link|route|draw)\s+/i.test(sentence)) continue;
+    const mentions=namedMentions(sentence,inventory.nodes);
+    if (mentions.length!==2) continue;
+    const [first,last]=mentions;
+    const starts=sentence.slice(0,first.start).trim();
+    const separator=sentence.slice(first.end,last.start).trim().toLowerCase();
+    const directed=["to","->","→"].includes(separator);
+    if (!/^(?:do not|never)\s+(?:connect|link|route|draw)$/i.test(starts) ||
+        !(directed || ["and","with"].includes(separator)) || !endOfSentence.test(sentence.slice(last.end).trim())) continue;
+    const prohibited=connections.some(({source,target,direction})=>
+      source===first.node && target===last.node ||
+      source===last.node && target===first.node && (!directed || direction!=="directed"));
+    if (prohibited) throw Object.assign(Error(`The planned connection is prohibited by requirement ${id}.`),{clarification:true});
+  }
+}
 
 export function mergeStagedTopology(source,inventory,sections,batches=null) {
   const connections=sections.flatMap(item=>item.rows);
   const evidence=new Set(sections.flatMap(item=>[...item.evidence]));
   enforceCount(source.counts.edges,connections.length,"connections");
-  if (source.counts.edges===null) {
-    const missing=(batches??stagedLinkBatches(source,inventory)).flat().find(unit=>
-      !evidence.has(unit.id) && openRelationship(unit,inventory));
-    if (missing) throw Object.assign(Error(`Clarify the relationship in requirement ${missing.id}.`),{clarification:true});
-  }
+  const missing=(batches??stagedLinkBatches(source,inventory)).flat().find(unit=>
+    !evidence.has(unit.id) && openRelationship(unit,inventory));
+  if (missing) throw Object.assign(Error(`Clarify the relationship in requirement ${missing.id}.`),{clarification:true});
   if (connections.length>stagedTopologyLimits.edges) throw Error("The staged plan exceeds 160 connections.");
-  verifyDeclarations(inventory.groups,inventory.nodes,connections.map((row,i)=>edgeRow(row,i+1,inventory.nodes.length)));
+  const edges=connections.map((row,i)=>edgeRow(row,i+1,inventory.nodes.length));
+  prohibitNamedConnections(source,inventory,edges);
+  verifyDeclarations(inventory.groups,inventory.nodes,edges);
   return {proposal:{...inventory.proposal,connections},citedRequirements:evidence.size};
 }
 
@@ -452,6 +563,23 @@ function literalStagedConnections(units) {
     if (!byConnection.has(signature)) byConnection.set(signature,[from,to,unit.id,"",direction]);
   }
   return [...byConnection.values()];
+}
+
+function relationshipAppearanceRequested(source,inventory) {
+  const appearance=/\b(?:captions?|label(?:led|ed|s)?|annotations?|ports?)\b/i;
+  return source.units.some(([id,sentence])=>!inventory.containment.has(id) &&
+    appearance.test(sentence) && appearance.test(outsideNames(sentence,inventory.nodes)));
+}
+
+export function splitStagedRelationshipWork(source,inventory,batches) {
+  // A separate appearance instruction may decorate one of the already named
+  // links. Keep the full joint request in that case.
+  if (relationshipAppearanceRequested(source,inventory)) return {fixed:null,open:batches};
+  const units=batches.flat(), connections=literalStagedConnections(units);
+  const fixed=connections.length ? stagedLinks(inventory,units,{connections}) : null;
+  if (fixed) fixed.evidence=new Set(units.filter(unit=>unit.closed).map(unit=>unit.id));
+  if (fixed) prohibitNamedConnections(source,inventory,fixed.rows.map(([source,target,,direction])=>({source,target,direction})));
+  return {fixed,open:batches.map(batch=>batch.filter(unit=>!unit.closed)).filter(batch=>batch.length)};
 }
 
 export function stagedSourceReview(inventory,batches) {
@@ -469,12 +597,10 @@ export function stagedSourceReview(inventory,batches) {
 }
 
 export function knownStagedLinks(source,inventory,batches) {
-  const appearance=/\b(?:captions?|label(?:led|ed|s)?|annotations?|ports?)\b/i;
-  if (source.counts.edges===null || source.units.some(([id,sentence])=>
-    !inventory.containment.has(id) && appearance.test(sentence) && appearance.test(outsideNames(sentence,inventory.nodes))))
+  if (source.counts.edges===null || relationshipAppearanceRequested(source,inventory))
     return null;
   const units=batches.flat(), connections=literalStagedConnections(units);
-  if (connections.length!==source.counts.edges) return null;
+  if (connections.length!==source.counts.edges || units.some(unit=>openRelationship(unit,inventory))) return null;
   const section=stagedLinks(inventory,units,{connections});
   return mergeStagedTopology(source,inventory,[section]);
 }

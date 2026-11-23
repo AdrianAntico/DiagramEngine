@@ -10,7 +10,8 @@ import {studioLiveAuthoring} from "../tests/fixtures/studio-live-authoring.mjs";
 
 const packed=await build({stdin:{contents:`
   export {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyFormat,preparedTopologyLimits,
-    knownStagedLinks,recoverClosedInventory,stagedInventory,stagedLinkBatches,stagedLinks,stagedTopologySource,topologyPlanningPrompt} from "./studio/agent-topology.mjs";
+    knownStagedLinks,mergeStagedTopology,recoverClosedInventory,splitStagedRelationshipWork,stagedInventory,stagedLinkBatches,
+    stagedLinks,stagedLinksPrompt,stagedSourceReview,stagedTopologySource,topologyPlanningPrompt} from "./studio/agent-topology.mjs";
   export {makeTemplate} from "./js/templates.js";
   export {parseData,stringifyData} from "./js/model.js";
 `,resolveDir:fileURLToPath(new URL("../",import.meta.url))},
@@ -19,7 +20,8 @@ const work=await mkdtemp(join(tmpdir(),"diagramengine-topology-test-"));
 const file=join(work,"agent-topology.mjs");
 await writeFile(file,packed.outputFiles[0].text);
 const {compileAgentTopology,compilePreparedTopology,parsePreparedTopology,preparedTopologyFormat,preparedTopologyLimits,
-  knownStagedLinks,recoverClosedInventory,stagedInventory,stagedLinkBatches,stagedLinks,stagedTopologySource,topologyPlanningPrompt,makeTemplate,parseData,stringifyData}
+  knownStagedLinks,mergeStagedTopology,recoverClosedInventory,splitStagedRelationshipWork,stagedInventory,stagedLinkBatches,
+  stagedLinks,stagedLinksPrompt,stagedSourceReview,stagedTopologySource,topologyPlanningPrompt,makeTemplate,parseData,stringifyData}
   =await import(pathToFileURL(file));
 await unlink(file);
 await rmdir(work);
@@ -110,12 +112,12 @@ test("literal inverse handoffs recover named dependencies from exact held-out pr
     [[2,1],[3,1],[4,1]],
     [[6,5],[7,5],[8,5]],
     [[9,7],[9,8],[9,6]],
-    [],
+    [[11,10]],
   ];
   assert.deepEqual(units.map(({closed})=>closed),[true,true,true,false]);
   assert.deepEqual(units.map(({arrows})=>arrows),expected.map(pairs=>pairs.map(pair=>[...pair,"directed"])));
   const rows=units.flatMap(({id,arrows})=>arrows.map(([from,to])=>[from,to,id]));
-  assert.equal(stagedLinks(inventory,units,{connections:rows}).rows.length,9);
+  assert.equal(stagedLinks(inventory,units,{connections:rows}).rows.length,10);
   assert.equal(knownStagedLinks(source,inventory,batches),null);
   for (const [row, error] of [
     [[2,3,1],/adds a relationship absent/],
@@ -141,6 +143,116 @@ test("inverse lists keep explicit sources and decline competing subjects and qua
   const units=stagedLinkBatches(source,inventory).flat();
   const arrows=[[2,1,"directed"],[3,1,"directed"]];
   assert.deepEqual(units.map(unit=>unit.arrows),[arrows,arrows,[],[],[],[],[],[],[]]);
+});
+
+test("named producer and consumer roles preserve direction and declared cardinality",()=>{
+  const request=[
+    "Telemetry spool has the following direct recipients: Trace monitor, Trend index and Signal pager.",
+    "Trace monitor and Trend index are the two final recipients of Telemetry spool.",
+    "Trace monitor and Trend index are the 2 inputs Signal pager reads.",
+    "Acquisition records originate from Sensor rack and are received by Telemetry spool.",
+    "The Trace monitor alone assigns Signal pager.",
+    "Trend index reports its counts to Authorization desk.",
+    "Signal pager reads Trend index.",
+    "Trace monitor and Trend index are the three final recipients of Telemetry spool.",
+    "Telemetry spool has a single recipient: Signal pager and Trend index.",
+    "Acquisition records may originate from Sensor rack and are received by Telemetry spool.",
+    "Telemetry packets originate from Sensor rack and are compared with Telemetry spool.",
+    "Signal pager does not report counts to Authorization desk.",
+    "Trend index and Authorization desk are the two inputs Signal pager may read.",
+    "A report in Trend index belongs in Authorization desk.",
+  ].join("\n");
+  const source=stagedTopologySource(request);
+  const inventory=stagedInventory(source,{nodes:["Telemetry spool","Trace monitor","Trend index","Signal pager","Sensor rack","Authorization desk"]});
+  const arrows=stagedLinkBatches(source,inventory).flat().map(unit=>unit.arrows);
+  assert.deepEqual(arrows,[
+    [[1,2],[1,3],[1,4]],[[1,2],[1,3]],[[2,4],[3,4]],[[5,1]],[[2,4]],[[3,6]],[[3,4]],
+    [],[],[],[],[],[],[],
+  ].map(pairs=>pairs.map(pair=>[...pair,"directed"])));
+});
+
+test("explicit adjacent ordinal references bind named roles without choosing a generic pronoun",()=>{
+  const request=[
+    "Gateway sends measurements to Sample desk.",
+    "The latter forwards its receipt to Day log.",
+    "Day log receives the readings from Gateway.",
+    "The former writes to Quarantine queue.",
+    "Gateway sends measurements to Sample desk.",
+    "Day log is available after lunch.",
+    "The latter sends a flag to Quarantine queue.",
+    "Gateway sends results to Sample desk and Day log.",
+    "The former sends its report to Quarantine queue.",
+    "Quarantine queue receives from Day log.",
+    "The latter may write to Sample desk.",
+  ].join("\n");
+  const source=stagedTopologySource(request);
+  const inventory=stagedInventory(source,{nodes:["Gateway","Sample desk","Day log","Quarantine queue"]});
+  const units=stagedLinkBatches(source,inventory).flat();
+  assert.deepEqual(units.map(({arrows})=>arrows),[
+    [[1,2]],[[2,3]],[[1,3]],[[3,4]],[[1,2]],[],[[1,2],[1,3]],[],[[3,4]],[],
+  ].map(pairs=>pairs.map(pair=>[...pair,"directed"])));
+  assert.deepEqual([...units[1].endpoints].sort(),[2,3]);
+  assert.deepEqual(stagedSourceReview(inventory,[units]).unresolved.map(({id})=>id),[7,9,11]);
+});
+
+test("a mixed copy requirement keeps verified supply separate from model proposals",()=>{
+  const request=[
+    "Show exactly 2 connections between the named components.",
+    "Data vault feeds Processor.",
+    "Processor takes a copy of Manifest and raw data from Telemetry stream.",
+  ].join("\n");
+  const source=stagedTopologySource(request);
+  const inventory=stagedInventory(source,{nodes:["Data vault","Processor","Manifest","Telemetry stream"]});
+  const batches=stagedLinkBatches(source,inventory);
+  const {fixed,open}=splitStagedRelationshipWork(source,inventory,batches);
+  assert.deepEqual(fixed.rows,[[1,2,"","directed"],[4,2,"","directed"]]);
+  assert.deepEqual([...fixed.evidence],[2]);
+  assert.deepEqual(open.flat().map(({id})=>id),[3]);
+  assert.equal(knownStagedLinks(source,inventory,batches),null);
+  const prompt=JSON.parse(stagedLinksPrompt(inventory,open[0],{retained:true}).split("\n").at(-1));
+  assert.deepEqual(prompt.verified,[[4,2,3,"directed"]]);
+  assert.deepEqual(prompt.requirements,[[3,"Processor takes a copy of Manifest and raw data from Telemetry stream."]]);
+  const echo=stagedLinks(inventory,open[0],{connections:[[4,2,3]]},{retained:true});
+  assert.deepEqual(echo.rows,[]);
+  assert.throws(()=>mergeStagedTopology(source,inventory,[fixed,echo],batches),/Clarify.*requirement 3/);
+  assert.throws(()=>stagedLinks(inventory,open[0],{connections:[[2,4,3]]},{retained:true}),/reverses or changes/);
+  assert.throws(()=>stagedLinks(inventory,open[0],{connections:[[4,2,3,"raw data"]]},{retained:true}),/adds a caption/);
+  const separate=splitStagedRelationshipWork(stagedTopologySource(request+"\nLabel the connector for Processor and Manifest."),
+    inventory,batches);
+  assert.equal(separate.fixed,null);
+  assert.equal(separate.open,batches);
+});
+
+test("explicit forbidden endpoints refuse contradictions without reversing a directed prohibition",()=>{
+  const analyze=request=>{
+    const source=stagedTopologySource(request);
+    const inventory=stagedInventory(source,{nodes:["Desk","Archive"]});
+    const batches=stagedLinkBatches(source,inventory);
+    return ()=>splitStagedRelationshipWork(source,inventory,batches);
+  };
+  assert.throws(analyze("Desk sends its report to Archive. Do not connect Desk to Archive."),/prohibited by requirement 2/);
+  assert.throws(analyze("Archive feeds Desk. Never link Desk and Archive."),/prohibited by requirement 2/);
+  assert.throws(analyze("Archive ↔ Desk. Do not connect Desk to Archive."),/prohibited by requirement 2/);
+  assert.throws(analyze("Connect Desk -> Archive. Never draw Desk -> Archive."),/prohibited by requirement 2/);
+  assert.deepEqual(analyze("Archive feeds Desk. Do not connect Desk to Archive.")().fixed.rows,[[2,1,"","directed"]]);
+});
+
+test("named arrow commands are closed declarations and optional arrows stay open",()=>{
+  const request=[
+    "Connect: Sink <- Sensor, Sensor -> Audit.",
+    "Link Sink ↔ Audit.",
+    "Consider Sensor -> Sink if Audit fails.",
+    "Potential connection: Audit -> Sensor.",
+  ].join("\n");
+  const source=stagedTopologySource(request);
+  const inventory=stagedInventory(source,{nodes:["Sensor","Audit","Sink"]});
+  const units=stagedLinkBatches(source,inventory).flat();
+  assert.deepEqual(units.map(({arrows,closed})=>[arrows,closed]),[
+    [[[1,3,"directed"],[1,2,"directed"]],true],
+    [[[3,2,"bidirectional"]],true],
+    [[],false],[[],false],
+  ]);
+  assert.deepEqual(stagedSourceReview(inventory,[units]).unresolved.map(({id})=>id),[3,4]);
 });
 
 test("group workflow lists have consecutive links only when the author explicitly requests them",()=>{

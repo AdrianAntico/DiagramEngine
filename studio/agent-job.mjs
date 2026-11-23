@@ -6,7 +6,7 @@ import {motionField} from "../js/motion.js";
 import {extractDiagramGoal} from "./operator-goals.mjs";
 import {advancedTools, runAdvancedTool} from "./agent-native.mjs";
 import {compileAgentTopology, compilePreparedTopology, knownStagedLinks, mergeStagedTopology, parsePreparedTopology, preparedTopologyFormat,
-  preparedTopologyLimits, recoverClosedInventory, stagedInventory, stagedInventoryPrompt, stagedLinkBatches, stagedLinks, stagedLinksPrompt,
+  preparedTopologyLimits, recoverClosedInventory, splitStagedRelationshipWork, stagedInventory, stagedInventoryPrompt, stagedLinkBatches, stagedLinks, stagedLinksPrompt,
   stagedSourceReview, stagedTopologyLimits, stagedTopologyRequest, stagedTopologySource, topologyPlanningPrompt} from "./agent-topology.mjs";
 import {layoutRequest} from "./layout-quality.mjs";
 import {actionBrief, createRecordHandles, declaredScopedEdits, declaredTopology, explicitPublication, nativeEditTools, offeredTools, requestedTitle, resolveToolArguments, routineLayout, scopedRecords, taskFocus} from "./agent-planning.mjs";
@@ -443,14 +443,21 @@ export async function runStudioAgent({document, request, model="", criticModel =
           {sourceReview:stagedSourceReview(inventory,batches)});
       if (plan) complete("topology_relationships",{source:"exact_declarations",
         connections:plan.proposal.connections.length,citedRequirements:plan.citedRequirements});
-      for (const [index,batch] of (plan ? [] : batches).entries()) {
-        emit("planning",`Checking source relationships (${index+1} of ${batches.length}).`);
-        const section=await planStep("topology_relationships",options=>stagedLinksPrompt(inventory,batch,options),
+      const {fixed,open}=plan ? {fixed:null,open:[]} : splitStagedRelationshipWork(source,inventory,batches);
+      if (fixed) {
+        sections.push(fixed);
+        complete("topology_relationships",{source:"exact_declarations",
+          connections:fixed.rows.length,citedRequirements:fixed.evidence.size});
+      }
+      for (const [index,batch] of open.entries()) {
+        emit("planning",`Checking source relationships (${index+1} of ${open.length}).`);
+        const retained=Boolean(fixed);
+        const section=await planStep("topology_relationships",options=>stagedLinksPrompt(inventory,batch,{...options,retained}),
           proposal=>{
-            const checked=stagedLinks(inventory,batch,proposal);
-            if (index===batches.length-1) plan=mergeStagedTopology(source,inventory,[...sections,checked],batches);
+            const checked=stagedLinks(inventory,batch,proposal,{retained});
+            if (index===open.length-1) plan=mergeStagedTopology(source,inventory,[...sections,checked],batches);
             return checked;
-          },batches.length-index-1).catch(error=>{
+          },open.length-index-1).catch(error=>{
             if (error.checkedProposal && !stop.aborted) {
               const review=stagedSourceReview(inventory,batches);
               if (review) error.sourceReview=review;
