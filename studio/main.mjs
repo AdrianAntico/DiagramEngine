@@ -84,6 +84,13 @@ function reconstructionStage({id, expected, snapshot, result, reference, direct,
     variants[mode] = {base, source};
   }
   if (!variants.faithful) throw Error("No valid faithful reconstruction was generated.");
+  const {base} = variants.faithful;
+  const evidence = base.metadata.reconstruction;
+  const resize = evidence?.rectification?.method === "bounded_photo_resize" ? evidence.rectification : null;
+  const frameScale = resize ? [evidence.reference.width / resize.width, evidence.reference.height / resize.height] : [1, 1];
+  const nativeScale = evidence?.analysis?.native_units_per_pixel ?? 1;
+  const sourceBounds = ([x,y,width,height], scale) =>
+    [x*frameScale[0]/scale,y*frameScale[1]/scale,width*frameScale[0]/scale,height*frameScale[1]/scale];
   const routeWitnesses = new Map(), routeChoices = [];
   const ledger = Array.isArray(result.optimization?.ledger) ? result.optimization.ledger : [];
   for (const item of ledger) {
@@ -94,25 +101,26 @@ function reconstructionStage({id, expected, snapshot, result, reference, direct,
       const {id, connection} = witness;
       routeWitnesses.set(id, witness);
       const {space, width, height, native_units_per_pixel:scale} = witness.frame;
-      const trace = space === "source_pixels" ?
-        {width, height, points:witness.path.map(([x,y]) => [x/scale,y/scale]),
+      const trace = space === "source_pixels" || resize && width === resize.width && height === resize.height ?
+        {width:resize ? evidence.reference.width : width, height:resize ? evidence.reference.height : height,
+          points:witness.path.map(([x,y]) => [x*frameScale[0]/scale,y*frameScale[1]/scale]),
           endpointBounds:Object.values(witness.endpoints).map(({NodeParams,world_position:[x,y]}) =>
-            [x/scale,y/scale,NodeParams.width/scale,NodeParams.height/scale])} : null;
+            sourceBounds([x,y,NodeParams.width,NodeParams.height],scale))} : null;
       routeChoices.push({findingId:item.id, id, source:connection.source, target:connection.target,
         direction:connection.direction, trace});
     }
   }
   stagedReconstruction = {id, expected, snapshot, variants, direct, referenceId: reference.id, edited: false, routeWitnesses};
   let referenceGuide = null;
-  const {base} = variants.faithful;
-  if (guide) {
+  if (guide && (!evidence?.rectification || resize)) {
     const origins = positions(base);
     const regions = base.nodes.filter(node => node.NodeParams.shape !== "group").map(node => {
       const {x, y} = origins.get(key(node.id));
       const {width, height, shape} = node.NodeParams;
-      return {id:node.id, label:node.label, x, y, width, height, shape};
+      const [left,top,w,h] = sourceBounds([x,y,width,height],nativeScale);
+      return {id:node.id,label:node.label,x:left,y:top,width:w,height:h,shape};
     });
-    referenceGuide = {referenceId:reference.id, sha256:createHash("sha256")
+    referenceGuide = {referenceId:reference.id, frameScale, sha256:createHash("sha256")
       .update(Buffer.from(reference.content, "base64")).digest("hex"), regions};
   }
   return {id, routeChoices, faithful:stringifyData(base), redesign:variants.redesign ? stringifyData(variants.redesign.base) : null,

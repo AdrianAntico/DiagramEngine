@@ -1919,8 +1919,14 @@ async function convertReference(ai = null) {
     }
     job.started = true;
     delete byId("conversion-status").dataset.phase;
-    referenceFeedback("Reading the image on this computer…");
-    const result = await window.studio.optimizeReconstruction(token, job.referenceId, job.id, normalizePhotoLighting.checked, ai);
+    const reference = references.find(item => item.id === job.referenceId);
+    const image = referencePreview.querySelector("img");
+    const automaticPhoto = ["image/jpeg","image/webp"].includes(reference?.type) && image &&
+      (Math.max(image.naturalWidth,image.naturalHeight) > 4000 ||
+        image.naturalWidth * image.naturalHeight > 4_000_000);
+    const preparePhoto = normalizePhotoLighting.checked || Boolean(automaticPhoto);
+    referenceFeedback(automaticPhoto ? "Preparing the high-resolution photo…" : "Reading the image on this computer…");
+    const result = await window.studio.optimizeReconstruction(token, job.referenceId, job.id, preparePhoto, ai);
     job.finishing = true;
     updateReconstructionControls();
     if (job.abandoned) return;
@@ -2220,7 +2226,9 @@ function appendSourceContext(card, finding, preview) {
   const guide = preview && reconstructionDraft?.referenceGuide;
   if (guide?.referenceId !== referenceList.value) return;
   const region = finding.kind === "nodes" && guide.regions.find(item => item.id === finding.object?.id);
-  const bounds = finding.sourceBounds ?? (region ? [region.x, region.y, region.width, region.height] : null);
+  const bounds = finding.sourceBounds
+    ? finding.sourceBounds.map((value,index) => value * guide.frameScale[index%2])
+    : (region ? [region.x, region.y, region.width, region.height] : null);
   const source = referencePreview.querySelector("img");
   if (!bounds || !source?.complete || !source.naturalWidth) return;
   const rendered = sourceReviewCanvas(source, bounds, 320, 140, 12, "Area of the original image for this finding");

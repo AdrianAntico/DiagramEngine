@@ -977,8 +977,8 @@ def ReconstructRaster(path: str | Path, mode: str = "faithful", *, node: str = "
     """Read a local raster into an editable native diagram.
 
     Select normalize_lighting for dark ink photographed on light paper or a
-    whiteboard. It corrects exposure without changing source coordinates.
-    The result includes a source-pixel scene alongside the native diagram.
+    whiteboard. Larger photos use a bounded working frame. The result records
+    the original dimensions, source hash, and any working-frame preparation.
     """
     from .raster_reconstruction import observe_image
     from .reconstruction import reconstruct
@@ -1000,6 +1000,8 @@ def ReconstructRaster(path: str | Path, mode: str = "faithful", *, node: str = "
         _fail(str(error))
     reconstruction = document["metadata"]["reconstruction"]
     reconstruction["reference"] = observations["reference"]
+    if "rectification" in observations:
+        reconstruction["rectification"] = observations["rectification"]
     analysis = observations.get("analysis", {})
     if normalize_lighting or "native_units_per_pixel" in analysis:
         reconstruction["analysis"] = analysis

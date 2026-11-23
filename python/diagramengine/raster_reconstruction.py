@@ -19,7 +19,7 @@ from .raster_open_routes import open_head_routes, same_stroke
 from .raster_dash_paths import dashed_path_routes
 from .raster_polygon_routes import polygon_arrow_routes
 from .raster_record_text import faint_record_frames, merge_record_lines, refine_record_labels
-from .raster_routes import _components, caption_routes, outline_distances, orthogonal_routes, outside_shapes
+from .raster_routes import _components, caption_routes, knockout_routes, outline_distances, orthogonal_routes, outside_shapes
 from .raster_small_heads import small_filled_head
 from .raster_typography import ellipse_label_limit, measured_glyph_height
 
@@ -1645,13 +1645,13 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
 
     def record(axis, layers, anchors, heads, color, width, path=None, crossing=None, caption=None,
                head_lengths=None, contact=None, hollow=None, head_preparation=None, block=None, dashes=None,
-               measured_head=None, wall_contact=None, additional_crossings=()):
+               measured_head=None, wall_contact=None, additional_crossings=(), knockout=None):
         first, second = (nodes[i]["id"] for i in layers)
         key = frozenset((node_id, anchor["side"], anchor["offset"])
                         for node_id, anchor in zip((first, second), anchors))
         markerless = measured_head is not None and measured_head[1] == "markerless"
         compact = head_preparation in ("compact_terminal_taper", "compact_self_loop")
-        if (markerless or caption is not None or hollow is not None or block is not None or dashes is not None) and key in recorded:
+        if (markerless or any(item is not None for item in (caption, hollow, block, dashes, knockout))) and key in recorded:
             return
         regions = frozenset(layers)
         if measured_head is not None and path is not None and any(
@@ -1690,6 +1690,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 stroke["color_crossing"] = list(crossing)
                 if additional_crossings:
                     stroke["additional_color_crossings"] = [list(point) for point in additional_crossings]
+            if knockout is not None:
+                stroke["occluded_crossing"] = knockout
             if caption is not None:
                 stroke["caption"] = caption
             if head_lengths is not None:
@@ -1767,6 +1769,8 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
                 edge["uncertainty"] = "Review the measured loop and both ports on the same shape."
             else:
                 edge["uncertainty"] = "Review the measured arrowhead and both attachments."
+        if knockout is not None:
+            edge["uncertainty"] = "Review the interrupted shaft beneath the visible crossing and both attachments."
         if wall_contact is not None or compact:
             if wall_contact is not None:
                 edge["uncertainty"] = "Review both panel attachments and the measured arrowhead across the visible gap."
@@ -1952,6 +1956,14 @@ def _connections(boxes, nodes, containers, ink, rgb, words, unassigned, np, stro
     for route, lengths in compact_loops:
         record("curved", route.layers, route.anchors, route.heads, route.color, route.width, route.path,
                measured_head=(lengths, "filled_triangle"), head_preparation="compact_self_loop")
+    flat_leaves = [(i, box) for i, box in enumerate(boxes) if i not in excluded]
+    if len(flat_leaves) >= 4:
+        for route, evidence in knockout_routes(free, rgb, ink, flat_leaves, np, runs, head, color):
+            axis = "orthogonal" if len(route.path) > 2 else "horizontal" if route.path[0][1] == route.path[1][1] else "vertical"
+            measured = ((route.compact_heads, route.terminal_shape or "filled_triangle")
+                        if route.compact_heads else None)
+            record(axis, route.layers, route.anchors, route.heads, route.color, route.width, route.path,
+                   measured_head=measured, knockout=evidence)
     return _merge_straight_measurements(connections, straight_measurements, stroke_observations)
 
 
@@ -1998,16 +2010,60 @@ def _raster_dependencies():
     return np, Image
 
 
-def _decode_raster(source, Image):
+def _decode_raster(source, Image, *, resize_photo=False):
     with Image.open(source, formats=("PNG", "JPEG", "WEBP")) as image:
-        width, height = image.size
-        if max(width, height) > 4000 or width * height > 4000000:
+        original_size = image.size
+        width, height = original_size
+        oversized = max(width, height) > 4000 or width * height > 4_000_000
+        if oversized and not resize_photo:
             raise ValueError("Use a screenshot of at most 4 million pixels and 4,000 pixels per side")
+        if oversized and (max(width, height) > 8000 or width * height > 16_000_000):
+            raise ValueError("Resize this photo to at most 16 million pixels and 8,000 pixels per side")
         if getattr(image, "n_frames", 1) != 1:
             raise ValueError("Choose a single-frame screenshot")
-        flattened = Image.new("RGBA", image.size, "white")
-        flattened.alpha_composite(image.convert("RGBA"))
-        return flattened.convert("RGB"), image.format
+        format_name = image.format
+        if oversized:
+            scale = 1200 / max(width, height)
+            image = image.resize((max(1, int(width*scale)), max(1, int(height*scale))), Image.Resampling.LANCZOS)
+        if image.mode == "RGB":
+            flattened = image if oversized else image.copy()
+        else:
+            rgba = Image.new("RGBA", image.size, "white")
+            rgba.alpha_composite(image.convert("RGBA"))
+            flattened = rgba.convert("RGB")
+        return flattened, format_name, original_size
+
+
+def _prepare_reference(source, np, Image, rectification, normalize_lighting):
+    if type(normalize_lighting) is not bool:
+        raise ValueError("normalize_lighting must be a boolean")
+    working, format_name, (width, height) = _decode_raster(
+        source, Image, resize_photo=normalize_lighting and rectification is None,
+    )
+    reference = {"width": width, "height": height, "format": format_name}
+    geometry = None
+    if rectification is not None:
+        working = _rectify(working, rectification, np, Image)
+        geometry = ("perspective", [point.copy() for point in rectification["corners"]])
+    elif working.size != (width, height):
+        geometry = ("bounded_photo_resize", [[0, 0], [width, 0], [width, height], [0, height]])
+    preparation = {}
+    if geometry is not None:
+        method, corners = geometry
+        preparation["rectification"] = {
+            "coordinate_space": "rectified_pixels", "method": method, "source_corners": corners,
+            "width": working.width, "height": working.height,
+            "working_rgb_sha256": sha256(working.tobytes()).hexdigest(),
+        }
+    contrast = None
+    if normalize_lighting:
+        working, contrast = _paper_illumination(working, np, Image)
+        preparation["analysis"] = {
+            "polarity": "dark_on_light", "transform": "local_paper_illumination",
+            "coordinate_space": "rectified_pixels" if geometry is not None else "source_pixels",
+            "working_rgb_sha256": sha256(working.tobytes()).hexdigest(),
+        }
+    return working, contrast, reference, preparation
 
 
 def _image_digest(image_bytes):
@@ -2092,7 +2148,7 @@ def suggest_rectification(image_bytes):
     """Suggest one reviewable board frame, or abstain, without rectifying the source."""
     digest = _image_digest(image_bytes)
     np, Image = _raster_dependencies()
-    image, format_name = _decode_raster(BytesIO(image_bytes), Image)
+    image, format_name, _ = _decode_raster(BytesIO(image_bytes), Image)
     candidate, reason = _frame_candidate(image, np, Image)
     return {
         "schema": _FRAME_SCHEMA,
@@ -2240,29 +2296,12 @@ def _paper_outlines(ink, contrast, boxes, detected, np, Image):
 
 def _read_raster(source, observations=None, rectification=None, normalize_lighting=False, *, read_text=True):
     np, Image = _raster_dependencies()
-    flattened, format_name = _decode_raster(source, Image)
+    flattened, contrast, reference, preparation = _prepare_reference(
+        source, np, Image, rectification, normalize_lighting,
+    )
     if observations is not None:
-        observations["reference"].update(width=flattened.width, height=flattened.height, format=format_name)
-    if rectification is not None:
-        flattened = _rectify(flattened, rectification, np, Image)
-        if observations is not None:
-            observations["rectification"] = {
-                "coordinate_space": "rectified_pixels", "method": "perspective",
-                "source_corners": [point.copy() for point in rectification["corners"]],
-                "width": flattened.width, "height": flattened.height,
-                "working_rgb_sha256": sha256(flattened.tobytes()).hexdigest(),
-            }
-    if type(normalize_lighting) is not bool:
-        raise ValueError("normalize_lighting must be a boolean")
-    contrast = None
-    if normalize_lighting:
-        flattened, contrast = _paper_illumination(flattened, np, Image)
-        if observations is not None:
-            observations["analysis"] = {
-                "polarity": "dark_on_light", "transform": "local_paper_illumination",
-                "coordinate_space": "rectified_pixels" if rectification is not None else "source_pixels",
-                "working_rgb_sha256": sha256(flattened.tobytes()).hexdigest(),
-            }
+        observations["reference"].update(reference)
+        observations.update(preparation)
     rgb = np.asarray(flattened)
     corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
     luminance = None

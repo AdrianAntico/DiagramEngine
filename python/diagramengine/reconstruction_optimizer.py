@@ -12,7 +12,7 @@ from time import monotonic
 from . import Edge, EdgeParams, EdgeStyleParams, NodeParams, NodeStyleParams, Open, Port, Update, _key
 from .reconstruction_feedback import IssueHistory, action_region, compare_region, issue_id, stable_digest
 from .raster_reconstruction import (
-    _decode_raster, _paper_illumination, _raster_dependencies, _rectify, observe_image,
+    _decode_raster, _prepare_reference, _raster_dependencies, observe_image,
 )
 from .raster_typography import ellipse_label_limit
 from .reconstruction import reconstruct
@@ -761,11 +761,7 @@ def _decision(previous, candidate, action, region_before, region_after, *, outsi
 
 def _working_rgb(image_bytes, rectification, normalize_lighting):
     np, Image = _raster_dependencies()
-    image, _ = _decode_raster(BytesIO(image_bytes), Image)
-    if rectification is not None:
-        image = _rectify(image, rectification, np, Image)
-    if normalize_lighting:
-        image, _ = _paper_illumination(image, np, Image)
+    image, _, _, _ = _prepare_reference(BytesIO(image_bytes), np, Image, rectification, normalize_lighting)
     return np.asarray(image)
 
 
@@ -784,7 +780,7 @@ def _capture_rgb(png, frame):
     np, Image = _raster_dependencies()
     if not isinstance(png, bytes) or len(png) > 8 * 1024 * 1024:
         raise ValueError("The candidate renderer must return bounded PNG bytes")
-    rendered, image_format = _decode_raster(BytesIO(png), Image)
+    rendered, image_format, _ = _decode_raster(BytesIO(png), Image)
     if image_format != "PNG" or rendered.size != (frame["width"], frame["height"]):
         raise ValueError("The candidate must use the same pixel frame as the reference")
     return np.asarray(rendered)

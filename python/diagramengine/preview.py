@@ -233,7 +233,7 @@ def _raster_reference(path):
         with Path(path).open("rb") as source:
             raw = source.read(8 * 1024 * 1024 + 1)
         digest = _image_digest(raw)
-        image, original_format = _decode_raster(BytesIO(raw), Image)
+        image, original_format, _ = _decode_raster(BytesIO(raw), Image)
     except (OSError, TypeError, ValueError, Image.DecompressionBombError) as error:
         _fail(f"Invalid comparison raster: {error}")
     output = BytesIO()

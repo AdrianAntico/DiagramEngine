@@ -71,3 +71,31 @@ class RasterPhotoTest(TestCase):
         self.assertEqual(reconstruction["analysis"], result["observations"]["analysis"])
         self.assertEqual(len(result["document"]["nodes"]), 2)
         self.assertEqual(result["document"]["edges"], [])
+
+    def test_large_photo_retains_reference_identity_and_uses_same_feedback_frame(self):
+        from PIL import Image
+
+        from diagramengine.reconstruction_optimizer import _working_rgb
+
+        buffer = BytesIO()
+        with Image.open(BytesIO(self.image())) as compact:
+            compact.resize((4096, 1900), Image.Resampling.LANCZOS).save(buffer, format="JPEG", quality=95)
+        photo = buffer.getvalue()
+        with TemporaryDirectory() as folder, patch("diagramengine.raster_reconstruction._read_words", return_value=[]):
+            path = Path(folder) / "large.jpg"
+            path.write_bytes(photo)
+            with self.assertRaisesRegex(ValueError, "at most 4 million"):
+                ReconstructRaster(path)
+            result = ReconstructRaster(path, normalize_lighting=True)
+        evidence = result["observations"]
+        self.assertEqual(evidence["reference"],
+                         {"sha256": sha256(photo).hexdigest(), "width": 4096, "height": 1900, "format": "JPEG"})
+        frame = evidence["rectification"]
+        self.assertEqual(frame["method"], "bounded_photo_resize")
+        self.assertEqual(frame["source_corners"], [[0, 0], [4096, 0], [4096, 1900], [0, 1900]])
+        self.assertEqual((frame["width"], frame["height"]), (1200, 556))
+        self.assertEqual(result["source_scene"]["coordinate_frame"]["space"], "rectified_pixels")
+        self.assertEqual(result["document"]["metadata"]["reconstruction"]["rectification"], frame)
+        working = _working_rgb(photo, None, True)
+        self.assertEqual(working.shape, (556, 1200, 3))
+        self.assertEqual(sha256(working.tobytes()).hexdigest(), evidence["analysis"]["working_rgb_sha256"])

@@ -28,6 +28,14 @@ class _Route(NamedTuple):
     terminal_shape: str | None = None
 
 
+class _InkPath(NamedTuple):
+    origin: tuple
+    mask: object
+    segments: tuple
+    path: list
+    contacts: tuple
+
+
 def _components(rows, *, diagonal=False):
     """Connected components of interval runs, without a per-pixel graph."""
     touch = int(diagonal)
@@ -737,6 +745,150 @@ def _review_short_terminal_crossing(mask, pixels, origin, leaves, segments, np, 
     if (mask & outside).any() or len({layer for route in routes for layer in route.layers}) != 4:
         return ()
     return tuple(routes)
+
+
+def _visible_ink_paths(free, leaves, ink, np, runs):
+    budget = 3 * free.size
+    for component in _components(runs(line) for line in free):
+        left = min(start for _, start, _ in component)
+        right = max(end for _, _, end in component)
+        top, bottom = component[0][0], component[-1][0] + 1
+        if max(right - left, bottom - top) < 23:
+            continue
+        if sum(end - start for _, start, end in component) > 14 * (right - left + bottom - top):
+            continue
+        budget -= (right - left) * (bottom - top)
+        if budget < 0:
+            return
+        mask = np.zeros((bottom - top, right - left), dtype=bool)
+        for row, start, end in component:
+            mask[row - top, start - left:end - left] = True
+        segments = _segments(mask, runs)
+        if not segments or any(segment.width > 3 for segment in segments):
+            continue
+        path = _trace(segments)
+        if path is None:
+            continue
+        origin = left, top
+        contacts = (_wall_tip(path[0], path[1], origin, leaves, ink),
+                    _wall_tip(path[-1], path[-2], origin, leaves, ink))
+        if any(contacts):
+            yield _InkPath(origin, mask, tuple(segments), path, contacts)
+
+
+def _absolute_segment(segment, origin):
+    along, across = origin[segment.axis], origin[1 - segment.axis]
+    return _Segment(segment.axis, segment.fixed + across, segment.low + along,
+                    segment.high + along, segment.width)
+
+
+def _explicit_knockout(free, rgb, first, last, carrier, np):
+    """Require visible space on both sides of a continuous overpassing shaft."""
+    x, y = (first.fixed, carrier.fixed) if first.axis else (carrier.fixed, first.fixed)
+    mask, pixels = (free.T, rgb.swapaxes(0, 1)) if first.axis else (free, rgb)
+    cx, cy = (y, x) if first.axis else (x, y)
+    if not (12 <= cx < mask.shape[1] - 12 and 8 <= cy < mask.shape[0] - 8):
+        return None
+    gap = first.high + 1, last.low
+    over_low = carrier.fixed - (carrier.width - 1) // 2
+    clearance = over_low - gap[0], gap[1] - over_low - carrier.width
+    if not (2 <= min(clearance) <= max(clearance) <= 6 and abs(clearance[0] - clearance[1]) <= 1):
+        return None
+    patch = mask[cy - 7:cy + 8, cx - 12:cx + 13]
+    horizontal = np.arange(cx - 12, cx + 13)
+    vertical = np.arange(cy - 7, cy + 8)
+    over = (horizontal >= over_low) & (horizontal < over_low + carrier.width)
+    under_low = first.fixed - (first.width - 1) // 2
+    under = (vertical >= under_low) & (vertical < under_low + first.width)
+    open_axis = (horizontal < gap[0]) | (horizontal >= gap[1])
+    support = over[None, :] | (under[:, None] & open_axis[None, :])
+    if (patch & ~support).any() or not patch[:, 12].all() or not patch[7, open_axis].all():
+        return None
+    # Match the two interrupted stubs themselves. A close endpoint in a
+    # different pigment is insufficient evidence to bridge two marks.
+    a = pixels[cy, first.high - 5:first.high + 1].astype(np.float32)
+    b = pixels[cy, last.low:last.low + 6].astype(np.float32)
+    if np.abs(np.median(a, axis=0) - np.median(b, axis=0)).sum() > 20:
+        return None
+    return (x, y)
+
+
+def knockout_routes(free, rgb, ink, leaves, np, runs, head, color):
+    """Recover only the interrupted stroke in a supported line-over-line crossing."""
+    stubs = defaultdict(list)
+    carriers = []
+    for count, item in enumerate(_visible_ink_paths(free, leaves, ink, np, runs)):
+        if count >= 160:
+            return
+        if all(item.contacts):
+            carriers.append(item)
+            continue
+        terminal = item.path[0] if item.contacts[-1] else item.path[-1]
+        matches = [s for s in item.segments if terminal[1 - s.axis] == s.fixed
+                   and terminal[s.axis] in (s.low, s.high)]
+        if len(matches) == 1:
+            shaft = _absolute_segment(matches[0], item.origin)
+            stubs[shaft.axis, shaft.fixed, shaft.width].append((shaft, item))
+    supported = []
+    counts = defaultdict(int)
+    for pieces in stubs.values():
+        for (first, a), (last, b) in combinations(sorted(pieces, key=lambda item: item[0].low), 2):
+            if not 5 <= last.low - first.high - 1 <= 15:
+                continue
+            if (a.path[0 if a.contacts[-1] else -1][first.axis] + a.origin[first.axis] != first.high or
+                    b.path[0 if b.contacts[-1] else -1][last.axis] + b.origin[last.axis] != last.low):
+                continue
+            possible = []
+            for overlay in carriers:
+                for local in overlay.segments:
+                    peer = _absolute_segment(local, overlay.origin)
+                    if (peer.axis == first.axis or not first.high < peer.fixed < last.low
+                            or not peer.low + 20 <= first.fixed <= peer.high - 20):
+                        continue
+                    point = _explicit_knockout(free, rgb, first, last, peer, np)
+                    if point is not None:
+                        possible.append((overlay, point))
+            if len(possible) != 1:
+                continue
+            overlay, point = possible[0]
+            owners = {hit[0] for item in (a, b, overlay) for hit in item.contacts if hit is not None}
+            if len(owners) != 4:
+                continue
+            x, y = overlay.origin
+            height, width = overlay.mask.shape
+            above = _route(overlay.segments, overlay.mask, rgb[y:y + height, x:x + width],
+                           overlay.origin, leaves, np, head, color, (ink, rgb), painted=True)
+            if above is None or not any(above.heads):
+                continue
+            fitted = _join_knockout(a, b, first, last, rgb, ink, leaves, np, head, color)
+            if fitted is not None and any(fitted.heads) and _crossing_points(fitted.path, above.path) == [point]:
+                supported.append((id(a), id(b), fitted, {
+                    "point": list(point), "gap_axis": "x" if first.axis == 0 else "y",
+                    "visible_end_positions": [first.high, last.low],
+                }))
+                counts[id(a)] += 1
+                counts[id(b)] += 1
+    for a, b, fitted, witness in supported:
+        if counts[a] == counts[b] == 1:
+            yield fitted, witness
+
+
+def _join_knockout(a, b, first, last, rgb, ink, leaves, np, head, color):
+    left, top = map(min, zip(a.origin, b.origin))
+    right = max(item.origin[0] + item.mask.shape[1] for item in (a, b))
+    bottom = max(item.origin[1] + item.mask.shape[0] for item in (a, b))
+    if (right - left) * (bottom - top) > 1_000_000:
+        return None
+    mask = np.zeros((bottom - top, right - left), dtype=bool)
+    segments = [first._replace(high=last.high)]
+    for item, terminal in ((a, first), (b, last)):
+        x, y = item.origin[0] - left, item.origin[1] - top
+        height, width = item.mask.shape
+        mask[y:y + height, x:x + width] |= item.mask
+        segments.extend(s for local in item.segments if (s := _absolute_segment(local, item.origin)) != terminal)
+    local_segments = [_absolute_segment(segment, (-left, -top)) for segment in segments]
+    return _route(local_segments, mask, rgb[top:bottom, left:right], (left, top), leaves,
+                  np, head, color, (ink, rgb), painted=True)
 
 
 def orthogonal_routes(boxes, containers, free, rgb, ink, np, runs, head, color, *, unresolved=None, centered=()):
