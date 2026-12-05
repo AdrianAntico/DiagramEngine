@@ -1,0 +1,86 @@
+\name{Scene3D}
+\alias{Scene3D}
+\alias{Scene3DMetaParams}
+\alias{Scene3DMaterialParams}
+\alias{Scene3DAssembly}
+\alias{Scene3DFloor}
+\alias{Scene3DPart}
+\alias{Scene3DSpec}
+\alias{Scene3DTransformParams}
+\alias{Scene3DBox}
+\alias{Scene3DCylinder}
+\alias{Scene3DTube}
+\alias{Scene3DRoundedBox}
+\alias{Scene3DTorus}
+\alias{Scene3DExtrude}
+\alias{Scene3DHullExtrude}
+\alias{Scene3DLathe}
+\alias{Scene3DCrankThrow}
+\alias{Scene3DMesh}
+\alias{Scene3DDrillSection}
+\alias{Scene3DDrillExploded}
+\alias{Scene3DDrillFocus}
+\alias{Scene3DKinematics}
+\alias{Scene3DFiring}
+\alias{Scene3DRevolute}
+\alias{Scene3DSliderCrank}
+\alias{Scene3DFourBar}
+\alias{Scene3DCamera}
+\alias{Scene3DFitAssembly}
+\alias{Scene3DFitParts}
+\alias{Scene3DView2D}
+\alias{Scene3DPolygon}
+\alias{Scene3DPath}
+\alias{Scene3DCircle}
+\alias{Scene3DLine}
+\alias{Scene3DPolyline}
+\alias{Scene3DGroup}
+\alias{Scene3DDimension}
+\alias{Scene3DArcDimension}
+\alias{Scene3DText}
+\alias{Scene3DCallout}
+\alias{Scene3DCounterpart}
+\alias{Scene3DCounterpartMap}
+\alias{ValidateScene3D}
+\title{Author an interactive scene3d diagram}
+\description{
+Build a \code{DiagramEngineScene3D} record (format version 1). \code{Scene3D()} returns the plain record. \code{ValidateScene3D()} asks the shared Node kernel for \code{{ok, errors, warnings}} and does not stop on an invalid scene. \code{Save()} writes the canonical JSON. \code{Export()} to HTML compiles the offline WebGL2 view through that same kernel and writes nothing when validation fails. This record is not a \code{ProjectScene} and it is not a native diagram.
+}
+\usage{
+Scene3D(meta, materials, assemblies, parts, cameras, kinematics = NULL,
+  views2d = NULL, counterpart_map = NULL, floor = NULL)
+ValidateScene3D(scene, node = "node", timeout = 60)
+Scene3DMetaParams(id, title, units = "mm", subtitle = NULL, theme = NULL,
+  description = NULL, xray = NULL)
+Scene3DMaterialParams(color, metal = NULL, gloss = NULL, spec = NULL)
+Scene3DPart(id, label, parent, material, geometry, kind = NULL,
+  description = NULL, specs = NULL, explode = NULL, explode_label = NULL,
+  drill_down = NULL, ghost = NULL)
+Scene3DTransformParams(translate = NULL, rotate_deg = NULL, scale = NULL)
+Scene3DKinematics(joints, rpm = NULL, rate = NULL, cycle_deg = NULL,
+  playing = NULL, rpm_range = NULL, firing = NULL)
+Scene3DCamera(az_deg = NULL, el_deg = NULL, fit = NULL, zoom = NULL,
+  target = NULL, distance = NULL)
+Scene3DView2D(id, title, view_box, elements, subtitle = NULL, camera = NULL,
+  callouts = NULL, title_block = NULL)
+Scene3DCounterpartMap(entries)
+}
+\arguments{
+\item{meta}{A \code{Scene3DMetaParams} value.}
+\item{materials}{A named list of \code{Scene3DMaterialParams}.}
+\item{assemblies}{A list of \code{Scene3DAssembly} values. The first may omit \code{parent}.}
+\item{parts}{A list of \code{Scene3DPart} values.}
+\item{cameras}{A named list of \code{Scene3DCamera} values, including \code{home}.}
+\item{kinematics}{An optional \code{Scene3DKinematics} value.}
+\item{views2d}{An optional list of \code{Scene3DView2D} values.}
+\item{counterpart_map}{An optional \code{Scene3DCounterpartMap}. It is the only link between a 3D part and 2D nodes.}
+\item{floor}{An optional \code{Scene3DFloor}.}
+\item{scene}{A \code{DiagramEngineScene3D} record.}
+\item{node}{Node.js 18+ executable. The default is \code{"node"}.}
+\item{timeout}{Seconds to allow the kernel.}
+}
+\details{
+Angles are degrees, measured from +Y toward +X. \code{rotate_deg} is applied as T · Rz · Ry · Rx · S. Coordinates are right-handed, Y up. The envelope \code{de3d.scene3d} is not accepted. \code{Code()} does not yet regenerate these constructors. \code{Render()} does not embed this record; use \code{Export()} for the offline HTML view. A mesh is drawn as a box of its bounds; glTF and STEP import are not included.
+}
+\seealso{\code{\link{ProjectScene}}, \code{\link{Save}}, \code{\link{Export}}, \code{\link{Open}}}
+\keyword{utilities}

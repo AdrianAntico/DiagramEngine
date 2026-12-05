@@ -11,6 +11,8 @@ import {readClipboardReference, readReferenceFiles} from "./references.mjs";
 import {buildSource, requireBuildSource, exportPowerPoint, PowerPointCanvasLimit, exportAgentPublication, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, inspectAgentRender, reviewLayoutCandidates, compilePreparedAuthoring, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
 import {reviewNativeLayout} from "./layout-quality.mjs";
 import {preparePaper, paperLabelSizes} from "./paper.mjs";
+import {authenticateScene3DHtml, rememberRecent} from "./scene3d-open.mjs";
+import {createScene3DView} from "./scene3d-view.mjs";
 import {composePaperPublication, exportReader, publishNewFile} from "./runner.mjs";
 import {requestDiagramProposal} from "./diagram-ai.mjs";
 import {runStudioAgent} from "./agent-job.mjs";
@@ -22,6 +24,7 @@ import {importInterchange} from "../js/interchange.js";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
+let sceneView, sceneWatch, sceneTimer, scenePath;
 let serial = Promise.resolve();
 let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame, stagedBuild;
 let pendingDesign = false, stagedDesign, layoutController, pendingDependencies = false;
@@ -199,7 +202,7 @@ async function assign(path, loaded, {restore = false, broadcast = true} = {}) {
   changed = restore;
   subscription?.close();
   if (file) {
-    const latest = [file, ...(await recent()).filter(p => p !== file)].slice(0, 8);
+    const latest = rememberRecent(await recent(), file);
     await atomicFile(recentPath(), JSON.stringify(latest));
     subscription = watch(dirname(file), {persistent: false}, (_event, name) => {
       if (name && name.toLowerCase() !== basename(file).toLowerCase()) return;
@@ -272,7 +275,106 @@ function firstSourceView(diagram, layout) {
   const closest = neighbors[0];
   return closest ? {nodes: [identity.root, closest.node], edges: [closest.edge]} : {nodes: [identity.root], edges: []};
 }
+const sceneBytes = 64 * 1024 * 1024;
+function sceneFinding(result) {
+  const error = result?.errors?.[0];
+  if (!error) return Error("This 3D scene is not valid.");
+  return Error([error.message, error.path, error.code, error.fix].filter(Boolean).join(" — "));
+}
+function sceneAlert(error, fallback) {
+  return {
+    path: error?.path ?? "",
+    code: error?.code || fallback.code,
+    fix: error?.fix || fallback.fix,
+    message: error?.message || fallback.message,
+  };
+}
+function stopSceneWatch() {
+  clearTimeout(sceneTimer);
+  sceneWatch?.close();
+  sceneWatch = undefined;
+  scenePath = undefined;
+}
+function notifyScene(visible) {
+  if (window.webContents.isLoadingMainFrame()) return;
+  window.webContents.send("studio:scene3d-visibility", visible);
+  if (!visible) window.webContents.send("studio:scene3d-alert", null);
+}
+async function loadScene3D(target) {
+  const extension = extname(target).toLowerCase();
+  if (extension !== ".json" && extension !== ".html") return null;
+  let text;
+  try { text = await readText(target, sceneBytes); }
+  catch (error) {
+    if (extension === ".html") throw error;
+    return null;
+  }
+  if (extension === ".html") {
+    const auth = authenticateScene3DHtml(text);
+    if (!auth.ok) throw Error(auth.reason === "hash mismatch" ? "hash mismatch" : "not a DiagramEngine scene3d HTML file");
+    return auth.spec;
+  }
+  let value;
+  try { value = JSON.parse(text); }
+  catch { return null; }
+  if (!value || typeof value !== "object" || Array.isArray(value) || value.format !== "DiagramEngineScene3D") return null;
+  return value;
+}
+async function presentScene(target, spec) {
+  await sceneView.show(spec);
+  watchScene(target);
+  notifyScene(true);
+  window.webContents.send("studio:scene3d-alert", null);
+  await atomicFile(recentPath(), JSON.stringify(rememberRecent(await recent(), target)));
+}
+function watchScene(target) {
+  stopSceneWatch();
+  scenePath = target;
+  sceneWatch = watch(dirname(target), {persistent: false}, (_event, name) => {
+    if (name && name.toLowerCase() !== basename(target).toLowerCase()) return;
+    clearTimeout(sceneTimer);
+    const watched = target;
+    sceneTimer = setTimeout(() => enqueue(async () => {
+      if (watched !== scenePath) return;
+      try {
+        const spec = await loadScene3D(watched);
+        if (!spec) {
+          window.webContents.send("studio:scene3d-alert", sceneAlert(null, {
+            code: "E_SCENE_FORMAT", message: "not a DiagramEngine scene3d file",
+            fix: "Keep the file as a DiagramEngineScene3D version 1 document.",
+          }));
+          return;
+        }
+        const result = await sceneView.validate(spec);
+        if (!result.ok) {
+          window.webContents.send("studio:scene3d-alert", sceneAlert(result.errors[0], {
+            code: "E_SCENE", message: "This 3D scene is not valid.",
+            fix: "Correct the scene file and save it again.",
+          }));
+          return;
+        }
+        await sceneView.reload(spec);
+        window.webContents.send("studio:scene3d-alert", null);
+      } catch (error) {
+        const hash = error.message === "hash mismatch";
+        window.webContents.send("studio:scene3d-alert", sceneAlert(null, {
+          code: hash ? "E_SCENE_HASH" : "E_SCENE_READ",
+          message: error.message,
+          fix: hash ? "Recompile the scene so the embedded hash matches the spec." : "Restore a valid DiagramEngine scene3d file.",
+        }));
+      }
+    }), 150);
+  });
+}
+async function openScene3DDocument(target, spec) {
+  const result = await sceneView.validate(spec);
+  if (!result.ok) throw sceneFinding(result);
+  await presentScene(target, spec);
+  return "scene3d";
+}
 async function openPath(target) {
+  const scene = await loadScene3D(target);
+  if (scene) return openScene3DDocument(target, scene);
   const manifest = isTechnicalSource(target);
   const extension = extname(target).toLowerCase();
   if (diagramFormats.has(extension)) return await importDiagramPath(target) ? "diagram" : false;
@@ -609,6 +711,7 @@ function menus() {
       {label: "New Blank Project", accelerator: "Ctrl+N", click: command("new")},
       {label: "New from Sample", click: command("newSample")},
       {label: "Open Project", accelerator: "Ctrl+O", click: command("open")},
+      {label: "Open 3D Scene…", click: command("openScene3D")},
       {label: "Open Repository…", click: command("openRepository")},
       {label: "Save Project", accelerator: "Ctrl+S", click: command("save")},
       {label: "Save Project As…", accelerator: "Ctrl+Shift+S", click: command("saveAs")},
@@ -759,6 +862,11 @@ app.whenReady().then(async () => {
   window.webContents.on("will-attach-webview", event => event.preventDefault());
   window.webContents.session.setPermissionCheckHandler(() => false);
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
+  sceneView = createScene3DView(window);
+  window.on("resize", () => {
+    if (!scenePath || window.webContents.isLoadingMainFrame()) return;
+    window.webContents.send("studio:scene3d-visibility", true);
+  });
   for (const [name, callback] of Object.entries(actions)) request(name, callback);
   let printWindow;
   request("printPreview", async raw => {
@@ -1314,6 +1422,21 @@ app.whenReady().then(async () => {
     if (!(await recent()).includes(path)) throw Error("Project is outside the recent list");
     return openPath(path);
   });
+  request("openScene3D", async () => {
+    const answer = await dialog.showOpenDialog(window, {
+      title: "Open a 3D scene", properties: ["openFile"],
+      filters: [{name: "3D scenes", extensions: ["json", "html"]}],
+    });
+    if (answer.canceled || !answer.filePaths[0]) return false;
+    return openPath(answer.filePaths[0]);
+  });
+  request("closeScene3D", () => {
+    stopSceneWatch();
+    sceneView.close();
+    notifyScene(false);
+    return true;
+  });
+  request("scene3dBounds", bounds => sceneView.setBounds(bounds), false);
   request("importSource", async expected => {
     if (expected !== current.token) throw Error("Project changed before importing source.");
     const result = await dialog.showOpenDialog(window, {

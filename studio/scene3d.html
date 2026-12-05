@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>DiagramEngine 3D</title>
+<link rel="stylesheet" href="./scene3d.css">
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <div class="brand"><div class="logo" aria-hidden="true">DE</div><div><div class="t1" id="t1"></div><div class="t2" id="t2"></div></div></div>
+    <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+    <div class="actions">
+      <button class="btn" id="btnBack" title="Back (Backspace / Alt+←)" aria-label="Back"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 3 5 8l5 5"/></svg></button>
+      <button class="btn" id="btnFwd" title="Forward (Alt+→)" aria-label="Forward"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 3 5 5-5 5"/></svg></button>
+      <span class="vsep"></span>
+      <button class="btn" id="btnXray" aria-pressed="true" title="X-ray block, heads and manifolds (X)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke-dasharray="2 1.6"/><circle cx="8" cy="8" r="2.4"/></svg>X-ray</button>
+      <button class="btn" id="btnFit" title="Fit all (Home)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg>Fit</button>
+      <button class="btn" id="btnTheme" title="Light / dark theme (T)" aria-label="Toggle theme"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg></button>
+      <button class="btn" id="btnHelp" title="Keyboard shortcuts (?)" aria-label="Help">?</button>
+    </div>
+  </header>
+  <aside class="tree" aria-label="Part tree"><div class="ph"><span>Parts</span><span id="partCount"></span></div><ul role="tree" id="tree" aria-label="Parts"></ul></aside>
+  <main id="stage">
+    <canvas id="gl" tabindex="0" aria-label="3D view. Use the part tree to select parts; Enter opens drill-down."></canvas>
+    <svg id="overlay" class="overlay"></svg>
+    <div id="labels"></div>
+    <div id="tip" class="tip"></div>
+    <section id="page2d" class="page2d" hidden aria-label="2D view">
+      <div class="sheetwrap"><svg id="sheet" role="img" aria-label="2D drawing"></svg></div>
+      <aside class="mapcard" id="mapcard"></aside>
+    </section>
+    <div class="stats" id="stats"></div>
+    <div class="hint" id="hint">Drag to orbit · Right-drag or Shift-drag to pan · Scroll to zoom · Click a part to drill down · <kbd>?</kbd> for keys</div>
+    <aside id="inspector" class="inspector" hidden></aside>
+    <div class="transport" id="transport">
+      <button class="btn" id="btnPlay" title="Play / pause (Space)" aria-label="Pause"><svg viewBox="0 0 16 16" fill="currentColor" id="playIc"></svg></button>
+      <label>RPM <input type="range" id="rpm" aria-label="Speed (rpm)"><span class="num" id="rpmv"></span></label>
+      <label>Rate <select id="rate" aria-label="Playback rate"></select></label>
+      <span class="vsep"></span>
+      <span class="num" id="ang" title="Crank angle / 720° cycle">0°</span>
+      <span class="fo" id="fo" title="Firing order; highlighted cylinder is on its power stroke"></span>
+    </div>
+    <canvas id="gizmo" width="168" height="168"></canvas>
+    <div class="chooser" id="chooser" role="dialog" aria-modal="false" aria-label="Drill-down targets"></div>
+    <div class="help" id="help" hidden><div role="dialog" aria-label="Keyboard shortcuts">
+      <h2>Navigation</h2>
+      <table>
+        <tr><td>Orbit</td><td>Left-drag · one-finger drag · <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> (15°)</td></tr>
+        <tr><td>Pan</td><td>Right-drag / Shift-drag · two-finger drag · <kbd>Shift</kbd>+arrows</td></tr>
+        <tr><td>Zoom to pointer</td><td>Wheel · pinch · <kbd>+</kbd> <kbd>−</kbd></td></tr>
+        <tr><td>Fit all / fit selection</td><td><kbd>Home</kbd> / <kbd>F</kbd> · double-click</td></tr>
+        <tr><td>Select / drill down</td><td>Click a part · <kbd>Tab</kbd> in tree · <kbd>Enter</kbd> · <kbd>1</kbd>/<kbd>2</kbd> in chooser</td></tr>
+        <tr><td>Back / forward</td><td><kbd>Backspace</kbd> / <kbd>Alt</kbd>+<kbd>←</kbd> · <kbd>Alt</kbd>+<kbd>→</kbd></td></tr>
+        <tr><td>Play / pause · X-ray · theme</td><td><kbd>Space</kbd> · <kbd>X</kbd> · <kbd>T</kbd></td></tr>
+        <tr><td>Close / deselect</td><td><kbd>Esc</kbd></td></tr>
+      </table>
+      <p style="color:var(--muted);font-size:12px;margin:12px 0 0">Compiled from a declarative scene3d spec by <code>DiagramEngine scene3d</code>. Rendering: DiagramEngine's own WebGL2 rasterizer (no three.js or other 3D library).</p>
+    </div></div>
+  </main>
+</div>
+<div id="live" class="sr" aria-live="polite"></div>
+<script type="application/json" id="de-scene3d-spec">null</script>
+<script src="./scene3d-runtime.js"></script>
+</body>
+</html>

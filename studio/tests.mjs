@@ -11,7 +11,9 @@ import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promise
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
+import {createHash} from "node:crypto";
 import {project, projectSaveName, save, load, projectHistory, projectSnapshot, saveProjectEdit, saveWithHistory, applyRevision, effective, makeOperations, rebuilt, reviewBuild, chooseBuildConflict, updateSource, updateVisual, updateViewport, recoveryTarget, loadRecovery, saveRecovery, workspaceFile, check, stringifyData, sameReconstructionSource} from "./dist/project.mjs";
+import {authenticateScene3DHtml, canonicalSpecJSON, rememberRecent, scene3dRecord} from "./scene3d-open.mjs";
 
 test("An edited direct draft can keep its source and omit a skipped optimization report", () => {
   const source = {mode:"faithful", proposal_sha256:"proposal", reference:{sha256:"source", width:700, height:410}};
@@ -955,4 +957,37 @@ test("Diagram and source edits persist chronological undo and redo across reopen
     assert.equal(redone.source, "# retained source");
     assert.ok(Object.is(effective(redone).nodes[0].metadata.zero, -0));
   } finally { await rm(folder, {recursive: true, force: true}); }
+});
+
+test("scene3d records are only DiagramEngineScene3D version 1", () => {
+  assert.equal(scene3dRecord({format: "DiagramEngineScene3D", version: 1}), true);
+  assert.equal(scene3dRecord({format: "DiagramEngine", version: 6, nodes: [], edges: []}), false);
+  assert.equal(scene3dRecord({format: "de3d.scene3d"}), false);
+  assert.equal(scene3dRecord({format: "DiagramEngineScene3D", version: 2}), false);
+  assert.equal(scene3dRecord({format: "DiagramEngineScene3D", version: "1"}), false);
+  assert.equal(scene3dRecord(null), false);
+  assert.equal(scene3dRecord([]), false);
+});
+
+test("scene3d HTML authentication accepts a matching generator hash and rejects tampering", () => {
+  const spec = {format: "DiagramEngineScene3D", version: 1};
+  const body = canonicalSpecJSON(spec);
+  assert.equal(canonicalSpecJSON({format: "DiagramEngineScene3D", version: 1, note: "<\u2028\u2029"}),
+    "{\"format\":\"DiagramEngineScene3D\",\"version\":1,\"note\":\"\\u003c\\u2028\\u2029\"}");
+  const sha = createHash("sha256").update(body).digest("hex");
+  const page = `<!doctype html><meta name="generator" content="DiagramEngine 8.0.0 scene3d 1"><meta name="de-scene3d-sha256" content="${sha}"><script type="application/json" id="de-scene3d-spec">${body}</script>`;
+  const accepted = authenticateScene3DHtml(page);
+  assert.equal(accepted.ok, true);
+  assert.deepEqual(accepted.spec, spec);
+  assert.equal(authenticateScene3DHtml(page.replace(sha, "0".repeat(64))).ok, false);
+  assert.equal(authenticateScene3DHtml(page.replace(/<meta name="generator"[^>]*>/, "")).ok, false);
+  assert.equal(authenticateScene3DHtml("<!doctype html><html><head><title>Notes</title></head><body><p>Hello</p></body></html>").ok, false);
+});
+
+test("rememberRecent puts the path first, drops duplicates, and keeps 8", () => {
+  assert.deepEqual(rememberRecent(["b", "a", "b"], "b"), ["b", "a"]);
+  assert.deepEqual(rememberRecent(["a", "b", "c"], "b"), ["b", "a", "c"]);
+  const eight = ["1", "2", "3", "4", "5", "6", "7", "8"];
+  assert.deepEqual(rememberRecent(eight, "9"), ["9", "1", "2", "3", "4", "5", "6", "7"]);
+  assert.equal(rememberRecent(eight, "9").length, 8);
 });

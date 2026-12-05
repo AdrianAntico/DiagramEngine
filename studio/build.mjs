@@ -23,8 +23,8 @@ await build({
 });
 await Promise.all([
   cp("../examples/overview-detail-publication.py", "dist/publication-views.py"),
-  ...["index.html", "paper.html", "studio.css", "preload.cjs", "appearance-init.js"].map(name => cp(name, "dist/" + name)),
-  ...["runtime.js", "style.css", "THIRD-PARTY-NOTICES.txt"].map(name => cp("../inst/assets/" + name, "dist/" + name)),
+  ...["index.html", "paper.html", "scene3d.html", "studio.css", "preload.cjs", "appearance-init.js"].map(name => cp(name, "dist/" + name)),
+  ...["runtime.js", "style.css", "scene3d-runtime.js", "scene3d.css", "THIRD-PARTY-NOTICES.txt"].map(name => cp("../inst/assets/" + name, "dist/" + name)),
 ]);
 const packages = new Set(Object.keys(client.metafile.inputs).flatMap(path => {
   const parts = path.split("/");

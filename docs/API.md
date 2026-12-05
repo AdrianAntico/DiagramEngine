@@ -385,7 +385,7 @@ Python `ExportReviewedDiagram(document, review, output, *, expected_png_sha256, 
 Export(document, path, format=None, mode='author', node='node', timeout=60)
 ```
 
-Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. **Print / PDF** opens a diagram-only preview from either HTML mode. Choose A4 or Letter and an orientation, then print or save as PDF through the browser. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).
+Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. **Print / PDF** opens a diagram-only preview from either HTML mode. Choose A4 or Letter and an orientation, then print or save as PDF through the browser. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md). A DiagramEngineScene3D record exports offline HTML only.
 
 ## Group and Ungroup
 
@@ -616,6 +616,268 @@ Analyze explicitly selected relationships as dependencies and get required nodes
 ## DependencyView
 
 `DependencyView(document, edges, targets, *, id, title=None, direction="prerequisites", prerequisite_end="source", node="node", timeout=60)` projects the selected dependency closure to a separate editable native diagram with a scope receipt. R uses the same named arguments. [Editable source views](DEPENDENCIES.md#derive-an-editable-view-around-a-module)
+
+## Scene3D
+
+```python
+Scene3D(meta, materials, assemblies, parts, cameras, kinematics=None, views2d=None, counterpart_map=None, floor=None)
+```
+
+Scene3D builds a plain DiagramEngineScene3D record. ValidateScene3D returns validator errors and does not raise. See [scene3d](SCENE3D.md).
+
+## Scene3DMetaParams
+
+```python
+Scene3DMetaParams(id: 'str', title: 'str', units: 'Units' = 'mm', subtitle: 'str | None' = None, theme: 'Theme | None' = None, description: 'str | None' = None, xray: 'bool | None' = None) -> None
+```
+
+## Scene3DMaterialParams
+
+```python
+Scene3DMaterialParams(color: 'str', metal: 'float | None' = None, gloss: 'float | None' = None, spec: 'float | None' = None) -> None
+```
+
+## Scene3DAssembly
+
+```python
+Scene3DAssembly(id: 'str', label: 'str', parent: 'str | None' = None, expanded: 'bool | None' = None) -> None
+```
+
+## Scene3DFloor
+
+```python
+Scene3DFloor(y: 'float | None' = None, grid: 'float | None' = None, show: 'bool | None' = None) -> None
+```
+
+## Scene3DPart
+
+```python
+Scene3DPart(id: 'str', label: 'str', parent: 'str', material: 'str', geometry: 'Sequence[object]', kind: 'str | None' = None, description: 'str | None' = None, specs: 'Sequence[Scene3DSpec] | None' = None, explode: 'Sequence[float] | None' = None, explode_label: 'str | None' = None, drill_down: 'Sequence[object] | None' = None, ghost: 'bool | None' = None) -> None
+```
+
+## Scene3DSpec
+
+```python
+Scene3DSpec(name: 'str', value: 'str | int | float', unit: 'str | None' = None, source: 'str | None' = None) -> None
+```
+
+## Scene3DTransformParams
+
+```python
+Scene3DTransformParams(translate: 'Sequence[float] | None' = None, rotate_deg: 'Sequence[float] | None' = None, scale: 'Sequence[float] | None' = None) -> None
+```
+
+## Scene3DBox
+
+```python
+Scene3DBox(min: 'Sequence[float]', max: 'Sequence[float]', material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+```
+
+## Scene3DCylinder
+
+```python
+Scene3DCylinder(radius: 'float', z0: 'float', z1: 'float', center: 'Sequence[float] | None' = None, caps: 'bool | None' = None, material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+```
+
+## Scene3DTube
+
+```python
+Scene3DTube(inner: 'float', outer: 'float', z0: 'float', z1: 'float', material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+```
+
+## Scene3DRoundedBox
+
+```python
+Scene3DRoundedBox(size: 'Sequence[float]', radius: 'float', center: 'Sequence[float] | None' = None, material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+```
+
+## Scene3DTorus
+
+```python
+Scene3DTorus(major: 'float', minor: 'float', z: 'float | None' = None, material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+```
+
+## Scene3DExtrude
+
+```python
+Scene3DExtrude(profile: 'Sequence[Sequence[float]]', z0: 'float', z1: 'float', smooth_deg: 'float | None' = None, material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+```
+
+## Scene3DHullExtrude
+
+```python
+Scene3DHullExtrude(circles: 'Sequence[Sequence[float]]', z0: 'float', z1: 'float', material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+```
+
+## Scene3DLathe
+
+```python
+Scene3DLathe(profile: 'Sequence[Sequence[float]]', material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+```
+
+## Scene3DCrankThrow
+
+```python
+Scene3DCrankThrow(pin_angle_deg: 'float', throw: 'float', pin_radius: 'float', pin_length: 'float', web_thickness: 'float', web_radius: 'float', counterweight_radius: 'float', z: 'float', counterweight_span_deg: 'float | None' = None, material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+```
+
+## Scene3DMesh
+
+```python
+Scene3DMesh(src: 'str', format: 'MeshFormat', bounds_min: 'Sequence[float]', bounds_max: 'Sequence[float]', material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+```
+
+## Scene3DDrillSection
+
+```python
+Scene3DDrillSection(view: 'str', label: 'str | None' = None, note: 'str | None' = None) -> None
+```
+
+## Scene3DDrillExploded
+
+```python
+Scene3DDrillExploded(assembly: 'str', camera: 'str | None' = None, label: 'str | None' = None, note: 'str | None' = None) -> None
+```
+
+## Scene3DDrillFocus
+
+```python
+Scene3DDrillFocus(camera: 'str | None' = None, label: 'str | None' = None, note: 'str | None' = None) -> None
+```
+
+## Scene3DKinematics
+
+```python
+Scene3DKinematics(joints: 'Sequence[Scene3DRevolute | Scene3DSliderCrank | Scene3DFourBar]', rpm: 'float | None' = None, rate: 'float | None' = None, cycle_deg: 'Cycle | None' = None, playing: 'bool | None' = None, rpm_range: 'Sequence[float] | None' = None, firing: 'Scene3DFiring | None' = None) -> None
+```
+
+## Scene3DFiring
+
+```python
+Scene3DFiring(order: 'Sequence[str]', glow: 'bool | None' = None) -> None
+```
+
+## Scene3DRevolute
+
+```python
+Scene3DRevolute(id: 'str', parts: 'Sequence[str]', origin: 'Sequence[float] | None' = None, ratio: 'float | None' = None, phase_deg: 'float | None' = None, direction: 'Direction | None' = None) -> None
+```
+
+## Scene3DSliderCrank
+
+```python
+Scene3DSliderCrank(id: 'str', crank: 'str', rod: 'str', piston: 'str', throw: 'float', rod_length: 'float', pin_phase_deg: 'float', axis_deg: 'float', z: 'float | None' = None, cylinder: 'str | None' = None) -> None
+```
+
+## Scene3DFourBar
+
+```python
+Scene3DFourBar(id: 'str', ground: 'Sequence[Sequence[float]]', crank_length: 'float', coupler_length: 'float', rocker_length: 'float', crank: 'str', coupler: 'str', rocker: 'str', phase_deg: 'float | None' = None, direction: 'Direction | None' = None, branch: 'Branch | None' = None, z: 'float | None' = None) -> None
+```
+
+## Scene3DCamera
+
+```python
+Scene3DCamera(az_deg: 'float | None' = None, el_deg: 'float | None' = None, fit: 'str | Scene3DFitAssembly | Scene3DFitParts | None' = None, zoom: 'float | None' = None, target: 'Sequence[float] | None' = None, distance: 'float | None' = None) -> None
+```
+
+## Scene3DFitAssembly
+
+```python
+Scene3DFitAssembly(assembly: 'str') -> None
+```
+
+## Scene3DFitParts
+
+```python
+Scene3DFitParts(parts: 'Sequence[str]') -> None
+```
+
+## Scene3DView2D
+
+```python
+Scene3DView2D(id: 'str', title: 'str', view_box: 'Sequence[float]', elements: 'Sequence[object]', subtitle: 'str | None' = None, camera: 'str | None' = None, callouts: 'Sequence[Scene3DCallout] | None' = None, title_block: 'Sequence[str] | None' = None) -> None
+```
+
+## Scene3DPolygon
+
+```python
+Scene3DPolygon(points: 'Sequence[Sequence[float]]', node: 'str | None' = None, follow: 'str | None' = None, style: 'Style | None' = None) -> None
+```
+
+## Scene3DPath
+
+```python
+Scene3DPath(subpaths: 'Sequence[Sequence[Sequence[float]]]', node: 'str | None' = None, follow: 'str | None' = None, style: 'Style | None' = None) -> None
+```
+
+## Scene3DCircle
+
+```python
+Scene3DCircle(center: 'Sequence[float]', r: 'float', node: 'str | None' = None, follow: 'str | None' = None, style: 'Style | None' = None) -> None
+```
+
+## Scene3DLine
+
+```python
+Scene3DLine(from_: 'Sequence[float]', to: 'Sequence[float]', node: 'str | None' = None, follow: 'str | None' = None, style: 'Style | None' = None) -> None
+```
+
+## Scene3DPolyline
+
+```python
+Scene3DPolyline(points: 'Sequence[Sequence[float]]', node: 'str | None' = None, follow: 'str | None' = None, style: 'Style | None' = None) -> None
+```
+
+## Scene3DGroup
+
+```python
+Scene3DGroup(children: 'Sequence[object]', node: 'str | None' = None, follow: 'str | None' = None, style: 'Style | None' = None) -> None
+```
+
+## Scene3DDimension
+
+```python
+Scene3DDimension(from_: 'Sequence[float]', to: 'Sequence[float]', text: 'str', text_at: 'Sequence[float] | None' = None, text_rotate_deg: 'float | None' = None, node: 'str | None' = None, follow: 'str | None' = None, style: 'Style | None' = None) -> None
+```
+
+## Scene3DArcDimension
+
+```python
+Scene3DArcDimension(center: 'Sequence[float]', radius: 'float', from_deg: 'float', to_deg: 'float', text: 'str', text_at: 'Sequence[float] | None' = None, node: 'str | None' = None, follow: 'str | None' = None, style: 'Style | None' = None) -> None
+```
+
+## Scene3DText
+
+```python
+Scene3DText(at: 'Sequence[float]', text: 'str', size: 'float | None' = None, anchor: 'Anchor | None' = None, weight: 'Weight | None' = None, rotate_deg: 'float | None' = None, bind: 'Bind | None' = None, node: 'str | None' = None, follow: 'str | None' = None, style: 'Style | None' = None) -> None
+```
+
+## Scene3DCallout
+
+```python
+Scene3DCallout(text: 'str', anchor: 'Sequence[float]', label: 'Sequence[float]', side: 'Side | None' = None, nodes: 'Sequence[str] | None' = None, sub: 'str | None' = None) -> None
+```
+
+## Scene3DCounterpart
+
+```python
+Scene3DCounterpart(part: 'str', view: 'str', nodes: 'Sequence[str]', role: 'Role | None' = None, note: 'str | None' = None) -> None
+```
+
+## Scene3DCounterpartMap
+
+```python
+Scene3DCounterpartMap(entries: 'Sequence[Scene3DCounterpart]') -> None
+```
+
+## ValidateScene3D
+
+```python
+ValidateScene3D(scene, node='node', timeout=60)
+```
+
+Scene3D builds a plain DiagramEngineScene3D record. ValidateScene3D returns validator errors and does not raise. See [scene3d](SCENE3D.md).
 
 ## Return values
 

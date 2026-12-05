@@ -34,6 +34,7 @@ SAME_NAME_PRODUCER = {
     "professional_editor_fixture", "publication_typed_compartments_fixture", "quiet_ports_fixture",
     "regional_layout", "resize_room", "section_completion11",
     "section_routes", "sections_professional10", "stencil_coverage_fixture",
+    "scene3d",
 }
 SPECIAL_PRODUCERS = {
     "content6": ROOT / "tools" / "prepare_qualification6.py",

@@ -23,6 +23,8 @@ import {reviewRoutes,separateEditableCaptions} from './route-review';
 import {separateChannels} from './channel-refinement';
 import {assertLayerEdit} from './desktop-layers';
 import {align,copyFragment,fail,fitContainers,fitLabels,group,pasteFragment,stringifyData,ungroup,validate,parseData} from './model';
+import {compileScene3D} from './scene3d/compile.js';
+import {validate as validateScene} from './scene3d/validate.js';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
  if(request.operation==='arrange'){
@@ -113,5 +115,11 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
   attachToRoute:request.attach_to_route,measurements:request.measurements,viewBox:request.view_box});
  else if(request.operation==='separateChannels')value=separateChannels(validate(request.document),request.ids);
  else if(request.operation==='export')value=await exportInterchange(request.document,request.format);
+ else if(request.operation==='validateScene3D')value=validateScene(request.scene);
+ else if(request.operation==='compileScene3D'){
+  const compiled=compileScene3D(request.scene);
+  if(!compiled.ok)fail('scene3d spec is invalid: '+JSON.stringify({errors:compiled.errors,warnings:compiled.warnings}));
+  value=compiled.html;
+ }
  else throw Error('Unknown native operation');process.stdout.write(stringifyData(value));
 }catch(e){process.stderr.write(String(e.message));process.exitCode=1;}

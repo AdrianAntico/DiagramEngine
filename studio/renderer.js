@@ -74,6 +74,34 @@ const diagnostic = error => {
   byId("workspace-alert").textContent = message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
 };
 const leafName = path => path.split(/[\\/]/).at(-1);
+let scene3dVisible = false, scene3dFrame = 0;
+function reportScene3DBounds() {
+  if (!scene3dVisible) return;
+  cancelAnimationFrame(scene3dFrame);
+  scene3dFrame = requestAnimationFrame(() => {
+    if (!scene3dVisible) return;
+    const rect = byId("visual-pane").getBoundingClientRect();
+    window.studio.scene3dBounds({
+      x: Math.round(rect.x), y: Math.round(rect.y),
+      width: Math.round(rect.width), height: Math.round(rect.height),
+    }).catch(() => {});
+  });
+}
+new ResizeObserver(() => reportScene3DBounds()).observe(byId("visual-pane"));
+window.addEventListener("resize", reportScene3DBounds);
+window.studio.onScene3DVisibility(visible => {
+  scene3dVisible = Boolean(visible);
+  byId("closeScene3D").hidden = !scene3dVisible;
+  if (scene3dVisible) reportScene3DBounds();
+});
+window.studio.onScene3DAlert(detail => {
+  if (!detail) {
+    byId("workspace-alert").textContent = "";
+    return;
+  }
+  byId("status").textContent = "";
+  byId("workspace-alert").textContent = [detail.message, detail.path, detail.code, detail.fix].filter(Boolean).join(" — ");
+});
 function showRecent(paths) {
   const labels = paths.map(path => leafName(path));
   byId("recent").replaceChildren(new Option("Choose a project", ""), ...paths.map((path, index) => {
@@ -348,6 +376,12 @@ async function projectAction(name, recentPath) {
     if (exporting) status("Choose where to export the diagram.");
     const args = building ? [name === "review-build"] : name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
     const done = await window.studio[building ? "build" : name](...args);
+    if (opening && done === "scene3d") {
+      status("3D scene open. The current diagram stays loaded.");
+      const request = ++recentRequest;
+      const paths = await window.studio.recent();
+      if (request === recentRequest) showRecent(paths);
+    }
     if (exporting) {
       status(done ? "Diagram exported." : "Export cancelled.");
       if (done?.warning) byId("workspace-alert").textContent = done.warning;
@@ -403,8 +437,31 @@ const showShortcuts = () => {
   if (!document.querySelector("dialog[open]") && !projectActionPending) shortcuts.showModal();
 };
 byId("shortcuts").onclick = showShortcuts;
+async function openScene3D() {
+  if (projectActionPending || historyPending || document.querySelector("dialog[open]")) return;
+  try {
+    byId("workspace-alert").textContent = "";
+    const done = await window.studio.openScene3D();
+    if (done === "scene3d") {
+      status("3D scene open. The current diagram stays loaded.");
+      const request = ++recentRequest;
+      const paths = await window.studio.recent();
+      if (request === recentRequest) showRecent(paths);
+    } else if (!done) status("Open cancelled.");
+  } catch (error) { diagnostic(error); }
+}
+async function closeScene3D() {
+  try {
+    await window.studio.closeScene3D();
+    status("3D view closed.");
+  } catch (error) { diagnostic(error); }
+}
+byId("openScene3D").onclick = () => { void openScene3D(); };
+byId("closeScene3D").onclick = () => { void closeScene3D(); };
 window.studio.onCommand(name => {
   if (name === "shortcuts") showShortcuts();
+  else if (name === "openScene3D") void openScene3D();
+  else if (name === "closeScene3D") void closeScene3D();
   else void projectAction(name);
 });
 byId("recent").onchange = event => {
@@ -2662,7 +2719,7 @@ Promise.all([window.studio.workspacePreferences(), window.studio.state()]).then(
   const fresh = !state.file && !state.dirty;
   const preferences = fresh && !initial.dock ? {...initial, dock:"closed"} : initial;
   bindWorkspace({workspace: byId("workspace"), diagram: mount, buttons: document.querySelectorAll("button[data-mode]"),
-    editor, initial: preferences, onModeChange:refreshWorkspaceActions,
+    editor, initial: preferences, onModeChange: () => { refreshWorkspaceActions(); reportScene3DBounds(); },
     persist: value => window.studio.saveWorkspacePreferences(value).catch(diagnostic)});
   await receive(state);
   if (fresh && !projectActionPending && mount.diagramEngine.Save().nodes.length) await fitOpenedCanvas(true);

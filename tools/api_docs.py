@@ -23,7 +23,8 @@ for name,signature in de.Discover().items():
     if name=='TypographyParams':lines+=['Set a font scale and optional families for headings, body labels and annotations. See [design systems](DESIGN-SYSTEMS.md).','']
     if name=='DesignSpacingParams':lines+=['Supply optional native gaps and group allowances for explicit arrangement. See [design systems](DESIGN-SYSTEMS.md).','']
     if name=='Restyle':lines+=['Combine native themes and role styles with optional typography and spacing. Restyle preserves native geometry, topology, labels, ports and metadata. See [design systems](DESIGN-SYSTEMS.md).','']
-    if name=='Export':lines+=['Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md).','']
+    if name=='Export':lines+=['Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md). A DiagramEngineScene3D record exports offline HTML only.','']
+    if name in ('Scene3D','ValidateScene3D'):lines+=['Scene3D builds a plain DiagramEngineScene3D record. ValidateScene3D returns validator errors and does not raise. See [scene3d](SCENE3D.md).','']
     if name in schema['params']:
         lines+=['| Field | Type | Default | Choices / bounds |','|---|---|---|---|']
         for k,v in schema['params'][name].items():

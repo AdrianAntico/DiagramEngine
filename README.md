@@ -502,6 +502,8 @@ Runnable complete examples: [Python architecture](examples/architecture.py), [R 
 
 `Discover()` lists actual installed signatures. The [API reference](docs/API.md), native R help and Python signatures expose explicit arguments and valid shape/routing choices. [AGENTS.md](AGENTS.md) and the focused [diagram-authoring skill](skills/diagram-authoring/SKILL.md) support agent workflows.
 
+`Scene3D` is an interactive WebGL2 drill-down record, separate from native diagrams and from `ProjectScene`. See [scene3d](docs/SCENE3D.md).
+
 ## Embedding and design
 
 Load Assets once and embed multiple Render fragments with `assets=False` / `assets=FALSE`. Each mount has independent state, selection, history and a retained React Flow instance. The component exposes targeted revision-checked Update and change events. [See the full embedding contract](docs/CONTRACT.md).

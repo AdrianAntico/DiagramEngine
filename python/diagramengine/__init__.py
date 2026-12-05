@@ -422,6 +422,8 @@ def Rename(document,target,new_id,kind='node'):
                 track["target"] = new_id
     return _validate(d)
 def _native_json(value):
+    if isinstance(value, dict) and value.get('format') == 'DiagramEngineScene3D':
+        return scene3d_canonical_json(value)
     return json.dumps(value,ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n'
 
 def Save(document,path):
@@ -490,6 +492,10 @@ def DiagramDocument(pages, title="Untitled document"):
 
 def Open(source):
     value = source if type(source) is dict else _read_native(source)
+    if type(value) is dict and value.get("format") == "DiagramEngineScene3D":
+        if value.get("version") != 1:
+            _fail("Unsupported DiagramEngine scene3d")
+        return deepcopy(value)
     if type(value) is dict and value.get("format") == "DiagramEngineComposition":
         return _open_composition(value)
     if type(value) is dict and value.get("format") == "DiagramEngineDocument":
@@ -512,6 +518,7 @@ def _literal(v,language):
 def Code(document,language='python',mode='concise'):
     """Generate executable public constructors; concise omits equal defaults, complete lists all fields."""
     d=Open(document)
+    if d.get("format")=="DiagramEngineScene3D":_fail("Code does not regenerate scene3d constructors yet; use the Scene3D constructors and Save")
     if d["format"]=="DiagramEngineComposition":_fail("Use Save for compositions and Code for the contained diagram")
     if language not in ('python','r'):_fail('Code language is python or r')
     if mode not in ('concise','complete'):_fail('Code mode is concise or complete')
@@ -607,6 +614,7 @@ def Render(document,assets=True,mode="author"):
     if mode not in ("author","reader"):_fail("mode must be author or reader")
     if type(assets) is not bool:_fail('assets must be boolean')
     value=Open(document)
+    if value.get("format")=="DiagramEngineScene3D":_fail("Render does not embed scene3d; Export HTML for the WebGL2 view")
     if value["format"]=="DiagramEngineComposition":return _render_composition(value,assets,mode)
     return _render_native(value,assets,mode)
 
@@ -628,6 +636,11 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFr
     d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
     if mode!='author' and fmt!='html':_fail('mode applies only to HTML presentation; native/code exports preserve the canonical document')
     if fmt=='json':return Save(d,path)
+    if d.get('format')=='DiagramEngineScene3D':
+        if fmt!='html':_fail('Scene3D exports offline HTML only')
+        raw=_kernel({'operation':'compileScene3D','scene':d},node,timeout)
+        Path(path).write_text(raw,encoding='utf8',newline='\n')
+        return str(path)
     if d['format']=='DiagramEngineComposition':
         if fmt!='html':_fail('Analytical compositions export HTML or JSON. Export the contained diagram separately for static or editable output')
         Path(path).write_text(_composition_html(d,mode),encoding='utf8')
@@ -1041,6 +1054,11 @@ from .motion import (CamLift, MotionClock, MotionPlaybackSegment, MotionExposure
                      MotionExpression, MotionKeyframe, MotionSignal, MotionTimeline, MotionTrack,
                      MotionVariable, PrismaticJoint, RevoluteJoint, SampleMotionSignal, SliderCrank,
                      WithMotion, motion_exports)
+from .scene3d import SCENE3D_NAMES, scene3d_canonical_json
+from . import scene3d as _scene3d
+for _scene3d_name in SCENE3D_NAMES:
+    globals()[_scene3d_name] = getattr(_scene3d, _scene3d_name)
+del _scene3d_name
 
 
 def Discover(operation=None):
@@ -1049,11 +1067,13 @@ def Discover(operation=None):
         globals()['AddToSlide'] = AddToSlide
     names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','PublicationEditorialParams','ComposePublication','RefreshPublication','ExportPublicationReview','SourceIndex','SourceDecompositionParams','DecomposeSource','SourceWorkspace','ComposeSourcePublication','SourceDeliveryParams','SelectSourcePublication','PublishSource','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','RenderPreview','ComparePreviews','ExploreLayouts','InspectPreview','ExportReviewedDiagram','Assets','Export','Group','Ungroup','Align','Arrange','ArrangeForFrame','FitLabels','FitContainers','ReviewRoutes','SeparateCaptions','SeparateChannels','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies','DependencyView','ImportPythonSource','ImportJavaScriptSource','ImportPythonProject','ImportRPackageSource','ImportPDFNavigation','ImportOpenAPI','ImportSQLiteSchema','ImportCompose','ImportKubernetes','ImportGitHubWorkflow','ImportNpmLock','ImportGoModule','ReconstructRaster']
     names.extend(motion_exports)
+    names.extend(SCENE3D_NAMES)
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
 __all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','PublicationEditorialParams','ComposePublication','RefreshPublication','ExportPublicationReview','SourceIndex','SourceDecompositionParams','DecomposeSource','SourceWorkspace','ComposeSourcePublication','SourceDeliveryParams','SelectSourcePublication','PublishSource','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','RenderPreview','ComparePreviews','ExploreLayouts','InspectPreview','ExportReviewedDiagram','Assets','Export','Group','Ungroup','Align','Arrange','ArrangeForFrame','FitLabels','FitContainers','ReviewRoutes','SeparateCaptions','SeparateChannels','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies','DependencyView','ImportPythonSource','ImportJavaScriptSource','ImportPythonProject','ImportRPackageSource','ImportPDFNavigation','ImportOpenAPI','ImportSQLiteSchema','ImportCompose','ImportKubernetes','ImportGitHubWorkflow','ImportNpmLock','ImportGoModule','ReconstructRaster','Discover']
 
 __all__.extend(motion_exports)
+__all__.extend(SCENE3D_NAMES)
 
 # Semantic kinds add explicit, bounded structural meaning; no workflow execution.
 def _semantic_node(n):

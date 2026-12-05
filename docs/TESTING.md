@@ -32,3 +32,32 @@ node studio/verify-edit-source.cjs PORTABLE EVIDENCE NATIVE_FIXTURE
 ```
 
 The browser verifier uses one hidden Electron window, typed node identities 1 and "1", checked-field editing, Undo/Redo, source conflicts, selection changes and equivalent Open. Use the authored-handoff fixture from `examples/slide-process.py`. The [Office verifier](POWERPOINT.md#hidden-native-office-edit-and-reopen-check) runs the actual installed application without presentation windows and writes copies to a new evidence directory.
+
+## Scene3D
+
+The scene3d fixtures are the byte-identical `Save` output of `examples/scene3d-fourbar.py`, `examples/scene3d-single.py`, and `examples/scene3d-ls1.py`. The matching R examples write the same bytes. SHA-256 is of the file bytes, including the trailing newline.
+
+| Fixture | SHA-256 |
+| --- | --- |
+| tests/fixtures/scene3d/fourbar.scene3d.json | 8d7b6a0d6933e60c8c97b02a6b8cc85d83f0ada83200887548cfba7c39d7e4a8 |
+| tests/fixtures/scene3d/single.scene3d.json | 794125c50716200ff99a97e71ec79c9ed292aa57eeaf5b77140f41dada3d73ff |
+| tests/fixtures/scene3d/ls1.scene3d.json | 0685cf8e7d64294f9e81e5436643f9946dba8d1beeeb7d613b5c8f79a6acdf64 |
+
+Run the kernel and browser suites from the repository root after `npm run build`. They call `inst/assets/kernel.mjs` and a real Chromium WebGL2 context. Screenshots and the JSON summary go to an evidence directory outside the checkout. Set `DIAGRAMENGINE_PLAYWRIGHT` to the Playwright driver package already used by `python/diagramengine/preview.py` when `playwright` is not installed in Node. Do not add a Playwright or puppeteer dependency. A headless machine without a GPU may pass `--use-angle=swiftshader --enable-unsafe-swiftshader` from the harness only. That flag is not part of Diagram Studio. On this Windows host those timings are software rendering.
+
+```powershell
+node tools/run_scene3d_checks.mjs $env:TEMP\scene3d-evidence
+node tests/scene3d_validator.mjs
+node tests/scene3d_verify_ls1.mjs $env:TEMP\scene3d-evidence
+node tests/scene3d_verify_fourbar.mjs $env:TEMP\scene3d-evidence
+node tests/scene3d_verify_generic.mjs $env:TEMP\scene3d-evidence
+node tests/scene3d_smoke.mjs
+```
+
+`studio/verify-scene3d.cjs` launches the source Studio (Electron from `studio/node_modules`) with a private temporary profile. It opens each fixture from the file path and from Recent, checks a non-blank WebGL2 canvas, runs one drill-down of each kind, accepts a compiled HTML file, rejects a tampered hash and a non-DiagramEngine HTML file, reloads a valid edit while keeping camera and selection, keeps the last good render when an edit is invalid, and confirms the open project is unchanged after `Close 3D view`. It does not launch the frozen Windows executable.
+
+```powershell
+node studio/verify-scene3d.cjs $env:TEMP\scene3d-studio-evidence
+```
+
+The R driver `tests/scene3d.R` is registered as a same-name producer (`tests/scene3d.py`) in `tools/run_r_regressions.py`. Pytest covers `tests/test_scene3d.py`, including the snippets in [scene3d](SCENE3D.md).
