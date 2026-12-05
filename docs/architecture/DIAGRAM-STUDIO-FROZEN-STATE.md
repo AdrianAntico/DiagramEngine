@@ -80,6 +80,6 @@ On 2026-11-29 Adrian Antico, the repository owner, authorized this change with: 
 
 Four decisions are settled. The view is not editable in Studio. Authoring happens through the Scene3D constructors and Save. The only scene export is offline HTML. There is no PPTX, SVG, or PDF of a scene. There is no projection of a scene into a native 2D diagram. The `DiagramEngineScene3D` record is separate from `ProjectScene`.
 
-The implementation base is `c64f488363c94c2017d6fe3dfb550b50e0fb5aa8`. The landed commit and tree are recorded in the follow-up note below once that commit exists. A commit cannot contain its own SHA.
+The implementation base is `c64f488363c94c2017d6fe3dfb550b50e0fb5aa8`. The scene3d implementation commit is `ae840eaf30e1754ce46fd64dc7c3342803eab9ea` and its tree is `40bd846ed758cce0da1b58de3fd50569fda78f96`.
 
 The tag `diagram-studio-frozen-2026-11-22`, its release, the installed Windows application, and the shortcuts are unchanged. The updated Studio exists as source only until a Windows successor is built and published under a new identity on a Windows machine, following the resumption protocol above. That successor build is an open follow-up. It is the first follow-up.
