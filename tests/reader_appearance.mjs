@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {parseSnapshot, immutableSnapshot, update, projectionKey} from '../js/model';
+
+const original=parseSnapshot(readFileSync(process.argv[2],'utf8'));
+const graph=immutableSnapshot(original);
+const theme={...graph.ThemeParams,mode:'ink',accent:'#334455'};
+const nodes=structuredClone(graph.nodes),edges=structuredClone(graph.edges);
+nodes[0].NodeStyleParams.fill='#445566';
+edges[0].EdgeStyleParams.color='#778899';
+const patch={ThemeParams:theme,nodes,edges};
+const next=update(graph,patch);
+assert.deepEqual(next,immutableSnapshot({...structuredClone(graph),...structuredClone(patch)}));
+assert.equal(next.nodes[1],graph.nodes[1]);
+assert.equal(next.nodes[0].NodeParams,graph.nodes[0].NodeParams);
+assert.equal(projectionKey(next.nodes),projectionKey(graph.nodes));
+assert.equal(projectionKey(next.edges),projectionKey(graph.edges));
+assert.equal(update(next,patch),next);
+nodes[0].NodeStyleParams.fill='#000000';
+assert.equal(next.nodes[0].NodeStyleParams.fill,'#445566');
+const group=next.nodes.findIndex(n=>n.NodeParams.shape==='group');
+assert.ok(group>=0);
+const headers=structuredClone(next.nodes);
+headers[group].NodeStyleParams.font_size+=4;
+assert.notEqual(projectionKey(update(next,{ThemeParams:theme,nodes:headers}).nodes),projectionKey(next.nodes));
+const legacy=structuredClone(next.nodes);
+delete legacy[0].NodeStyleParams.glow_color;
+assert.deepEqual(update(next,{ThemeParams:theme,nodes:legacy}),immutableSnapshot({...structuredClone(next),nodes:structuredClone(legacy)}));
+const bad=structuredClone(next.edges);
+bad[0].target='missing-node';
+assert.throws(()=>update(next,{ThemeParams:theme,edges:bad}),/Dangling/);
+assert.throws(()=>update(next,{ThemeParams:{mode:'ink'}}),/complete/);
+

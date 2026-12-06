@@ -266,9 +266,60 @@ export function moveOwnedNodes(doc,positions){
  return next;
 }
 
+// A report can submit complete record arrays when only inherited styles changed.
+// Certify only style records after proving that all other fields and their order
+// match the retained document. Structural edits use normal graph validation.
+function updateReaderAppearance(doc,values){
+ if(!Object.hasOwn(values,'ThemeParams')||Object.keys(values).some(k=>!['ThemeParams','nodes','edges'].includes(k)))return null;
+ const theme=values.ThemeParams;
+ record(theme,'ThemeParams');
+ let length=wireLengths.get(doc);
+ const next={...doc};
+ function replace(prior,value){
+  length+=JSON.stringify(value).length-JSON.stringify(prior).length;
+  return freezeOwned(detachOwned(value,prior));
+ }
+ if(!equalNative(theme,doc.ThemeParams))next.ThemeParams=replace(doc.ThemeParams,theme);
+ for(const [collection,style] of [['nodes','NodeStyleParams'],['edges','EdgeStyleParams']]){
+  if(!Object.hasOwn(values,collection))continue;
+  const supplied=values[collection],original=doc[collection];
+  if(!Array.isArray(supplied)||supplied.length!==original.length)return null;
+  let items,headerChanged=false;
+  for(let i=0;i<original.length;i++){
+   const prior=original[i],item=supplied[i];
+   if(!item||typeof item!=='object'||Array.isArray(item))return null;
+   const keys=Object.keys(prior),fields=Object.keys(item);
+   if(keys.length!==fields.length||keys.some((k,j)=>k!==fields[j]||(k!==style&&!equalNative(item[k],prior[k]))))return null;
+   if(equalNative(item[style],prior[style]))continue;
+   // Legacy style records are completed by the general validation path.
+   if(!item[style]||visualFields[style].some(k=>!Object.hasOwn(item[style],k)))return null;
+   record(item[style],style);
+   const updated=replace(prior[style],item[style]);
+   if(!items)items=original.slice();
+   items[i]=freezeOwned({...prior,[style]:updated});
+   (collection==='nodes'?ownedNodes:ownedEdges).add(items[i]);
+   if(collection==='nodes'&&prior.NodeParams.shape==='group'&&
+      ['font_family','font_size','font_weight'].some(k=>updated[k]!==prior[style][k]))headerChanged=true;
+  }
+  if(items){
+   if(!headerChanged)projectionKeys.set(items,projectionKey(original));
+   if(collection==='nodes')nodeOrderKeys.set(items,nodeOrderKey(original));
+   next[collection]=items;
+  }
+ }
+ if(length>maxWireLength)fail('Native graph size limit');
+ if(next.ThemeParams===doc.ThemeParams&&next.nodes===doc.nodes&&next.edges===doc.edges)return doc;
+ const result=freezeOwned(next);
+ ownedDocuments.add(result);wireLengths.set(result,length);
+ return result;
+}
+
 export function update(d,patch){d=validate(d);if(!patch||typeof patch!=='object'||Array.isArray(patch))fail('Update requires a plain JSON object');data(patch);const retained=ownedDocuments.has(d),next=retained?{...d}:clone(d),{target=null,kind='node',...values}=patch;if(!['node','edge'].includes(kind))fail('kind must be node or edge');
  if(target!==null){const collection=kind+'s',items=d[collection],index=items?.findIndex(n=>same(n.id,target))??-1;if(index<0)fail('Unknown target');const fields=Object.keys(values),style=kind==='node'?'NodeStyleParams':'EdgeStyleParams';if(retained&&fields.length&&fields.every(k=>k==='label'||k===style))return updateOwnedPresentation(d,collection,[[index,values]]);if(retained){next[collection]=items.slice();next[collection][index]={...items[index]};}const n=next[collection][index];const allowed=kind==='node'?['label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata']:['label','EdgeParams','EdgeStyleParams','source_id','target_id','metadata'];if(!Object.keys(values).length||Object.keys(values).some(k=>!allowed.includes(k)))fail('Unsupported targeted property');for(const [k,v]of Object.entries(values))n[k==='source_id'?'source':k==='target_id'?'target':k]=clone(v);}
- else for(const [k,v]of Object.entries(values)){if(!['nodes','edges','title','metadata','ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].includes(k))fail('Unknown diagram property');next[k]=clone(v);}
+ else {
+  if(retained){const appearance=updateReaderAppearance(d,values);if(appearance)return appearance;}
+  for(const [k,v]of Object.entries(values)){if(!['nodes','edges','title','metadata','ThemeParams','LayoutParams','EditorParams','InteractionParams','ViewportParams'].includes(k))fail('Unknown diagram property');next[k]=clone(v);}
+ }
  // Host replay can supply the whole diagram for a single edit. Reconcile with
  // the retained revision before freezing so Undo shares unchanged native records.
  return retained?immutableSnapshot(next,d):validate(next);
