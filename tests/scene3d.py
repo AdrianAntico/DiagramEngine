@@ -267,7 +267,11 @@ def _expect_code_error(scene, fragment):
 
 
 def code_roundtrips(dest_dir):
-    """Build, Code(), run in a fresh session, Save. Bytes match within and across languages."""
+    """Build, Code(), run in a fresh session, Save. Bytes match within and across languages.
+
+    The floor is 40 in R and Python: nine named suites plus the coverage scene,
+    each language, each mode. The suites share three fixture files.
+    """
     from diagramengine import Code, Open, Save
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)

@@ -78,7 +78,10 @@ raised <- tryCatch({ Export(invalid, out); FALSE }, error = function(e) TRUE)
 if (!isTRUE(raised) || file.exists(out)) stop("invalid Export did not refuse without writing", call. = FALSE)
 cat("PASS Export of an invalid scene raises and writes nothing\n")
 
-# Nine named suites share the three fixtures. Cache the fresh-session Save by file.
+# Nine named suites share the three fixtures. The coverage scene adds the four
+# constructor arguments those fixtures omit. Both hosts count the same 40
+# round-trips: nine suites and the coverage scene, in R and Python, concise
+# and complete. Cache the fresh-session Save by file.
 code_suites <- list(
   list("ls1", "ls1"), list("four-bar", "fourbar"), list("single-cylinder", "single"),
   list("generic-ls1", "ls1"), list("generic-fourbar", "fourbar"), list("generic-single", "single"),
@@ -118,7 +121,93 @@ for (suite in code_suites) {
     }
   }
 }
-if (!identical(code_count, 36L)) stop(paste("scene3d Code round-trip count", code_count), call. = FALSE)
+coverage_scene <- function() {
+  paint <- list(
+    material = "steel",
+    transform = Scene3DTransformParams(translate = c(1, 0, 0), rotate_deg = c(0, 90, 0), scale = c(1, 2, 1)),
+    glow = "power", segments = 12)
+  geometry <- list(
+    Scene3DBox(c(0, 0, 0), c(1, 1, 1), material = paint$material, transform = paint$transform, glow = paint$glow, segments = paint$segments),
+    Scene3DCylinder(2, 0, 10, center = c(0, 0), caps = TRUE, material = paint$material, transform = paint$transform, glow = paint$glow, segments = paint$segments),
+    Scene3DTube(1, 2, 0, 5, material = paint$material, transform = paint$transform, glow = paint$glow, segments = paint$segments),
+    Scene3DRoundedBox(c(4, 4, 4), 0.5, center = c(0, 0, 0), material = paint$material, transform = paint$transform, glow = paint$glow, segments = paint$segments),
+    Scene3DTorus(8, 1, z = 2, material = paint$material, transform = paint$transform, glow = paint$glow, segments = paint$segments),
+    Scene3DExtrude(list(c(0, 0), c(1, 0), c(0, 1)), 0, 2, smooth_deg = 30, material = paint$material, transform = paint$transform, glow = paint$glow, segments = paint$segments),
+    Scene3DHullExtrude(list(c(0, 0, 1), c(0, 4, 1)), 0, 2, material = paint$material, transform = paint$transform, glow = paint$glow, segments = paint$segments),
+    Scene3DLathe(list(c(1, 0), c(2, 3), c(1, 6)), material = paint$material, transform = paint$transform, glow = paint$glow, segments = paint$segments),
+    Scene3DCrankThrow(0, 20, 5, 10, 4, 12, 18, 0, counterweight_span_deg = 90, material = paint$material, transform = paint$transform, glow = paint$glow, segments = paint$segments),
+    Scene3DMesh("parts/carb.glb", "glb", c(0, 0, 0), c(10, 10, 10), material = paint$material, transform = paint$transform, glow = paint$glow, segments = paint$segments))
+  elements <- list(
+    Scene3DPolygon(list(c(0, 0), c(1, 0), c(0, 1)), node = "n1", follow = "box", style = "hatchA"),
+    Scene3DPath(list(list(c(0, 0), c(2, 0), c(1, 1)), list(c(3, 3), c(4, 3), c(3, 4))), style = "outline"),
+    Scene3DCircle(c(5, 5), 1, style = "thin"),
+    Scene3DLine(from_ = c(0, 0), to = c(1, 1), style = "center"),
+    Scene3DPolyline(list(c(0, 0), c(1, 2)), style = "bold"),
+    Scene3DGroup(list(Scene3DCircle(c(0, 0), 0.5)), style = "fill"),
+    Scene3DDimension(from_ = c(0, 0), to = c(10, 0), text = "10", text_at = c(5, 1), text_rotate_deg = 15, style = "solid"),
+    Scene3DArcDimension(c(0, 0), 4, 0, 90, "90", text_at = c(1, 1), style = "moving"),
+    Scene3DText(c(2, 2), "angle", size = 3, anchor = "middle", weight = 700, rotate_deg = 10, bind = "angle", style = "fluid"))
+  Scene3D(
+    Scene3DMetaParams("coverage", "Coverage", "cm", subtitle = "all fields", theme = "light", description = "every constructor", xray = FALSE),
+    list(steel = Scene3DMaterialParams("#9da3ab", 0.3, 40, 0.5), "cast-iron" = Scene3DMaterialParams("#555555")),
+    list(Scene3DAssembly("root", "Root"), Scene3DAssembly("sub", "Sub", "root", TRUE)),
+    list(
+      Scene3DPart("box", "Box", "sub", "steel", geometry, kind = "sample", description = "covers fields",
+        specs = list(Scene3DSpec("Bore", 68, "mm", "measured"), Scene3DSpec("Note", "cast")),
+        explode = c(1, 0, 0), explode_label = "Box",
+        drill_down = list(
+          Scene3DDrillSection("front", "Section", "cut"),
+          Scene3DDrillExploded("sub", "home", "Exploded", "spread"),
+          Scene3DDrillFocus("home", "Focus", "close")),
+        ghost = TRUE),
+      Scene3DPart("rod", "Rod", "sub", "steel", list(Scene3DCylinder(1, 0, 4))),
+      Scene3DPart("piston", "Piston", "sub", "steel", list(Scene3DCylinder(2, 0, 3))),
+      Scene3DPart("crank", "Crank", "sub", "steel", list(Scene3DBox(c(0, 0, 0), c(1, 1, 1)))),
+      Scene3DPart("coupler", "Coupler", "sub", "steel", list(Scene3DBox(c(0, 0, 0), c(1, 1, 1)))),
+      Scene3DPart("rocker", "Rocker", "sub", "cast-iron", list(Scene3DBox(c(0, 0, 0), c(1, 1, 1))))),
+    list(
+      home = Scene3DCamera(az_deg = 10, el_deg = 20, fit = "all", zoom = 1.5, target = c(0, 1, 2), distance = 300),
+      asm = Scene3DCamera(fit = Scene3DFitAssembly("sub")),
+      picked = Scene3DCamera(fit = Scene3DFitParts(c("box", "rod")))),
+    kinematics = Scene3DKinematics(
+      list(
+        Scene3DRevolute("spin", "box", origin = c(0, 0), ratio = 2, phase_deg = 15, direction = "cw"),
+        Scene3DSliderCrank("slide", "spin", "rod", "piston", 20, 80, 345, 0, z = 5, cylinder = 1),
+        Scene3DFourBar("link", list(c(0, 0), c(200, 0)), 60, 180, 140, "crank", "coupler", "rocker", phase_deg = 15, direction = "ccw", branch = -1, z = 3)),
+      rpm = 60, rate = 0.5, cycle_deg = 720, playing = FALSE, rpm_range = c(10, 100),
+      firing = Scene3DFiring(1, TRUE)),
+    views2d = list(Scene3DView2D("front", "Front", c(0, 0, 100, 80), elements, subtitle = "sheet", camera = "home",
+      callouts = list(Scene3DCallout("note", c(0, 0), c(5, 5), side = "left", nodes = "n1", sub = "sub")),
+      title_block = c("A", "B"))),
+    counterpart_map = Scene3DCounterpartMap(list(Scene3DCounterpart("box", "front", "n1", role = "section", note = "note"))),
+    floor = Scene3DFloor(0, 10, TRUE))
+}
+scene <- coverage_scene()
+oracle_path <- file.path(td, "coverage.scene3d.json")
+Save(scene, oracle_path)
+oracle <- readBin(oracle_path, "raw", file.info(oracle_path)$size)
+for (language in c("python", "r")) {
+  for (mode in c("concise", "complete")) {
+    source <- Code(scene, language, mode)
+    out <- file.path(td, paste0("coverage-", language, "-", mode, ".json"))
+    quoted <- gsub("\\", "/", out, fixed = TRUE)
+    stem <- paste("coverage", language, mode, sep = "-")
+    if (identical(language, "python")) {
+      script <- file.path(td, paste0(stem, ".py"))
+      cat(source, "Save(scene, r'", quoted, "')\n", file = script, sep = "")
+      status <- if (nzchar(py)) system2(py, shQuote(script)) else system2("py", c("-3", shQuote(script)))
+    } else {
+      script <- file.path(td, paste0(stem, ".R"))
+      cat(source, 'Save(scene, "', quoted, '")\n', file = script, sep = "")
+      status <- system2(rscript_bin, c("--vanilla", shQuote(script)))
+    }
+    if (!identical(as.integer(status), 0L)) stop(paste("generated", language, mode, "failed for coverage"), call. = FALSE)
+    got <- readBin(out, "raw", file.info(out)$size)
+    if (!identical(got, oracle)) stop(paste("coverage", language, mode, "Code round-trip is not the original Save"), call. = FALSE)
+    code_count <- code_count + 1L
+  }
+}
+if (!identical(code_count, 40L)) stop(paste("scene3d Code round-trip count", code_count), call. = FALSE)
 cat("PASS scene3d Code round-trip", code_count, "\n")
 
 fourbar <- file.path(root, "tests", "fixtures", "scene3d", "fourbar.scene3d.json")
