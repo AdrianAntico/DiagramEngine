@@ -10,7 +10,7 @@ void main(){ vec4 w = uM*vec4(aP,1.0); vW = w.xyz; vN = mat3(uM)*aN; gl_Position
 const FS = `#version 300 es
 precision highp float;
 in vec3 vN; in vec3 vW; out vec4 o;
-uniform vec3 uCam, uAlb, uEmis, uGhostC, uSky, uGnd; uniform float uMetal, uShin, uSpec, uAlpha, uGhost; uniform vec4 uTint;
+uniform vec3 uCam, uAlb, uEmis, uGhostC, uSky, uGnd; uniform float uMetal, uShin, uSpec, uAlpha, uGhost, uReserve; uniform vec4 uTint;
 vec3 env(vec3 r){ vec3 c = mix(uGnd, uSky, smoothstep(-0.35, 0.65, r.y));
   c += 2.2*smoothstep(0.80, 0.97, dot(r, normalize(vec3(-0.45, 0.80, 0.40))));
   c += 0.9*smoothstep(0.86, 0.99, dot(r, normalize(vec3(0.85, 0.25, -0.45))));
@@ -27,7 +27,9 @@ void main(){
            + env(reflect(-Vd, N)) * mix(f0, vec3(1.0), fr) * (0.25 + 0.55*uMetal) + sp*vec3(1.0);
   col += uEmis;
   float a = 1.0;
-  if(uGhost > 0.5){ float rim = pow(1.0 - ndv, 2.2); col = mix(uGhostC, col, 0.35) + rim*uGhostC*0.6; a = clamp(uAlpha*(0.45 + 2.2*rim), 0.0, 0.92); }
+  if(uReserve > 1.5){ col = uAlb; a = 0.92 * clamp(uAlpha, 0.0, 1.0); }
+  else if(uReserve > 0.5){ a = 0.24 * clamp(uAlpha, 0.0, 1.0); }
+  else if(uGhost > 0.5){ float rim = pow(1.0 - ndv, 2.2); col = mix(uGhostC, col, 0.35) + rim*uGhostC*0.6; a = clamp(uAlpha*(0.45 + 2.2*rim), 0.0, 0.92); }
   col = mix(col, uTint.rgb, uTint.a);
   col = col*(2.51*col + 0.03)/(col*(2.43*col + 0.59) + 0.14);
   o = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0/2.2)), a); }`;

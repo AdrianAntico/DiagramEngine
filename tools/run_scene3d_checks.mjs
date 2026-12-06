@@ -1,4 +1,4 @@
-// Run the scene3d validator, ls1, fourbar, generic and smoke suites. Write
+// Run the scene3d validator, ls1, fourbar, generic, smoke and mesh-reserve suites. Write
 // {checks:[{name, passed, total, exit}]} into the evidence directory.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -15,6 +15,7 @@ const suites = [
   ['fourbar', 'scene3d_verify_fourbar.mjs'],
   ['generic', 'scene3d_verify_generic.mjs'],
   ['smoke', 'scene3d_smoke.mjs'],
+  ['mesh', 'scene3d_mesh_reserve.mjs'],
 ];
 const checks = [];
 let failed = false;

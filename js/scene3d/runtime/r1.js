@@ -119,6 +119,16 @@ function webProfile(phiDeg, thr, webR, cwR, spanDeg) { const ph = phiDeg * DEG, 
   circle(d[0] * thr, d[1] * thr, webR, 28).forEach(p => pts.push(p)); circle(0, 0, webR * 1.12, 28).forEach(p => pts.push(p));
   if (cwR > webR) { const base = Math.atan2(-d[1], -d[0]), sp = (spanDeg || 124) / 2 * DEG; circle(0, 0, cwR, 22, base - sp, base + sp).forEach(p => pts.push(p)); }
   return hull(pts); }
+function meshEdges(g, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+  const span = Math.max(dx, dy, dz, 1e-6), thin = Math.max(Math.min(dx, dy, dz), 1e-6);
+  const h = Math.min(span * 0.02, thin * 0.12) * 0.5;
+  const c = [[a[0], a[1], a[2]], [b[0], a[1], a[2]], [b[0], b[1], a[2]], [a[0], b[1], a[2]],
+    [a[0], a[1], b[2]], [b[0], a[1], b[2]], [b[0], b[1], b[2]], [a[0], b[1], b[2]]];
+  for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) {
+    const p = c[i], q = c[j], mn = [0, 1, 2].map(k => Math.min(p[k], q[k]) - h), mx = [0, 1, 2].map(k => Math.max(p[k], q[k]) + h);
+    box(g, mn[0], mn[1], mn[2], mx[0], mx[1], mx[2]); }
+  return g; }
 function buildPrim(g, P, seg) { const S_ = seg || P.segments || 40;
   switch (P.type) {
     case 'box': return box(g, P.min[0], P.min[1], P.min[2], P.max[0], P.max[1], P.max[2]);

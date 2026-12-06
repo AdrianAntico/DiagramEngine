@@ -119,6 +119,16 @@ function webProfile(phiDeg, thr, webR, cwR, spanDeg) { const ph = phiDeg * DEG, 
   circle(d[0] * thr, d[1] * thr, webR, 28).forEach(p => pts.push(p)); circle(0, 0, webR * 1.12, 28).forEach(p => pts.push(p));
   if (cwR > webR) { const base = Math.atan2(-d[1], -d[0]), sp = (spanDeg || 124) / 2 * DEG; circle(0, 0, cwR, 22, base - sp, base + sp).forEach(p => pts.push(p)); }
   return hull(pts); }
+function meshEdges(g, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+  const span = Math.max(dx, dy, dz, 1e-6), thin = Math.max(Math.min(dx, dy, dz), 1e-6);
+  const h = Math.min(span * 0.02, thin * 0.12) * 0.5;
+  const c = [[a[0], a[1], a[2]], [b[0], a[1], a[2]], [b[0], b[1], a[2]], [a[0], b[1], a[2]],
+    [a[0], a[1], b[2]], [b[0], a[1], b[2]], [b[0], b[1], b[2]], [a[0], b[1], b[2]]];
+  for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) {
+    const p = c[i], q = c[j], mn = [0, 1, 2].map(k => Math.min(p[k], q[k]) - h), mx = [0, 1, 2].map(k => Math.max(p[k], q[k]) + h);
+    box(g, mn[0], mn[1], mn[2], mx[0], mx[1], mx[2]); }
+  return g; }
 function buildPrim(g, P, seg) { const S_ = seg || P.segments || 40;
   switch (P.type) {
     case 'box': return box(g, P.min[0], P.min[1], P.min[2], P.max[0], P.max[1], P.max[2]);
@@ -151,7 +161,7 @@ void main(){ vec4 w = uM*vec4(aP,1.0); vW = w.xyz; vN = mat3(uM)*aN; gl_Position
 const FS = `#version 300 es
 precision highp float;
 in vec3 vN; in vec3 vW; out vec4 o;
-uniform vec3 uCam, uAlb, uEmis, uGhostC, uSky, uGnd; uniform float uMetal, uShin, uSpec, uAlpha, uGhost; uniform vec4 uTint;
+uniform vec3 uCam, uAlb, uEmis, uGhostC, uSky, uGnd; uniform float uMetal, uShin, uSpec, uAlpha, uGhost, uReserve; uniform vec4 uTint;
 vec3 env(vec3 r){ vec3 c = mix(uGnd, uSky, smoothstep(-0.35, 0.65, r.y));
   c += 2.2*smoothstep(0.80, 0.97, dot(r, normalize(vec3(-0.45, 0.80, 0.40))));
   c += 0.9*smoothstep(0.86, 0.99, dot(r, normalize(vec3(0.85, 0.25, -0.45))));
@@ -168,7 +178,9 @@ void main(){
            + env(reflect(-Vd, N)) * mix(f0, vec3(1.0), fr) * (0.25 + 0.55*uMetal) + sp*vec3(1.0);
   col += uEmis;
   float a = 1.0;
-  if(uGhost > 0.5){ float rim = pow(1.0 - ndv, 2.2); col = mix(uGhostC, col, 0.35) + rim*uGhostC*0.6; a = clamp(uAlpha*(0.45 + 2.2*rim), 0.0, 0.92); }
+  if(uReserve > 1.5){ col = uAlb; a = 0.92 * clamp(uAlpha, 0.0, 1.0); }
+  else if(uReserve > 0.5){ a = 0.24 * clamp(uAlpha, 0.0, 1.0); }
+  else if(uGhost > 0.5){ float rim = pow(1.0 - ndv, 2.2); col = mix(uGhostC, col, 0.35) + rim*uGhostC*0.6; a = clamp(uAlpha*(0.45 + 2.2*rim), 0.0, 0.92); }
   col = mix(col, uTint.rgb, uTint.a);
   col = col*(2.51*col + 0.03)/(col*(2.43*col + 0.59) + 0.14);
   o = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0/2.2)), a); }`;
@@ -220,13 +232,17 @@ function makeFloor(cx, cz, S, y) { const vao = gl.createVertexArray(); gl.bindVe
 /* ---------------- materials + scene graph from the spec ---------------- */
 const lin = h => [1, 3, 5].map(i => Math.pow(parseInt(h.substr(i, 2), 16) / 255, 2.2));
 const MAT = {}; for (const [k, m] of Object.entries(SPEC.materials)) MAT[k] = { c: lin(m.color), m: m.metal ?? 0.3, sh: m.gloss ?? 30, sp: m.spec ?? 0.3 };
-MAT.__placeholder = { c: lin('#d0436a'), m: 0, sh: 10, sp: 0.1 };
+MAT.__reserve = { c: lin('#8d939b'), m: 0.04, sh: 8, sp: 0.04 };
 const asmById = new Map(SPEC.assemblies.map(a => [a.id, a]));
 const parts = new Map(), byPick = [null], meshCache = new Map();
 let TRIS = 0, DRAWS = 0;
 for (const d of SPEC.parts) { const pt = { ...d, pieces: [], world: M.I(), exDir: d.explode || [0, 0, 0], pick: byPick.length, ghostable: !!d.ghost };
   for (const g of d.geometry) { const key = JSON.stringify({ ...g, material: 0, transform: 0, glow: 0 }); let m = meshCache.get(key); if (!m) { m = upload(buildPrim(new Geo(), g)); meshCache.set(key, m); }
-    pt.pieces.push({ mesh: m, local: primLocal(g), mat: g.type === 'mesh' ? '__placeholder' : (g.material || d.material), glow: g.glow }); TRIS += m.tris; }
+    const matName = g.material || d.material || '__reserve';
+    if (g.type === 'mesh') { const ekey = key + '\nedge'; let edge = meshCache.get(ekey); if (!edge) { edge = upload(meshEdges(new Geo(), g.bounds.min, g.bounds.max)); meshCache.set(ekey, edge); }
+      pt.pieces.push({ mesh: m, local: primLocal(g), mat: matName, glow: g.glow, reserve: 1 });
+      pt.pieces.push({ mesh: edge, local: primLocal(g), mat: matName, glow: 0, reserve: 2 }); TRIS += m.tris + edge.tris; }
+    else { pt.pieces.push({ mesh: m, local: primLocal(g), mat: matName, glow: g.glow, reserve: 0 }); TRIS += m.tris; } }
   parts.set(d.id, pt); byPick.push(pt); }
 const allParts = () => [...parts.values()];
 const partLabel = id => (parts.get(id) || asmById.get(id) || { label: id }).label;
@@ -310,13 +326,16 @@ function resize() { const r = canvas.getBoundingClientRect(); DPR = Math.min(win
 /* ---------------- frame ---------------- */
 let dirty = true, frameNo = 0, firstFrameMs = null;
 const px = new Uint8Array(4);
-function drawPart(pt, prg, alpha, idMode) { const pm = partModel(pt), U = prg.u, th = THEMES[S.theme]; const glow = idMode ? 0 : powerGlow(pt);
-  for (const pc of pt.pieces) { gl.uniformMatrix4fv(U.uM, false, M.mul(pm, pc.local));
-    if (!idMode) { const mt = MAT[pc.mat]; gl.uniform3fv(U.uAlb, mt.c); gl.uniform1f(U.uMetal, mt.m); gl.uniform1f(U.uShin, mt.sh); gl.uniform1f(U.uSpec, mt.sp);
-      const k = pc.glow === 'power' ? glow : 0; gl.uniform3fv(U.uEmis, [1.25 * k, 0.22 * k, 0]);
+function drawPart(pt, prg, alpha, idMode, which) { const pm = partModel(pt), U = prg.u, th = THEMES[S.theme]; const glow = idMode ? 0 : powerGlow(pt);
+  for (const pc of pt.pieces) { if (which === 'solid' && pc.reserve) continue; if (which === 'reserve' && !pc.reserve) continue;
+    gl.uniformMatrix4fv(U.uM, false, M.mul(pm, pc.local));
+    if (!idMode) { const mt = MAT[pc.mat] || MAT.__reserve, reserve = pc.reserve || 0; gl.uniform3fv(U.uAlb, mt.c);
+      gl.uniform1f(U.uMetal, reserve ? 0.04 : mt.m); gl.uniform1f(U.uShin, reserve ? 8 : mt.sh); gl.uniform1f(U.uSpec, reserve ? 0.04 : mt.sp);
+      const k = !reserve && pc.glow === 'power' ? glow : 0; gl.uniform3fv(U.uEmis, [1.25 * k, 0.22 * k, 0]);
       const isSel = S.sel === pt.id, isHov = S.hov === pt.pick;
-      gl.uniform4fv(U.uTint, isSel ? [...th.sel, 0.16] : isHov ? [...th.hov, 0.2] : [0, 0, 0, 0]);
-      gl.uniform1f(U.uGhost, alpha < 0.999 ? 1 : 0); gl.uniform1f(U.uAlpha, (isSel || isHov) && alpha < 0.999 && S.fade < 0.5 ? Math.max(alpha, 0.3) : alpha); }
+      gl.uniform4fv(U.uTint, isSel ? [...th.sel, reserve ? 0.08 : 0.16] : isHov ? [...th.hov, reserve ? 0.08 : 0.2] : [0, 0, 0, 0]);
+      gl.uniform1f(U.uReserve, reserve); gl.uniform1f(U.uGhost, !reserve && alpha < 0.999 ? 1 : 0);
+      gl.uniform1f(U.uAlpha, (isSel || isHov) && !reserve && alpha < 0.999 && S.fade < 0.5 ? Math.max(alpha, 0.3) : alpha); }
     gl.bindVertexArray(pc.mesh.vao); gl.drawElements(gl.TRIANGLES, pc.mesh.count, gl.UNSIGNED_INT, 0); DRAWS++; } }
 function render() {
   resize(); pose(); EXSET = exSet(); DRAWS = 0; const th = THEMES[S.theme], vp = vpMatrix(), e = eye();
@@ -327,19 +346,23 @@ function render() {
   const opaque = [], ghosts = []; for (const pt of allParts()) { const a = ghostAlpha(pt); if (a >= 0.999) opaque.push(pt); else ghosts.push([pt, a]); }
   const U = PR.main.u; gl.useProgram(PR.main.p); gl.uniformMatrix4fv(U.uVP, false, vp); gl.uniform3fv(U.uCam, e);
   gl.uniform3fv(U.uSky, th.sky); gl.uniform3fv(U.uGnd, th.gnd); gl.uniform3fv(U.uGhostC, th.ghost);
-  for (const pt of opaque) drawPart(pt, PR.main, 1, false);
+  for (const pt of opaque) drawPart(pt, PR.main, 1, false, 'solid');
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   if (floorSpec.show !== false) { const F = PR.floor.u; gl.useProgram(PR.floor.p); gl.uniformMatrix4fv(F.uVP, false, vp); gl.uniform3fv(F.uShC, th.shC); gl.uniform1f(F.uShA, th.shA * (1 - 0.6 * Math.min(1, S.fade)));
     gl.uniform3fv(F.uGrC, th.grC); gl.uniform1f(F.uGrA, th.grA); gl.uniform3fv(F.uCtr, SCENE.c); gl.uniform2f(F.uShR, SCENE.size[0] * 0.62 + 1e-6, SCENE.size[2] * 0.62 + 1e-6); gl.uniform1f(F.uGs, GRID); gl.uniform2f(F.uFade, SCENE.r * 1.1, SCENE.r * 3.4);
     gl.disable(gl.CULL_FACE); gl.bindVertexArray(floorVao); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.enable(gl.CULL_FACE); }
-  const d2 = pt => { const b = partBox(pt), v = V.sub(b.c, e); return V.dot(v, v); }; ghosts.forEach(g => { g[2] = d2(g[0]); }); ghosts.sort((a, b) => b[2] - a[2]);
-  gl.useProgram(PR.main.p); for (const [pt, a] of ghosts) drawPart(pt, PR.main, a, false);
+  const d2 = pt => { const b = partBox(pt), v = V.sub(b.c, e); return V.dot(v, v); };
+  const transparent = ghosts.map(([pt, a]) => ({ pt, alpha: a, which: 'solid', d: d2(pt) }));
+  for (const pt of allParts()) if (pt.pieces.some(pc => pc.reserve)) transparent.push({ pt, alpha: ghostAlpha(pt), which: 'reserve', d: d2(pt) });
+  transparent.sort((a, b) => (b.d - a.d) || ((a.which === 'reserve') - (b.which === 'reserve')));
+  gl.useProgram(PR.main.p); for (const item of transparent) drawPart(item.pt, PR.main, item.alpha, false, item.which);
   gl.depthMask(true); gl.disable(gl.BLEND);
   gl.bindFramebuffer(gl.FRAMEBUFFER, idFbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.useProgram(PR.id.p); gl.uniformMatrix4fv(PR.id.u.uVP, false, vp);
   const idc = pt => gl.uniform3f(PR.id.u.uId, (pt.pick & 255) / 255, ((pt.pick >> 8) & 255) / 255, 0);
-  gl.depthMask(false); for (const [pt, a] of ghosts) { if (a < 0.06) continue; idc(pt); drawPart(pt, PR.id, 1, true); }
-  gl.depthMask(true); for (const pt of opaque) { idc(pt); drawPart(pt, PR.id, 1, true); }
+  gl.depthMask(false); for (const [pt, a] of ghosts) { if (a < 0.06) continue; idc(pt); drawPart(pt, PR.id, 1, true, 'solid'); }
+  gl.depthMask(true); for (const pt of opaque) { idc(pt); drawPart(pt, PR.id, 1, true, 'solid'); }
+  for (const pt of allParts()) if (pt.pieces.some(pc => pc.reserve)) { idc(pt); drawPart(pt, PR.id, 1, true, 'reserve'); }
   if (pendingHover) { readHover(); pendingHover = false; }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const sp = S.sel ? parts.get(S.sel).pick : 0;
@@ -556,7 +579,7 @@ function renderInspector() { const el = $('#inspector'); if (!S.sel || S.view ==
    ${rows.length ? `<table>${rows.map(r => `<tr><td>${escH(r.name)}</td><td>${escH(r.value)}${r.unit ? ' ' + escH(r.unit) : ''}</td></tr>`).join('')}</table>` : ''}
    ${j ? `<div class="meta">Driven by joint <code>${j.id}</code> (${j.type})</div>` : ''}
    <div class="meta">2D counterpart: ${nn ? `${nn} node${nn > 1 ? 's' : ''} in ${[...new Set(cps.map(e => e.view))].map(v => `<code>${v}</code>`).join(', ')}` : 'none'}</div>
-   ${pt.geometry.some(g => g.type === 'mesh') ? '<div class="meta" style="color:var(--sel)">Imported mesh placeholder (import not in v1)</div>' : ''}
+   ${pt.geometry.some(g => g.type === 'mesh') ? '<div class="meta">Mesh file is not loaded. The drawing shows the reserved bounds in the part material.</div>' : ''}
    <div class="acts">${ts.length ? '<button class="btn primary" id="btnDrill">Drill down…</button>' : ''}<button class="btn" id="btnFitSel">Fit</button></div>`;
   if (ts.length) $('#btnDrill').onclick = () => { const c = centroidScreen(id); openChooser(id, c[0], c[1]); }; $('#btnFitSel').onclick = fitSelection; }
 function centroidScreen(id) { const b = partBox(parts.get(id)); const p = project(b.c); return [p[0], p[1]]; }
@@ -690,6 +713,7 @@ window.DE3D = {
   get firstFrameMs() { return firstFrameMs; }, tris: TRIS, parts: [...parts.keys()], spec: () => JSON.parse(JSON.stringify(SPEC)),
   state: () => JSON.parse(JSON.stringify({ ...S, histIdx: HIST.idx, histLen: HIST.stack.length })),
   centroid: id => centroidScreen(id), project: p => project(p).slice(0, 2), pick: (x, y) => { const t = performance.now(); const p = pickAt(x, y); return { id: p ? p.id : null, ms: performance.now() - t }; },
+  colorAt(x, y) { render(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(Math.floor(x * DPR), Math.floor(canvas.height - y * DPR - 1), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [px[0], px[1], px[2], px[3]]; },
   chooser: () => chooserFor ? { part: chooserFor, options: [...chooserEl.querySelectorAll('.opt b')].map(b => b.textContent), kinds: drillTargets(chooserFor).map(t => t.kind) } : null,
   highlighted2D: () => [...sheet.querySelectorAll('[data-node].hi')].map(n => n.dataset.node).sort(),
   counterparts: (id, v) => counterparts(id, v), partsFor, drillTargets: id => drillTargets(id).map(t => t.kind),

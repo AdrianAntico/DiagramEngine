@@ -72,7 +72,7 @@ Numbers only. No expressions. One unit for every length (`meta.units`: `mm`, `cm
 
 Angles (`pin_phase_deg`, `axis_deg`, `phase_deg`, `pin_angle_deg`, arc dimensions) are measured from +Y toward +X, clockwise when seen from +Z. `transform.rotate_deg` is `[rx, ry, rz]`, applied as T·Rz·Ry·Rx·S. The frame is right-handed.
 
-Primitives: `box`, `cylinder` (axis Z), `tube`, `roundedBox`, `torus` (in XY at z), `extrude` (XY profile along Z), `hullExtrude` (hull of circles: links and rods), `lathe` (`[r, z]` about Z), `crankThrow`, and `mesh`. A mesh is a labeled placeholder box of its `bounds`. glTF and STEP bytes are not loaded. Use `transform` to orient a primitive. A primitive `material` overrides the part material.
+Primitives: `box`, `cylinder` (axis Z), `tube`, `roundedBox`, `torus` (in XY at z), `extrude` (XY profile along Z), `hullExtrude` (hull of circles: links and rods), `lathe` (`[r, z]` about Z), `crankThrow`, and `mesh`. A mesh whose file is not loaded is drawn as a quiet reserved volume of its `bounds`, in the part material, with a thin edge. That volume is the bounds, not a stand-in for the missing triangles. glTF and STEP bytes are not loaded. Use `transform` to orient a primitive. A primitive `material` overrides the part material.
 
 A part driven by a joint is modelled in its own local frame. A `revolute` part turns about `origin`. A `sliderCrank` rod has its origin at the big end and +Y toward the small end. The piston has its origin at the wrist pin and +Y toward the crown. A `fourBar` crank, coupler, or rocker has its origin at the first pivot and +Y toward the next (`A→P`, `P→Q`, `B→Q`). The renderer poses those parts every frame.
 

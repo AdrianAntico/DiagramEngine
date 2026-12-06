@@ -1095,14 +1095,14 @@
         },
         {
           "type": "object",
-          "description": "Imported mesh hook (v1 renders a labeled placeholder box; import lands in a later milestone).",
+          "description": "Unloaded mesh. The view draws a quiet reserved volume of these bounds in the part material. glTF and STEP bytes are not loaded.",
           "properties": {
             "type": {
               "const": "mesh"
             },
             "src": {
               "type": "string",
-              "description": "Path or URL of the mesh (not loaded in v1)."
+              "description": "Path or URL of the mesh. The bytes are not loaded."
             },
             "format": {
               "enum": [
@@ -1113,7 +1113,7 @@
             },
             "bounds": {
               "type": "object",
-              "description": "Bounding box used for the placeholder.",
+              "description": "Bounds drawn when the mesh file is not loaded.",
               "properties": {
                 "min": {
                   "type": "array",
