@@ -82,4 +82,28 @@ Four decisions are settled. The view is not editable in Studio. Authoring happen
 
 The implementation base is `c64f488363c94c2017d6fe3dfb550b50e0fb5aa8`. The scene3d implementation commit is `ae840eaf30e1754ce46fd64dc7c3342803eab9ea` and its tree is `40bd846ed758cce0da1b58de3fd50569fda78f96`.
 
-The tag `diagram-studio-frozen-2026-11-22`, its release, the installed Windows application, and the shortcuts are unchanged. The updated Studio exists as source only until a Windows successor is built and published under a new identity on a Windows machine, following the resumption protocol above. That successor build is an open follow-up. It is the first follow-up.
+The tag `diagram-studio-frozen-2026-11-22`, its release, the installed Windows application, and the shortcuts are unchanged.
+
+## Successor: scene3d Windows release (2026-12-05)
+
+This is the Windows successor of the frozen application. It ships the read-only scene3d viewer. The frozen tag, its release, the installed application at `%LOCALAPPDATA%\Programs\DiagramEngine Studio - Professional Authoring`, and the shortcuts stay where they are. Do not move that tag or replace that folder.
+
+| Identifier | Successor value |
+|---|---|
+| Annotated source tag | `diagram-studio-scene3d-2026-12-05` |
+| Studio manifest | 0.2.0. The packaged `resources\app\package.json` is taken from `studio/package.json`. |
+| DiagramEngine packages | 8.0.0. The scene3d record remains `DiagramEngineScene3D` version 1. |
+| Runtime | Electron 45.3.2, Chromium 156.0.8078.100, embedded Node 24.22.2, Python 3.12.10, R 4.5.2. These are the frozen interpreters. The DiagramEngine packages inside the portable runtime are reinstalled from this commit so `verify-runtime.mjs` matches the Studio editor asset. |
+| Default install folder | `%LOCALAPPDATA%\Programs\DiagramEngine Studio 0.2.0`. `install-studio.cmd` refuses a folder that already exists. |
+| Windows distribution | Portable directory from `studio/build-windows.mjs`, published as `diagram-studio-scene3d-windows-x64.tar.gz`. The SHA-256 of that archive and of `install-studio.cmd`'s portable tree are the release assets. |
+
+Build on Windows from a clean checkout of the successor tag. Copy the frozen portable `resources\runtime` to a new directory first. Do not write into the frozen install. Reinstall this commit's DiagramEngine wheel and R package into that copy, then use the copy as `RUNTIME`:
+
+```powershell
+node studio/build-windows.mjs OUTPUT RUNTIME
+node studio/verify-runtime.mjs RUNTIME OUTPUT\resources\app\dist\runtime.js
+node studio/release-manifest.mjs OUTPUT SOURCE_SHA RUNTIME_VERSIONS_JSON
+node studio/release-manifest.mjs OUTPUT --verify MANIFEST
+```
+
+`OUTPUT` must be a new directory. Repeat the build in a second new directory and compare the two with `release-manifest.mjs`. The release records the portable archive SHA-256 and whether those file lists match. The release is published as a draft.

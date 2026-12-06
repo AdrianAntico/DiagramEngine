@@ -1,4 +1,4 @@
-import {cp, lstat, mkdir, mkdtemp, rename, rm, stat, writeFile} from "node:fs/promises";
+import {cp, lstat, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile} from "node:fs/promises";
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
@@ -51,8 +51,9 @@ try {
   await mkdir(packagedDist);
   for (const name of appFiles) await cp(join(distribution, name), join(packagedDist, name));
   await cp(join(app, "..", "LICENSE"), join(resources, "LICENSE"));
+  const studioPackage = JSON.parse(await readFile(join(app, "package.json"), "utf8"));
   await writeFile(join(resources, "package.json"), JSON.stringify({
-    name: "diagramengine-studio", version: "0.1.0", main: "dist/main.mjs", type: "module",
+    name: "diagramengine-studio", version: studioPackage.version, main: "dist/main.mjs", type: "module",
   }));
 
   await writeFile(join(portable, "studio-cli.cmd"), [

@@ -9,7 +9,8 @@ function navigate(fn) { saveLive(); HIST.stack.length = HIST.idx + 1; HIST.stack
   fn(() => { navBusy = false; HIST.stack[HIST.idx] = snap(); refreshUI(); }); refreshUI(); }
 function restore(s) { closeChooser(); navBusy = true; const from = { explode: S.explode, fade: S.fade };
   Object.assign(S, { sel: s.sel, xray: s.xray, rpm: s.rpm, rate: s.rate, playing: s.playing, theta: s.theta, focus2d: s.focus2d, view2d: s.view2d, focusPart: s.focusPart });
-  if (s.view === '2d') { Object.assign(S, { cam: { ...s.cam }, explode: s.explode, fade: s.fade, exAsm: s.exAsm, keep: s.keep.slice(), view: '2d' }); show2D(); navBusy = false; refreshUI(); announce(crumbsOf().map(c => c.label).join(' › ')); return; }
+  if (s.view === '2d') { Object.assign(S, { cam: { ...s.cam }, explode: s.explode, fade: s.fade, exAsm: s.exAsm, keep: s.keep.slice(), view: '2d' }); show2D();
+    requestAnimationFrame(() => requestAnimationFrame(() => { navBusy = false; refreshUI(); announce(crumbsOf().map(c => c.label).join(' › ')); })); return; }
   hide2D(); S.view = s.view; const keepUnion = [...new Set([...S.keep, ...s.keep])], exTarget = s.exAsm;
   if (s.exAsm) S.exAsm = s.exAsm; S.keep = from.fade > 0 && s.fade > 0 ? s.keep.slice() : (s.fade > 0 ? s.keep.slice() : S.keep);
   tween(520, k => { const t = ease(k); S.explode = from.explode + (s.explode - from.explode) * t; S.fade = from.fade + (s.fade - from.fade) * t; },
@@ -35,7 +36,12 @@ function goPart(id) { for (let i = HIST.idx - 1; i >= 0; i--) { const h = HIST.s
 /* ---------------- drill-down targets ---------------- */
 function go2D(id, viewId) { const v = VIEWS.get(viewId); navigate(done => { S.focus2d = id; S.sel = id; S.view2d = viewId; announce(`Opening ${v.title} with ${partLabel(id)} highlighted`);
   const cam = v.camera ? camFrom(v.camera) : camFrom('home'); if (!v.camera) { cam.az = 0; cam.el = 0; }
-  camTween(cam, REDUCED ? 0 : 650, () => { S.view = '2d'; show2D(); done(); }); }); }
+  camTween(cam, REDUCED ? 0 : 650, () => { S.view = '2d'; show2D();
+    // done() is what callers treat as "the sheet is ready to capture". The
+    // opacity is already final, but a hidden host embeds the picture from the
+    // frame that has been presented. Waiting two frames lets that picture
+    // include the sheet instead of the 3D view from the frame before it.
+    requestAnimationFrame(() => requestAnimationFrame(done)); }); }); }
 function explodedCam(d) { const e0 = S.explode, a0 = S.exAsm; S.explode = 1; S.exAsm = d.assembly; EXSET = exSet();
   const cam = d.camera ? camFrom(d.camera, asmPartIds(d.assembly).map(i => parts.get(i))) : fitCam(unionBox(asmPartIds(d.assembly).map(i => parts.get(i))), S.cam.az + 0.12, Math.max(0.2, S.cam.el), 0.95);
   S.explode = e0; S.exAsm = a0; EXSET = exSet(); return cam; }
@@ -50,9 +56,13 @@ function choose(d, id) { closeChooser(); if (d.kind === 'section2d') go2D(id, d.
 
 /* ---------------- 2D page ---------------- */
 const page2d = $('#page2d');
-function show2D() { if (S2.view !== S.view2d) build2D(VIEWS.get(S.view2d)); page2d.hidden = false; update2D(); apply2DHighlight(); requestAnimationFrame(() => page2d.classList.add('show'));
+function show2D() { if (S2.view !== S.view2d) build2D(VIEWS.get(S.view2d)); page2d.hidden = false; update2D(); apply2DHighlight();
+  // Opacity is applied now, with no transition. A deferred fade stays on the
+  // first keyframe, which is still transparent, when no later frame is painted.
+  page2d.style.transition = 'none'; page2d.style.opacity = '1'; page2d.classList.add('show'); dirty = true;
   $('#hint').style.display = 'none'; $('#inspector').hidden = true; $('#tip').style.display = 'none'; }
-function hide2D() { page2d.classList.remove('show'); setTimeout(() => { if (S.view !== '2d') page2d.hidden = true; }, 300); $('#hint').style.display = ''; }
+function hide2D() { page2d.classList.remove('show'); page2d.style.transition = 'none'; page2d.style.opacity = '0'; dirty = true;
+  setTimeout(() => { if (S.view !== '2d') { page2d.hidden = true; page2d.style.opacity = ''; page2d.style.transition = ''; } }, 300); $('#hint').style.display = ''; }
 function apply2DHighlight() { const v = VIEWS.get(S.view2d), ents = counterparts(S.focus2d, v.id), hi = new Set(ents.flatMap(e => e.nodes));
   sheet.querySelectorAll('[data-node]').forEach(n => n.classList.toggle('hi', hi.has(n.dataset.node))); sheet.classList.toggle('focus', hi.size > 0);
   for (const c of S2.callouts) c.t.style.fill = c.nodes.some(n => hi.has(n)) ? 'var(--sel)' : '';

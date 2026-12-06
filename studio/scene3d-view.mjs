@@ -88,6 +88,22 @@ export function createScene3DView(parent) {
   let pageReady = false;
   let started = false;
   let bounds = null;
+  let viewShown = false;
+  let resumedPainting = false;
+  let subscribed = false;
+  // While the host stays hidden, throttling alone keeps the last embedded
+  // picture. A frame subscription is the capture path that asks for new
+  // frames, so a later capture shows the sheet instead of that picture.
+  // A visible window already composites, and the subscription copies every
+  // frame, so it is only held for a hidden host.
+  function endSubscription() {
+    if (!subscribed) return;
+    subscribed = false;
+    if (view && !view.webContents.isDestroyed()) {
+      try { view.webContents.endFrameSubscription(); } catch { /* The subscription already ended. */ }
+    }
+  }
+  if (!parent.isDestroyed()) parent.on("show", endSubscription);
   const enqueue = action => {
     const run = chain.then(action, action);
     chain = run.catch(() => {});
@@ -109,7 +125,26 @@ export function createScene3DView(parent) {
     parent.contentView.addChildView(view);
     pageReady = false;
     started = false;
+    viewShown = false;
+    resumedPainting = false;
+    subscribed = false;
     return view;
+  }
+  // A hidden host composites a child only in the hidden-but-painting state.
+  // setBackgroundThrottling(false) enters that state when the widget is
+  // already hidden and has a document. Calling it before then only sets
+  // disable_hidden_, which swallows the hide and leaves the last picture
+  // in the capture. The true/false pair forces the transition once this
+  // document is loaded and the view has real bounds.
+  function resumePainting() {
+    if (resumedPainting || !viewShown || !view || view.webContents.isDestroyed() || !pageReady || !sized()) return;
+    resumedPainting = true;
+    view.webContents.setBackgroundThrottling(true);
+    view.webContents.setBackgroundThrottling(false);
+    if (!parent.isDestroyed() && !parent.isVisible() && !subscribed) {
+      subscribed = true;
+      view.webContents.beginFrameSubscription(() => {});
+    }
   }
   // The runtime fits the camera from the canvas size. Start only after the
   // view has real bounds, or the first fit uses a degenerate aspect and the
@@ -124,8 +159,10 @@ export function createScene3DView(parent) {
     pendingSpec = spec;
     started = false;
     pageReady = false;
+    resumedPainting = false;
     await page.webContents.loadFile(htmlPath);
     pageReady = true;
+    resumePainting();
     await begin();
   }
   async function readState() {
@@ -155,17 +192,25 @@ export function createScene3DView(parent) {
       const height = Math.round(Number(next?.height));
       if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
         view.setVisible(false);
+        viewShown = false;
+        resumedPainting = false;
+        endSubscription();
         return;
       }
       bounds = {x, y, width, height};
       view.setBounds(bounds);
       view.setVisible(true);
+      viewShown = true;
+      resumePainting();
       void enqueue(() => begin());
     },
     close() {
       if (!view) return;
       const page = view;
+      endSubscription();
       view = undefined;
+      viewShown = false;
+      resumedPainting = false;
       if (!parent.isDestroyed()) parent.contentView.removeChildView(page);
       if (!page.webContents.isDestroyed()) page.webContents.close({waitForBeforeUnload: false});
     },

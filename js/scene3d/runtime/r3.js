@@ -148,7 +148,7 @@ function loop(now) { const dt = Math.min(0.1, (now - last) / 1000); last = now; 
   for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i], k = Math.min(1, (now - tw.t0) / tw.dur); tw.fn(k); if (k >= 1) { tweens.splice(i, 1); tw.done && tw.done(); } }
   if (S.playing) { S.theta = (S.theta + S.rpm * 6 * S.rate * dt) % CYCLE; updateTransport(); }
   if ((busy || dirty || pendingHover) && S.view !== '2d') { render(); dirty = false; ftimes.push(dt * 1000); if (ftimes.length > 90) ftimes.shift(); }
-  if (S.view === '2d') update2D();
+  if (S.view === '2d') { update2D(); if (dirty) { render(); dirty = false; } }
   if (now - fpsShown > 500) { fpsShown = now; updateStats(busy); }
   requestAnimationFrame(loop); }
 function updateStats(busy) { const med = ftimes.length ? ftimes.slice().sort((a, b) => a - b)[ftimes.length >> 1] : 0;

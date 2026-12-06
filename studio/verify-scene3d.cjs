@@ -305,12 +305,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
           JSON.stringify({chooser, state}));
         if (kind === "section2d") {
           const sheet = await sceneEval("(() => { const page = document.getElementById('page2d'); return {hidden: page.hidden, nodes: document.querySelectorAll('#sheet [data-node]').length, hi: document.querySelectorAll('#sheet [data-node].hi').length, shown: page.classList.contains('show')}; })()");
-          ok("crank section2d sheet is drawn and highlighted", !!(sheet && sheet.hidden === false && sheet.nodes > 0 && sheet.hi > 0), JSON.stringify(sheet));
-          // The fade waits on requestAnimationFrame. A never-shown window does not
-          // produce one, and capturePage can keep the last composited 3D frame.
-          // The class is applied so a compositing host shows the sheet. The
-          // Chromium suite screenshot is the painted schematic.
-          await sceneEval("(() => { const page = document.getElementById('page2d'); page.style.transition = 'none'; page.classList.add('show'); })()");
+          ok("crank section2d sheet is drawn and highlighted", !!(sheet && sheet.hidden === false && sheet.nodes > 0 && sheet.hi > 0 && sheet.shown === true), JSON.stringify(sheet));
         }
         await sceneShot("fourbar-" + kind + ".png", false);
         await sceneEval("DE3D.back()");
