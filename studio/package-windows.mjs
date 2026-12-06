@@ -13,7 +13,7 @@ const app = fileURLToPath(new URL("./", import.meta.url));
 const output = resolve(process.argv[2]);
 const distribution = join(app, "dist");
 const appFiles = ["main.mjs", "cli.mjs", "runner.mjs", "project.mjs", "prepared-authoring-worker.mjs", "index.html", "preload.cjs",
-  "renderer.js", "diagram-host.js", "runtime.js", "style.css", "studio.css", "paper.html", "scene3d.html", "scene3d-runtime.js", "scene3d.css", "appearance-init.js", "publication-views.py", "EDITOR-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"];
+  "renderer.js", "diagram-host.js", "runtime.js", "style.css", "studio.css", "paper.html", "scene3d.html", "kernel.mjs", "scene3d-runtime.js", "scene3d.css", "scene3d-shell.html", "appearance-init.js", "publication-views.py", "EDITOR-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"];
 for (const name of appFiles) {
   const info = await stat(join(distribution, name)).catch(error => {
     if (error.code === "ENOENT") return null;
