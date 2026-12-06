@@ -545,9 +545,18 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  if(mode!="author"&&format!="html").de_fail("mode applies only to HTML presentation; native/code exports preserve the canonical document")
  if(format=="json")return(Save(d,path))
  if(identical(d$format,"DiagramEngineScene3D")){
-  if(format!="html").de_fail("Scene3D exports offline HTML only")
-  raw <- .de_kernel(list(operation="compileScene3D",scene=d),node,timeout)
-  writeLines(enc2utf8(raw),path,useBytes=TRUE)
+  if(!is.null(PptxFrameParams)||!is.null(SlideExportParams))
+   .de_fail("Scene3D sheet export fits each view to the page. Slide frame options apply to native diagrams")
+  if(format=="html"){
+   raw <- .de_kernel(list(operation="compileScene3D",scene=d),node,timeout)
+   writeLines(enc2utf8(raw),path,useBytes=TRUE)
+   return(invisible(path))
+  }
+  if(!format %in% c("svg","pdf","pptx")).de_fail("Scene3D exports html, svg, pdf or pptx")
+  # scene_json stays text so both hosts hand the kernel the same canonical bytes.
+  result <- .de_kernel(list(operation="exportScene3D",scene_json=.de_json(d),format=format),node,timeout)
+  bytes <- if(identical(result$encoding,"base64")) jsonlite::base64_dec(result$body) else charToRaw(enc2utf8(result$body))
+  writeBin(bytes, path)
   return(invisible(path))
  }
  if(identical(d$format,"DiagramEngineComposition")){

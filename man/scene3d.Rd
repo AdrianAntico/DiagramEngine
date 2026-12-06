@@ -80,7 +80,7 @@ Scene3DCounterpartMap(entries)
 \item{timeout}{Seconds to allow the kernel.}
 }
 \details{
-Angles are degrees, measured from +Y toward +X. \code{rotate_deg} is applied as T · Rz · Ry · Rx · S. Coordinates are right-handed, Y up. The envelope \code{de3d.scene3d} is not accepted. \code{Code()} regenerates these constructors in R or Python through one kernel emitter. Argument names and order match. A field that cannot be expressed raises and names that field. \code{Render()} does not embed this record; use \code{Export()} for the offline HTML view. A mesh whose file is not loaded is a quiet reserved volume of its bounds, in the part material, with a thin edge. glTF and STEP import are not included.
+Angles are degrees, measured from +Y toward +X. \code{rotate_deg} is applied as T · Rz · Ry · Rx · S. Coordinates are right-handed, Y up. The envelope \code{de3d.scene3d} is not accepted. \code{Code()} regenerates these constructors in R or Python through one kernel emitter. Argument names and order match. A field that cannot be expressed raises and names that field. \code{Render()} does not embed this record. \code{Export()} writes the offline HTML view, and writes the 2D sheets as SVG, PDF, or editable PowerPoint. A mesh whose file is not loaded is a quiet reserved volume of its bounds, in the part material, with a thin edge. glTF and STEP import are not included.
 }
 \examples{
 scene <- Scene3D(

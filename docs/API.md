@@ -415,7 +415,7 @@ Python `ExportReviewedDiagram(document, review, output, *, expected_png_sha256, 
 Export(document, path, format=None, mode='author', node='node', timeout=60)
 ```
 
-Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. **Print / PDF** opens a diagram-only preview from either HTML mode. Choose A4 or Letter and an orientation, then print or save as PDF through the browser. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md). A DiagramEngineScene3D record exports offline HTML only.
+Host formats: JSON, HTML, editable PowerPoint (`pptx`), readable R/Python, Mermaid, Graphviz DOT and uncompressed draw.io XML. Browser-only SVG/PNG. **Print / PDF** opens a diagram-only preview from either HTML mode. Choose A4 or Letter and an orientation, then print or save as PDF through the browser. Arrange and interchange require Node.js 18+ on the host. R PowerPoint needs optional `zip`; see [PowerPoint fidelity](POWERPOINT.md). A DiagramEngineScene3D record exports offline HTML for the WebGL view, and SVG, PDF, and editable PowerPoint for the 2D sheets at kinematic rest. Studio File > Export still exports the open native project.
 
 ## Group and Ungroup
 

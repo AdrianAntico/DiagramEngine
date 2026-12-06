@@ -635,17 +635,33 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFr
     """Export json, html, pptx, python/r, mermaid/mmd, dot, drawio/xml or bpmn.
 
     Extension inference is supported. Only host external-format export requires
-    Node.js18+. SVG/PNG require the actual browser, never a simulated render.
-    mode applies only to HTML and preserves the native document.
+    Node.js18+. SVG/PNG of a native diagram require the actual browser, never a
+    simulated render. mode applies only to HTML and preserves the native document.
+    A Scene3D record also exports svg, pdf, and editable pptx of its 2D sheets.
     """
     if mode not in ('author','reader'):_fail('mode must be author or reader')
     d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
     if mode!='author' and fmt!='html':_fail('mode applies only to HTML presentation; native/code exports preserve the canonical document')
     if fmt=='json':return Save(d,path)
     if d.get('format')=='DiagramEngineScene3D':
-        if fmt!='html':_fail('Scene3D exports offline HTML only')
-        raw=_kernel({'operation':'compileScene3D','scene':d},node,timeout)
-        Path(path).write_text(raw,encoding='utf8',newline='\n')
+        if PptxFrameParams is not None or SlideExportParams is not None:
+            _fail('Scene3D sheet export fits each view to the page. Slide frame options apply to native diagrams')
+        if fmt=='html':
+            raw=_kernel({'operation':'compileScene3D','scene':d},node,timeout)
+            Path(path).write_text(raw,encoding='utf8',newline='\n')
+            return str(path)
+        if fmt not in ('svg','pdf','pptx'):_fail('Scene3D exports html, svg, pdf or pptx')
+        # scene_json stays text so both hosts hand the kernel the same canonical bytes.
+        text=scene3d_canonical_json(d)
+        if text.endswith('\n'):text=text[:-1]
+        result=_kernel({'operation':'exportScene3D','scene_json':text,'format':fmt},node,timeout)
+        if result.get('encoding')=='base64':
+            from base64 import b64decode
+            data=b64decode(result['body'])
+        elif result.get('encoding')=='utf8':
+            data=result['body'].encode('utf-8')
+        else:_fail('Scene3D export encoding is utf8 or base64')
+        Path(path).write_bytes(data)
         return str(path)
     if d['format']=='DiagramEngineComposition':
         if fmt!='html':_fail('Analytical compositions export HTML or JSON. Export the contained diagram separately for static or editable output')

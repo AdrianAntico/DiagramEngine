@@ -205,7 +205,7 @@ def coverage_scene():
          "picked": Scene3DCamera(fit=Scene3DFitParts(["box", "rod"]))},
         kinematics=Scene3DKinematics(
             [Scene3DRevolute("spin", ["box"], [0, 0], 2, 15, "cw"),
-             Scene3DSliderCrank("slide", "spin", "rod", "piston", 20, 80, 0, 0, 5, 1),
+             Scene3DSliderCrank("slide", "spin", "rod", "piston", 20, 80, 345, 0, 5, 1),
              Scene3DFourBar("link", [[0, 0], [200, 0]], 60, 180, 140, "crank", "coupler", "rocker", 15, "ccw", -1, 3)],
             rpm=60, rate=0.5, cycle_deg=720, playing=False, rpm_range=[10, 100],
             firing=Scene3DFiring([1], True)),
@@ -352,6 +352,81 @@ def code_roundtrips(dest_dir):
     return {"round_trip": count, "host_parity": parity, "refusal": refusal, "schema_fields": 138}
 
 
+def _r_export(scene_path, dest, fmt):
+    program = Path(tempfile.mkdtemp(prefix="scene3d-export-")) / "export.R"
+    scene_path = str(scene_path).replace("\\", "/")
+    dest = str(Path(dest)).replace("\\", "/")
+    program.write_text(
+        '.libPaths(c(Sys.getenv("DIAGRAMENGINE_R_LIBRARY"), .libPaths()))\n'
+        "suppressPackageStartupMessages(library(DiagramEngine))\n"
+        f'scene <- Open("{scene_path}")\n'
+        f'Export(scene, "{dest}", "{fmt}")\n',
+        encoding="utf-8")
+    subprocess.run([rscript(), "--vanilla", str(program)], check=True, env=_r_env())
+
+
+def _export_bytes(path):
+    return Path(path).read_bytes()
+
+
+def sheet_exports(dest_dir):
+    """SVG, PDF, and PowerPoint bytes match across a second export and across R and Python."""
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    check = subprocess.run(["node", str(ROOT / "tests" / "scene3d_sheets.mjs")], check=True,
+                           capture_output=True, text=True)
+    if check.stdout.strip() != "PASS scene3d sheet export fixtures 3 follow 1 refusal 1":
+        raise AssertionError(check.stdout + check.stderr)
+    coverage = dest_dir / "coverage.scene3d.json"
+    Save(coverage_scene(), coverage)
+    sources = [(name, fixture_path(name)) for name in EXAMPLES] + [("coverage", coverage)]
+    parity = 0
+    for label, source in sources:
+        for fmt in ("svg", "pdf", "pptx"):
+            first = dest_dir / f"{label}-py.{fmt}"
+            second = dest_dir / f"{label}-py2.{fmt}"
+            other = dest_dir / f"{label}-r.{fmt}"
+            Export(Open(source), first, fmt)
+            Export(Open(source), second, fmt)
+            left = _export_bytes(first)
+            if left != _export_bytes(second):
+                raise AssertionError(f"{label} {fmt} Python export is not deterministic")
+            magic = b"<?xml" if fmt == "svg" else b"%PDF-" if fmt == "pdf" else b"PK"
+            if not left.startswith(magic):
+                raise AssertionError(f"{label} {fmt} export has the wrong signature")
+            _r_export(source, other, fmt)
+            right = _export_bytes(other)
+            if left != right:
+                limit = min(len(left), len(right))
+                at = next((i for i in range(limit) if left[i] != right[i]), limit)
+                raise AssertionError(f"{label} {fmt} R and Python export bytes differ at {at}: {len(left)} vs {len(right)}")
+            parity += 1
+    from diagramengine import (
+        Scene3D, Scene3DAssembly, Scene3DCamera, Scene3DCylinder, Scene3DMaterialParams,
+        Scene3DMetaParams, Scene3DPart,
+    )
+    scene = Scene3D(
+        Scene3DMetaParams("bare", "Bare", "mm"),
+        {"steel": Scene3DMaterialParams("#9da3ab")},
+        [Scene3DAssembly("root", "Bare")],
+        [Scene3DPart("bar", "Bar", "root", "steel", [Scene3DCylinder(4, 0, 10)])],
+        {"home": Scene3DCamera(35, 20)},
+    )
+    refused = dest_dir / "none.svg"
+    try:
+        Export(scene, refused, "svg")
+    except ValueError as error:
+        if "this scene has no views2d" not in str(error):
+            raise AssertionError(str(error)) from error
+    else:
+        raise AssertionError("Export accepted a scene with no views2d")
+    if refused.exists():
+        raise AssertionError("Export wrote a file for a scene with no views2d")
+    if parity != 12:
+        raise AssertionError(f"sheet parity {parity}")
+    return {"parity": parity, "fixtures": 3, "follow": 1, "refusal": 2}
+
+
 def export_invalid_writes_nothing(dest):
     scene = Open(fixture_path("single"))
     del scene["parts"][0]["label"]
@@ -405,6 +480,10 @@ def main():
         print("PASS scene3d Code round-trip", counts["round_trip"],
               "host_parity", counts["host_parity"], "refusal", counts["refusal"],
               "schema_fields", counts["schema_fields"])
+        sheets = sheet_exports(temp / "sheets")
+        print("PASS scene3d sheet export parity", sheets["parity"],
+              "fixtures", sheets["fixtures"], "follow", sheets["follow"],
+              "refusal", sheets["refusal"])
     return 0
 
 

@@ -141,4 +141,34 @@ for (item in list(
 }
 if (!identical(refusal, 3L)) stop(paste("scene3d Code refusal count", refusal), call. = FALSE)
 cat("PASS scene3d Code refusal", refusal, "\n")
+
+export_count <- 0L
+for (name in c("fourbar", "single", "ls1")) {
+  scene <- Open(file.path(root, "tests", "fixtures", "scene3d", paste0(name, ".scene3d.json")))
+  for (fmt in c("svg", "pdf", "pptx")) {
+    first <- file.path(td, paste0(name, "-a.", fmt))
+    second <- file.path(td, paste0(name, "-b.", fmt))
+    Export(scene, first, fmt)
+    Export(scene, second, fmt)
+    left <- readBin(first, "raw", file.info(first)$size)
+    right <- readBin(second, "raw", file.info(second)$size)
+    if (!identical(left, right)) stop(paste(name, fmt, "export is not deterministic"), call. = FALSE)
+    magic <- if (fmt == "svg") charToRaw("<?xml") else if (fmt == "pdf") charToRaw("%PDF-") else charToRaw("PK")
+    if (!identical(left[seq_along(magic)], magic)) stop(paste(name, fmt, "export has the wrong signature"), call. = FALSE)
+    export_count <- export_count + 1L
+  }
+}
+if (!identical(export_count, 9L)) stop(paste("scene3d sheet export count", export_count), call. = FALSE)
+cat("PASS scene3d sheet export", export_count, "\n")
+scene <- Scene3D(
+  Scene3DMetaParams("bare", "Bare", "mm"),
+  list(steel = Scene3DMaterialParams("#9da3ab")),
+  list(Scene3DAssembly("root", "Bare")),
+  list(Scene3DPart("bar", "Bar", "root", "steel", list(Scene3DCylinder(4, 0, 10)))),
+  list(home = Scene3DCamera(35, 20)))
+refused <- tempfile(fileext = ".svg")
+sheet_refusal <- tryCatch(Export(scene, refused, "svg"), error = function(e) conditionMessage(e))
+if (!grepl("this scene has no views2d", sheet_refusal, fixed = TRUE)) stop(sheet_refusal, call. = FALSE)
+if (file.exists(refused)) stop("sheet export wrote a file for a scene with no views2d", call. = FALSE)
+cat("PASS scene3d sheet refusal 1\n")
 cat("scene3d R checks passed\n")
