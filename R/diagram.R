@@ -260,6 +260,27 @@ Diagram <- function(nodes=list(),edges=list(),id=NULL,title="Untitled diagram",T
  for(name in names(values))d[[name]] <- .de_config(if(is.null(values[[name]]))getExportedValue("DiagramEngine",name)() else values[[name]],name)
  .de_validate(.de_positions(d))
 }
+# Check complete native replacement records at the same JSON depth and with
+# the same schema checks as Open(). This operation never accepts graph edits.
+ValidateAppearance <- function(ThemeParams, node_styles=list(), edge_styles=list()) {
+  if (inherits(ThemeParams,"ThemeParams")) ThemeParams <- .de_config(ThemeParams,"ThemeParams")
+  .de_data(ThemeParams, 1L)
+  .de_record(ThemeParams, "ThemeParams")
+  check <- function(records, name) {
+    if (!is.list(records) || is.object(records)) .de_fail("Supply a list of native style records")
+    recent <- list()
+    for (record in records) {
+      if (inherits(record,name)) record <- .de_config(record,name)
+      if (any(vapply(recent, identical, logical(1), y=record))) next
+      .de_data(record, 3L)
+      .de_record(record, name)
+      recent <- c(list(record),head(recent,7L))
+    }
+  }
+  check(node_styles, "NodeStyleParams")
+  check(edge_styles, "EdgeStyleParams")
+  invisible(TRUE)
+}
 Inspect <- function(document,target=NULL,kind="node") {
  d <- Open(document)
  if(identical(d$format,"DiagramEngineDocument")){
@@ -500,16 +521,48 @@ Code <- function(document,language="r",mode="concise") {
  if(full||length(d$metadata))args <- c(args,pair("metadata",d$metadata))
  paste0(if(language=="python")"from diagramengine import *\n\ndiagram = " else paste0("library(DiagramEngine)\n\n",prelude,"diagram <- "),"Diagram(\n  ",paste(args,collapse=",\n  "),"\n)\n")
 }
-Assets <- local({
+# Capture the installed htmltools representation when the package is built.
+# Only use this for complete, already escaped engine markup. Arbitrary user
+# text still goes through its context-specific encoder before reaching here.
+.de_html <- local({
+  tag_attributes <- attributes(htmltools::HTML(""))
+  function(markup) {
+    attributes(markup) <- tag_attributes
+    markup
+  }
+})
+
+AssetParts <- local({
  cached <- NULL
  function(){
  if(!is.null(cached))return(cached)
- read <- function(name)paste(readLines(system.file("assets",name,package="DiagramEngine",mustWork=TRUE),encoding="UTF-8",warn=FALSE),collapse="\n")
- script <- gsub("</script",paste0("<",intToUtf8(92),"/script"),read("runtime.js"),fixed=TRUE)
- # Keep the embedded HTML template's delimiters inside the JS literal.
- script <- gsub("</style><script",paste0("<",intToUtf8(92),"/style><script"),script,fixed=TRUE)
- cached <<- htmltools::HTML(paste0('<style data-diagramengine-assets="style">',read("style.css"),'</style><script data-diagramengine-assets="runtime">',script,'</script>'))
+ read <- function(name) {
+   path <- system.file("assets",name,package="DiagramEngine",mustWork=TRUE)
+   value <- rawToChar(readBin(path,"raw",file.size(path)))
+   Encoding(value) <- "UTF-8"
+   if (startsWith(value,"\ufeff")) value <- sub("^\ufeff","",value,perl=TRUE)
+   if (grepl("\r",value,fixed=TRUE,useBytes=TRUE)) value <- gsub("\r\n?","\n",value,perl=TRUE,useBytes=TRUE)
+   value <- sub("\n\\z","",value,perl=TRUE,useBytes=TRUE)
+   Encoding(value) <- "UTF-8"
+   value
+ }
+ script <- gsub("</script",paste0("<",intToUtf8(92),"/script"),read("runtime.js"),fixed=TRUE,useBytes=TRUE)
+ script <- gsub("</style><script",paste0("<",intToUtf8(92),"/style><script"),script,fixed=TRUE,useBytes=TRUE)
+ Encoding(script) <- "UTF-8"
+ cached <<- list(style=read("style.css"),script=script,
+                 style_attr=' data-diagramengine-assets="style"',script_attr=' data-diagramengine-assets="runtime"')
  cached
+ }
+})
+Assets <- local({
+ cached <- NULL
+ function() {
+   if (is.null(cached)) {
+     parts <- AssetParts()
+     cached <<- .de_html(paste0("<style",parts$style_attr,">",parts$style,
+       "</style><script",parts$script_attr,">",parts$script,"</script>"))
+   }
+   cached
  }
 })
 .de_render_native <- function(document,assets,mode,standalone=FALSE,review=NULL){
@@ -524,7 +577,7 @@ Assets <- local({
  review_payload <- if(is.null(review))"" else paste0('<script type="application/json" data-de-review>',
   gsub("<",paste0(intToUtf8(92),"u003c"),.de_json(review),fixed=TRUE),'</script>')
  review_option <- if(is.null(review))"" else ',review:w.querySelector("[data-de-review]").textContent'
- htmltools::HTML(paste0('<section class="diagramengine-embed">',if(assets)Assets() else "",
+ .de_html(paste0('<section class="diagramengine-embed">',if(assets)Assets() else "",
   '<div data-de-mount></div><script type="',if(packed)"application/octet-stream" else "application/json",
   '" data-de-value>',raw,'</script>',review_payload,'<script>(()=>{const w=document.currentScript.closest(".diagramengine-embed");',
   'if(!globalThis.DiagramEngineRuntime)throw Error("Load DiagramEngine Assets first");',
@@ -580,7 +633,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","ComponentParams","SelectionBinding","CompositionParams","Composition","UpdateComponent","PreparePublication","ChartSeries","ChartSlideParams","TableSlideParams","TextSlideParams","ExportCompositionSlides","TypographyParams","DesignSpacingParams","DesignParams","Restyle","PublicationParams","PublicationEditorialParams","ComposePublication","RefreshPublication","ExportPublicationReview","SourceIndex","SourceDecompositionParams","DecomposeSource","SourceWorkspace","ComposeSourcePublication","SourceDeliveryParams","SelectSourcePublication","Update","Rename","RenamePort","Inspect","CompareRevisions","ReconcileRevisions","Save","Open","Code","Render","Assets","Export","Group","Ungroup","Align","Arrange","ArrangeForFrame","FitLabels","FitContainers","ReviewRoutes","SeparateCaptions","SeparateChannels","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","RadialInstrument","PolarPlacement","PolarReadingParams","PolarScaleParams","IsometricBlock","ProjectScene","ProjectionEmitterParams","ProjectionLightParams","ProjectionMaterialParams","ProjectionShadowParams","ProjectionParams","SpatialPart","SurfaceParams","EquipmentParams","CircuitParams","InstrumentParams","SurfacePort","SurfaceWaypoint","ProjectedRoute","SignalBundle","CopySection","PasteSection","RemoveStep","AddToSlide","Import","ValidateBpmn","BpmnDecision","BpmnTaskTime","TraceBpmn","AnalyzeDependencies","DependencyView",.de_motion_names,.de_scene3d_names);if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","ComponentParams","SelectionBinding","CompositionParams","Composition","UpdateComponent","PreparePublication","ChartSeries","ChartSlideParams","TableSlideParams","TextSlideParams","ExportCompositionSlides","TypographyParams","DesignSpacingParams","DesignParams","Restyle","PublicationParams","PublicationEditorialParams","ComposePublication","RefreshPublication","ExportPublicationReview","SourceIndex","SourceDecompositionParams","DecomposeSource","SourceWorkspace","ComposeSourcePublication","SourceDeliveryParams","SelectSourcePublication","Update","Rename","RenamePort","Inspect","CompareRevisions","ReconcileRevisions","Save","Open","Code","Render","Assets","Export","Group","Ungroup","Align","Arrange","ArrangeForFrame","FitLabels","FitContainers","ReviewRoutes","SeparateCaptions","SeparateChannels","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","RadialInstrument","PolarPlacement","PolarReadingParams","PolarScaleParams","IsometricBlock","ProjectScene","ProjectionEmitterParams","ProjectionLightParams","ProjectionMaterialParams","ProjectionShadowParams","ProjectionParams","SpatialPart","SurfaceParams","EquipmentParams","CircuitParams","InstrumentParams","SurfacePort","SurfaceWaypoint","ProjectedRoute","SignalBundle","CopySection","PasteSection","RemoveStep","AddToSlide","Import","AssetParts","ValidateAppearance","ValidateBpmn","BpmnDecision","BpmnTaskTime","TraceBpmn","AnalyzeDependencies","DependencyView",.de_motion_names,.de_scene3d_names);if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {
