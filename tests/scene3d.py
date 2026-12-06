@@ -379,7 +379,11 @@ def sheet_exports(dest_dir):
     dest_dir.mkdir(parents=True, exist_ok=True)
     check = subprocess.run(["node", str(ROOT / "tests" / "scene3d_sheets.mjs")], check=True,
                            capture_output=True, text=True)
-    if check.stdout.strip() != "PASS scene3d sheet export fixtures 3 follow 1 refusal 1":
+    expected = (
+        "PASS scene3d sheet export fixtures 3 follow 1 refusal 1\n"
+        "PASS scene3d sheet hatch spacing 3"
+    )
+    if check.stdout.strip() != expected:
         raise AssertionError(check.stdout + check.stderr)
     coverage = dest_dir / "coverage.scene3d.json"
     Save(coverage_scene(), coverage)

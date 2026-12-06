@@ -340,6 +340,95 @@ function rgb(hex) {
 function pdfStream(body) {
   return '<< /Length ' + Buffer.byteLength(body, 'latin1') + ' >>\nstream\n' + body + '\nendstream';
 }
+function flattenCubic(x0, y0, x1, y1, x2, y2, x3, y3, pts, depth) {
+  const dx = x3 - x0, dy = y3 - y0, len = Math.hypot(dx, dy) || 1;
+  const flat = Math.abs((x1 - x0) * dy - (y1 - y0) * dx) / len < 0.2 && Math.abs((x2 - x0) * dy - (y2 - y0) * dx) / len < 0.2;
+  if (flat || depth > 8) { pts.push([x3, y3]); return; }
+  const x01 = (x0 + x1) / 2, y01 = (y0 + y1) / 2, x12 = (x1 + x2) / 2, y12 = (y1 + y2) / 2, x23 = (x2 + x3) / 2, y23 = (y2 + y3) / 2;
+  const x012 = (x01 + x12) / 2, y012 = (y01 + y12) / 2, x123 = (x12 + x23) / 2, y123 = (y12 + y23) / 2;
+  const x0123 = (x012 + x123) / 2, y0123 = (y012 + y123) / 2;
+  flattenCubic(x0, y0, x01, y01, x012, y012, x0123, y0123, pts, depth + 1);
+  flattenCubic(x0123, y0123, x123, y123, x23, y23, x3, y3, pts, depth + 1);
+}
+function contourRing(contour) {
+  const pts = [];
+  let cx = 0, cy = 0;
+  for (const cmd of contour.cmds) {
+    if (cmd.op === 'M' || cmd.op === 'L') { cx = cmd.p[0]; cy = cmd.p[1]; pts.push([cx, cy]); }
+    else { flattenCubic(cx, cy, cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3], cmd.p[4], cmd.p[5], pts, 0); cx = cmd.p[4]; cy = cmd.p[5]; }
+  }
+  if (contour.close && pts.length > 1) {
+    const a = pts[0], b = pts[pts.length - 1];
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 1e-6) pts.push([a[0], a[1]]);
+  }
+  return pts;
+}
+function segmentHit(a, b, c, d) {
+  const rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1];
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den;
+  const u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
+  if (t < -1e-7 || t > 1 + 1e-7 || u < -1e-7 || u > 1 + 1e-7) return null;
+  return Math.min(1, Math.max(0, t));
+}
+function insideEvenOdd(x, y, rings) {
+  const yy = y + 1e-7;
+  let hits = 0;
+  for (const ring of rings) {
+    for (let i = 0; i + 1 < ring.length; i++) {
+      const y0 = ring[i][1], y1 = ring[i + 1][1];
+      if ((y0 > yy) === (y1 > yy)) continue;
+      const xInt = ring[i][0] + (yy - y0) / (y1 - y0) * (ring[i + 1][0] - ring[i][0]);
+      if (xInt > x) hits++;
+    }
+  }
+  return hits % 2 === 1;
+}
+function hatchSegments(item) {
+  const rings = item.contours.map(contourRing).filter(ring => ring.length > 2);
+  if (!rings.length) return [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const ring of rings) for (const [x, y] of ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const rot = item.hatch.rot * DEG, dx = -Math.sin(rot), dy = Math.cos(rot), px = Math.cos(rot), py = Math.sin(rot);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const half = Math.hypot(x1 - x0, y1 - y0) / 2 + item.hatch.gap;
+  let min = Infinity, max = -Infinity;
+  for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
+    const t = (x - cx) * px + (y - cy) * py;
+    min = Math.min(min, t); max = Math.max(max, t);
+  }
+  const gap = item.hatch.gap, out = [];
+  for (let t = Math.ceil(min / gap) * gap; t <= max + 1e-6; t += gap) {
+    const ox = cx + px * t, oy = cy + py * t;
+    const a = [ox - dx * half, oy - dy * half], b = [ox + dx * half, oy + dy * half];
+    const cuts = [0, 1];
+    for (const ring of rings) for (let i = 0; i + 1 < ring.length; i++) {
+      const hit = segmentHit(a, b, ring[i], ring[i + 1]);
+      if (hit !== null) cuts.push(hit);
+    }
+    cuts.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      if (cuts[i + 1] - cuts[i] < 1e-6) continue;
+      const mid = (cuts[i] + cuts[i + 1]) / 2;
+      const x = a[0] + (b[0] - a[0]) * mid, y = a[1] + (b[1] - a[1]) * mid;
+      if (!insideEvenOdd(x, y, rings)) continue;
+      out.push([[a[0] + (b[0] - a[0]) * cuts[i], a[1] + (b[1] - a[1]) * cuts[i]], [a[0] + (b[0] - a[0]) * cuts[i + 1], a[1] + (b[1] - a[1]) * cuts[i + 1]]]);
+    }
+  }
+  return out;
+}
+function pdfPattern(pattern) {
+  const rad = pattern.rot * DEG, cos = Math.cos(rad), sin = Math.sin(rad);
+  const pad = pattern.width;
+  const body = num(pattern.width) + ' w\n0 J\n' + rgb(pattern.color) + ' RG\n0 0 m\n0 ' + num(pattern.step) + ' l\nS\n';
+  // Pattern space is y-up. SVG sheet space is y-down, so a vertical cell line
+  // rotated by theta must land on the same undirected page line. This rotation
+  // has determinant +1: (1, 0) goes to (cos, -sin) and (0, 1) goes to (sin, cos).
+  const matrix = [cos, -sin, sin, cos, 0, 0].map(num).join(' ');
+  const box = [-pad, 0, pattern.step + pad, pattern.step].map(num).join(' ');
+  return '<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /Resources << >> /BBox [' + box + '] /XStep ' + num(pattern.step) + ' /YStep ' + num(pattern.step) + ' /Matrix [' + matrix + '] /Length ' + Buffer.byteLength(body, 'latin1') + ' >>\nstream\n' + body + 'endstream';
+}
 function pdfOf(sheets) {
   const longSide = 720;
   const theta = pdfStream('80 w\n1 J\n350 400 m\n350 510 439 600 550 600 c\n661 600 750 510 750 400 c\n750 290 661 200 550 200 c\n439 200 350 290 350 400 c\nS\n120 400 m\n780 400 l\nS\n');
@@ -352,24 +441,22 @@ function pdfOf(sheets) {
   objects[thetaProc] = theta;
   objects[fontTheta] = '<< /Type /Font /Subtype /Type3 /FontMatrix [0.001 0 0 0.001 0 0] /FontBBox [0 0 800 800] /Encoding << /Type /Encoding /Differences [1 /theta] >> /FirstChar 1 /LastChar 1 /Widths [800] /CharProcs << /theta ' + thetaProc + ' 0 R >> >>';
   objects[gs] = '<< /Type /ExtGState /ca 0.14 >>';
-  sheets.forEach((sheet, index) => {
+  const plans = [];
+  sheets.forEach(sheet => {
     const scale = longSide / Math.max(sheet.vb[2], sheet.vb[3]);
     const pageW = sheet.vb[2] * scale, pageH = sheet.vb[3] * scale;
     const map = (x, y) => [(x - sheet.vb[0]) * scale, pageH - (y - sheet.vb[1]) * scale];
     const ops = [];
-    const hatchLines = (item, contour) => {
-      const pts = contour.cmds.flatMap(cmd => cmd.op === 'C' ? [[cmd.p[0], cmd.p[1]], [cmd.p[2], cmd.p[3]], [cmd.p[4], cmd.p[5]]] : [[cmd.p[0], cmd.p[1]]]);
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-      const rot = item.hatch.rot * DEG, dx = -Math.sin(rot), dy = Math.cos(rot), px = Math.cos(rot), py = Math.sin(rot);
-      const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-      let min = Infinity, max = -Infinity;
-      for (const [x, y] of corners) { const t = x * px + y * py; min = Math.min(min, t); max = Math.max(max, t); }
-      const diag = Math.hypot(x1 - x0, y1 - y0) + item.hatch.gap;
-      const lines = [];
-      for (let t = Math.ceil(min / item.hatch.gap) * item.hatch.gap; t <= max + 1e-6; t += item.hatch.gap)
-        lines.push([[px * t - dx * diag, py * t - dy * diag], [px * t + dx * diag, py * t + dy * diag]]);
-      return lines;
+    const patterns = [];
+    const patternName = hatch => {
+      const step = hatch.gap * scale, width = hatch.line * scale;
+      const key = num(hatch.rot) + ' ' + num(step) + ' ' + num(width) + ' ' + hatch.color;
+      let found = patterns.find(entry => entry.key === key);
+      if (!found) {
+        found = {key, name: 'H' + patterns.length, step, width, color: hatch.color, rot: hatch.rot};
+        patterns.push(found);
+      }
+      return found.name;
     };
     const writeContour = contour => {
       contour.cmds.forEach(cmd => {
@@ -402,27 +489,27 @@ function pdfOf(sheets) {
       ops.push('q');
       if (item.opacity !== 1) ops.push('/GS1 gs');
       for (const contour of item.contours) writeContour(contour);
-      if (item.hatch) {
-        ops.push(item.evenodd ? 'W* n' : 'W n');
-        ops.push(rgb(item.hatch.color) + ' RG', num(item.hatch.line * scale) + ' w', '[] 0 d');
-        for (const contour of item.contours) for (const [p, q] of hatchLines(item, contour)) {
-          const a = map(p[0], p[1]), b = map(q[0], q[1]);
-          ops.push(num(a[0]) + ' ' + num(a[1]) + ' m ' + num(b[0]) + ' ' + num(b[1]) + ' l S');
-        }
-        ops.push('Q', 'q');
-        for (const contour of item.contours) writeContour(contour);
-      }
+      if (item.hatch) ops.push('/Pattern cs /' + patternName(item.hatch) + ' scn');
+      else if (item.fill) ops.push(rgb(item.fill) + ' rg');
       if (item.stroke) ops.push(rgb(item.stroke) + ' RG', num((item.sw || 0) * scale) + ' w', item.cap === 'round' ? '1 J 1 j' : '0 J 1 j', item.dash ? '[' + item.dash.map(v => num(v * scale)).join(' ') + '] 0 d' : '[] 0 d');
-      if (item.fill) ops.push(rgb(item.fill) + ' rg');
-      const fillOp = item.evenodd ? (item.stroke ? 'B*' : 'f*') : item.stroke && item.fill ? 'B' : item.fill ? 'f' : item.stroke ? 'S' : 'n';
-      if (!(item.hatch && !item.stroke && !item.fill)) ops.push(fillOp);
-      ops.push('Q');
+      const painted = item.hatch || item.fill;
+      const fillOp = item.evenodd ? (item.stroke && painted ? 'B*' : painted ? 'f*' : item.stroke ? 'S' : 'n') : item.stroke && painted ? 'B' : painted ? 'f' : item.stroke ? 'S' : 'n';
+      ops.push(fillOp, 'Q');
     }
-    const contentId = 9 + index * 2, pageId = contentId + 1;
-    objects[contentId] = pdfStream(ops.join('\n') + '\n');
-    objects[pageId] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + num(pageW) + ' ' + num(pageH) + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> /ExtGState << /GS1 7 0 R >> >> /Contents ' + contentId + ' 0 R >>';
-    pageIds.push(pageId);
+    plans.push({ops, patterns, pageW, pageH});
   });
+  let nextId = 9;
+  for (const plan of plans) {
+    const contentId = nextId++;
+    for (const pattern of plan.patterns) pattern.id = nextId++;
+    const pageId = nextId++;
+    objects[contentId] = pdfStream(plan.ops.join('\n') + '\n');
+    for (const pattern of plan.patterns) objects[pattern.id] = pdfPattern(pattern);
+    const patternDict = plan.patterns.map(pattern => '/' + pattern.name + ' ' + pattern.id + ' 0 R').join(' ');
+    const patternRes = patternDict ? ' /Pattern << ' + patternDict + ' >>' : '';
+    objects[pageId] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + num(plan.pageW) + ' ' + num(plan.pageH) + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> /ExtGState << /GS1 7 0 R >>' + patternRes + ' >> /Contents ' + contentId + ' 0 R >>';
+    pageIds.push(pageId);
+  }
   objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
   objects[2] = '<< /Type /Pages /Count ' + pageIds.length + ' /Kids [' + pageIds.map(id => id + ' 0 R').join(' ') + '] >>';
   let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
@@ -452,10 +539,7 @@ function pptxOf(sheets) {
     const shapes = [];
     const paint = item => {
       let fill = '<a:noFill/>';
-      if (item.hatch) {
-        const prst = item.hatch.rot < 0 ? 'ltUpDiag' : item.hatch.gap > sheet.sw * 9 ? 'dkDnDiag' : 'ltDnDiag';
-        fill = '<a:pattFill prst="' + prst + '"><a:fgClr><a:srgbClr val="' + emuColor(item.hatch.color) + '"/></a:fgClr><a:bgClr><a:srgbClr val="' + emuColor(sheet.theme.sheet) + '"/></a:bgClr></a:pattFill>';
-      } else if (item.fill) {
+      if (item.fill && !item.hatch) {
         const alpha = item.opacity !== 1 ? '<a:alpha val="' + Math.round(item.opacity * 100000) + '"/>' : '';
         fill = '<a:solidFill><a:srgbClr val="' + emuColor(item.fill) + '">' + alpha + '</a:srgbClr></a:solidFill>';
       }
@@ -502,6 +586,22 @@ function pptxOf(sheets) {
         return '<a:cubicBezTo><a:pt x="' + p[0][0] + '" y="' + p[0][1] + '"/><a:pt x="' + p[1][0] + '" y="' + p[1][1] + '"/><a:pt x="' + p[2][0] + '" y="' + p[2][1] + '"/></a:cubicBezTo>';
       }).join('') + (contour.close ? '<a:close/>' : '')).join('');
       shapes.push('<p:sp><p:nvSpPr><p:cNvPr id="' + (nextId++) + '" name="' + esc(item.name) + '"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="' + offX + '" y="' + offY + '"/><a:ext cx="' + extX + '" cy="' + extY + '"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="' + extX + '" h="' + extY + '" fill="' + (item.evenodd ? 'evenOdd' : 'norm') + '">' + commands + '</a:path></a:pathLst></a:custGeom>' + paint(item) + '</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>');
+      if (!item.hatch) continue;
+      const segments = hatchSegments(item).map(([p, q]) => [map(p[0], p[1]), map(q[0], q[1])]);
+      let hx0 = Infinity, hy0 = Infinity, hx1 = -Infinity, hy1 = -Infinity;
+      for (const [a, b] of segments) for (const [x, y] of [a, b]) { hx0 = Math.min(hx0, x); hy0 = Math.min(hy0, y); hx1 = Math.max(hx1, x); hy1 = Math.max(hy1, y); }
+      if (!Number.isFinite(hx0)) continue;
+      const hoffX = Math.round(hx0), hoffY = Math.round(hy0);
+      const hextX = Math.max(1, Math.round(hx1) - hoffX), hextY = Math.max(1, Math.round(hy1) - hoffY);
+      const hlocal = (x, y) => [Math.max(0, Math.min(hextX, Math.round(x - hoffX))), Math.max(0, Math.min(hextY, Math.round(y - hoffY)))];
+      const hpaths = segments.map(([a, b]) => {
+        const p = hlocal(a[0], a[1]), q = hlocal(b[0], b[1]);
+        if (p[0] === q[0] && p[1] === q[1]) return '';
+        return '<a:path w="' + hextX + '" h="' + hextY + '"><a:moveTo><a:pt x="' + p[0] + '" y="' + p[1] + '"/></a:moveTo><a:lnTo><a:pt x="' + q[0] + '" y="' + q[1] + '"/></a:lnTo></a:path>';
+      }).join('');
+      if (!hpaths) continue;
+      const weight = Math.max(1, Math.round(item.hatch.line * scale));
+      shapes.push('<p:sp><p:nvSpPr><p:cNvPr id="' + (nextId++) + '" name="' + esc(item.name) + '-hatch"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="' + hoffX + '" y="' + hoffY + '"/><a:ext cx="' + hextX + '" cy="' + hextY + '"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst>' + hpaths + '</a:pathLst></a:custGeom><a:noFill/><a:ln w="' + weight + '" cap="flat"><a:solidFill><a:srgbClr val="' + emuColor(item.hatch.color) + '"/></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>');
     }
     const bg = emuColor(sheet.theme.sheet);
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld name="' + esc(sheet.title) + '"><p:bg><p:bgPr><a:solidFill><a:srgbClr val="' + bg + '"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + SLIDE_W + '" cy="' + SLIDE_H + '"/><a:chOff x="0" y="0"/><a:chExt cx="' + SLIDE_W + '" cy="' + SLIDE_H + '"/></a:xfrm></p:grpSpPr>' + shapes.join('') + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
