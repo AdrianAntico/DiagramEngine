@@ -371,7 +371,7 @@ Rename <- function(document,target,new_id,kind="node") {
  text <- trimws(formatC(x,digits=17,format="g"))
  if(abs(x)>9007199254740991&&!grepl("[.eE]",text))paste0(text,".0") else text
 }
-.de_json <- function(d){
+.de_json <- function(d, tabulate=FALSE){
  # Cache repeated keys/string literals per serialization. Numeric formatting stays
  # at 17 significant digits; jsonlite's shorter numeric output is not substituted.
  records <- new.env(hash=TRUE,parent=emptyenv())
@@ -397,6 +397,10 @@ Rename <- function(document,target,new_id,kind="node") {
     if(!is.null(previous)&&identical(x,previous$value,num.eq=FALSE,single.NA=FALSE,attrib.as.set=FALSE))return(previous$json)
    }
    n <- names(x)
+   if (tabulate && is.null(n) && role %in% c("nodes","edges") && length(x) >= 8L && is.list(x[[1L]]) && length(names(x[[1L]]))) {
+    rows <- encode_column(x, role)
+    return(paste0("[",paste(rows,collapse=","),"]"))
+   }
    if(is.null(n))json <- paste0("[",paste(vapply(x,encode,character(1)),collapse=","),"]")
    else {
     fields <- vapply(seq_along(x),function(i)encode(x[[i]],n[[i]]),character(1))
@@ -417,6 +421,28 @@ Rename <- function(document,target,new_id,kind="node") {
   if(is.logical(x))return(if(x)"true" else "false")
   quote(x)
  }
+ # A native panel of nodes or edges repeats the same ordered fields.
+ # Encode shared values once and assemble varying fields in the original order.
+ encode_column <- function(values, role) {
+  first <- values[[1L]]
+  same <- function(value) identical(value,first,num.eq=FALSE,single.NA=FALSE,attrib.as.set=FALSE)
+  if (all(vapply(values,same,logical(1)))) return(rep(encode(first,role),length(values)))
+  fields <- names(first)
+  if (is.list(first) && length(fields) &&
+      all(vapply(values,function(x) is.list(x) && identical(names(x),fields),logical(1)))) {
+   parts <- vector("list",2L*length(fields)+1L)
+   for (j in seq_along(fields)) {
+    key <- fields[[j]]
+    column <- lapply(values,`[[`,j)
+    parts[[2L*j-1L]] <- paste0(if(j==1L) "{" else ",",quote(key),":")
+    parts[[2L*j]] <- encode_column(column,key)
+   }
+   parts[[length(parts)]] <- "}"
+   return(do.call(paste0,parts))
+  }
+  vapply(values,encode,character(1),role=role,USE.NAMES=FALSE)
+ }
+
  encode(d)
 }
 Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),path,useBytes=TRUE);invisible(path)}
@@ -536,13 +562,30 @@ AssetParts <- local({
  cached <- NULL
  function(){
  if(!is.null(cached))return(cached)
+ root <- file.path(getNamespaceInfo(asNamespace("DiagramEngine"),"path"),"assets")
  read <- function(name) {
-   path <- system.file("assets",name,package="DiagramEngine",mustWork=TRUE)
-   value <- rawToChar(readBin(path,"raw",file.size(path)))
+   path <- file.path(root,name)
+   con <- file(path,"rb",raw=TRUE)
+   on.exit(close(con))
+   size <- file.size(path)
+   # The historical wire format strips one final newline. Exclude it
+   # at the read boundary instead of running a regex over the entire bundle.
+   if (size > 0) {
+     seek(con,size-1L)
+     tail <- readBin(con,"raw",1L)
+     if (tail %in% as.raw(c(10,13))) {
+       size <- size-1L
+       if (tail == as.raw(10) && size > 0) {
+         seek(con,size-1L)
+         if (readBin(con,"raw",1L) == as.raw(13)) size <- size-1L
+       }
+     }
+     seek(con,0)
+   }
+   value <- rawToChar(readBin(con,"raw",size))
    Encoding(value) <- "UTF-8"
    if (startsWith(value,"\ufeff")) value <- sub("^\ufeff","",value,perl=TRUE)
    if (grepl("\r",value,fixed=TRUE,useBytes=TRUE)) value <- gsub("\r\n?","\n",value,perl=TRUE,useBytes=TRUE)
-   value <- sub("\n\\z","",value,perl=TRUE,useBytes=TRUE)
    Encoding(value) <- "UTF-8"
    value
  }
@@ -565,8 +608,25 @@ Assets <- local({
    cached
  }
 })
+# Keep one exact snapshot for repeated 2D exports. Open() still validates
+# each public request; the witness here covers only the emitted document JSON.
+.de_render_json <- local({
+ previous <- NULL
+ encoded <- NULL
+ function(document) {
+  if (!identical(document$format,"DiagramEngine")) return(.de_json(document))
+  bytes <- serialize(document,NULL,version=3)
+  if (identical(bytes,previous)) return(encoded)
+  value <- .de_json(document,tabulate=TRUE)
+  if (length(bytes) <= 4L*1024L*1024L && nchar(value,type="bytes") <= 4L*1024L*1024L) {
+   previous <<- bytes
+   encoded <<- value
+  }
+  value
+ }
+})
 .de_render_native <- function(document,assets,mode,standalone=FALSE,review=NULL){
- raw <- .de_json(document)
+ raw <- .de_render_json(document)
  packed <- FALSE
  book <- identical(document$format,"DiagramEngineDocument")
  if(standalone&&!book&&nchar(raw,type="bytes")>=256L*1024L){
