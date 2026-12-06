@@ -347,7 +347,7 @@ Open(source)
 Code(document, language='python', mode='concise')
 ```
 
-For a `DiagramEngineScene3D` record, `Code` emits the Scene3D constructors. `language` is `python` or `r`, and `mode` is `concise` or `complete`. Names and argument order match in both languages. A field the constructors would drop or rewrite raises `Code cannot express scene3d field "<path>"`. Running the result and calling `Save` reproduces the canonical JSON.
+For a `DiagramEngineScene3D` record, `Code` emits the Scene3D constructors. `language` is `python` or `r`, and `mode` is `concise` or `complete`. Names and argument order match in both languages. A field the constructors would drop or rewrite raises `Code cannot express scene3d field "<path>"`. Running the result and calling `Save` reproduces the canonical JSON. The same Python process exposes those operations to an agent as `scene3d_create`, `scene3d_edit`, `scene3d_inspect`, `scene3d_render`, and `scene3d_export`. Render writes HTML through `Export`.
 
 ```python
 from pathlib import Path

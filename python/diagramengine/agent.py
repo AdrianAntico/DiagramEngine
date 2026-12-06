@@ -1,4 +1,4 @@
-"""Optional official MCP adapter. Native diagrams remain the sole state format."""
+"""Optional official MCP adapter. Calls return values and do not keep a document."""
 from pathlib import Path
 from asyncio import to_thread
 from base64 import b64encode
@@ -150,7 +150,7 @@ def server(workspace):
         changedPages=(list[StrictStr|StrictInt], ...), removedPages=(list[StrictStr|StrictInt], ...),
         conflict=(dict|None, ...), reviewReceipt=(dict, ...),
         conflicts=(list[dict]|None, None), choiceInputs=(dict|None, None))
-    m=MCPServer('DiagramEngine',version=version('diagramengine'),instructions='Create typed nodes and edges, then a native diagram. Inspect before updating. All edits return native values; save explicitly. Arrange is explicit. No workflow execution or inferred scientific relationships. File paths are relative to the configured workspace.')
+    m=MCPServer('DiagramEngine',version=version('diagramengine'),instructions='Create typed nodes and edges, then a native diagram. Inspect before updating. All edits return native values; save explicitly. Arrange is explicit. Scene3D tools create, edit, inspect, render and export a DiagramEngineScene3D value and do not keep it. Render writes HTML through Export. No workflow execution or inferred scientific relationships. File paths are relative to the configured workspace.')
 
     @m.tool(structured_output=True)
     def diagram_discover(operation: str|None=None)->dict[str,Any]:
@@ -750,6 +750,156 @@ def server(workspace):
                     raise ToolError('DIAGRAMENGINE: Use a separate export path so the native input stays intact')
         native_call(de.Export,source,destination,format,mode)
         return {'path':path,'format':format,'exported':True}
+
+    from ._scene3d_agent import create_scene3d, edit_scene3d, scene3d_tool_models
+    scene_models = scene3d_tool_models()
+    SceneMeta = scene_models['meta']
+    SceneMetaPatch = scene_models['meta_patch']
+    SceneMaterial = scene_models['material']
+    SceneAssembly = scene_models['assembly']
+    ScenePart = scene_models['part']
+    SceneCamera = scene_models['camera']
+    SceneKinematics = scene_models['kinematics']
+    SceneView = scene_models['view']
+    SceneCounterparts = scene_models['counterpart_map']
+    SceneFloor = scene_models['floor']
+
+    def scene_dump(value):
+        return value.model_dump(mode='python', by_alias=True, exclude_none=True)
+
+    def scene_record(value):
+        opened = native_call(de.Open, source_location(value))
+        if type(opened) is not dict or opened.get('format') != 'DiagramEngineScene3D':
+            raise ToolError('DIAGRAMENGINE: scene3d tools accept a DiagramEngineScene3D record')
+        return opened
+
+    def scene_file(scene, path):
+        source = source_location(scene)
+        destination = native_call(workspace_path, root, path)
+        if isinstance(source, Path) and (destination == source or (destination.exists() and source.exists() and destination.samefile(source))):
+            raise ToolError('DIAGRAMENGINE: Use a separate export path so the scene input stays intact')
+        if not destination.parent.is_dir():
+            raise ToolError('DIAGRAMENGINE: Choose a file in an existing workspace directory')
+        return scene_record(scene), destination
+
+    @m.tool(structured_output=True)
+    def scene3d_create(meta: SceneMeta, materials: dict[StrictStr, SceneMaterial], assemblies: list[SceneAssembly],
+                       parts: list[ScenePart], cameras: dict[StrictStr, SceneCamera],
+                       kinematics: SceneKinematics | None = None, views2d: list[SceneView] | None = None,
+                       counterpart_map: SceneCounterparts | None = None, floor: SceneFloor | None = None)->dict[str, Any]:
+        """Build a DiagramEngineScene3D value with the public constructors. The server does not keep it."""
+        scene = native_call(
+            create_scene3d, scene_dump(meta),
+            {key: scene_dump(item) for key, item in materials.items()},
+            [scene_dump(item) for item in assemblies], [scene_dump(item) for item in parts],
+            {key: scene_dump(item) for key, item in cameras.items()},
+            None if kinematics is None else scene_dump(kinematics),
+            None if views2d is None else [scene_dump(item) for item in views2d],
+            None if counterpart_map is None else scene_dump(counterpart_map),
+            None if floor is None else scene_dump(floor))
+        return {'scene': scene, 'validation': de.ValidateScene3D(scene)}
+
+    @m.tool(structured_output=True)
+    def scene3d_edit(scene: dict | StrictStr, meta: SceneMetaPatch | None = None,
+                     materials: dict[StrictStr, SceneMaterial] | None = None, remove_materials: list[StrictStr] | None = None,
+                     assemblies: list[SceneAssembly] | None = None, remove_assemblies: list[StrictStr] | None = None,
+                     parts: list[ScenePart] | None = None, remove_parts: list[StrictStr] | None = None,
+                     cameras: dict[StrictStr, SceneCamera] | None = None, remove_cameras: list[StrictStr] | None = None,
+                     kinematics: SceneKinematics | None = None, clear_kinematics: StrictBool = False,
+                     views2d: list[SceneView] | None = None, remove_views: list[StrictStr] | None = None,
+                     floor: SceneFloor | None = None, clear_floor: StrictBool = False,
+                     counterpart_map: SceneCounterparts | None = None, clear_counterpart_map: StrictBool = False)->dict[str, Any]:
+        """Return a new Scene3D value. Omitted arguments stay, and nothing is stored on the server."""
+        changes = {}
+        if meta is not None:
+            changes['meta'] = {name: getattr(meta, name) for name in meta.model_fields_set}
+        if materials is not None:
+            changes['materials'] = {key: scene_dump(item) for key, item in materials.items()}
+        if remove_materials is not None:
+            changes['remove_materials'] = remove_materials
+        if assemblies is not None:
+            changes['assemblies'] = [scene_dump(item) for item in assemblies]
+        if remove_assemblies is not None:
+            changes['remove_assemblies'] = remove_assemblies
+        if parts is not None:
+            changes['parts'] = [scene_dump(item) for item in parts]
+        if remove_parts is not None:
+            changes['remove_parts'] = remove_parts
+        if cameras is not None:
+            changes['cameras'] = {key: scene_dump(item) for key, item in cameras.items()}
+        if remove_cameras is not None:
+            changes['remove_cameras'] = remove_cameras
+        if kinematics is not None:
+            changes['kinematics'] = scene_dump(kinematics)
+        if clear_kinematics:
+            changes['clear_kinematics'] = True
+        if views2d is not None:
+            changes['views2d'] = [scene_dump(item) for item in views2d]
+        if remove_views is not None:
+            changes['remove_views'] = remove_views
+        if floor is not None:
+            changes['floor'] = scene_dump(floor)
+        if clear_floor:
+            changes['clear_floor'] = True
+        if counterpart_map is not None:
+            changes['counterpart_map'] = scene_dump(counterpart_map)
+        if clear_counterpart_map:
+            changes['clear_counterpart_map'] = True
+        updated = native_call(edit_scene3d, scene_record(scene), changes)
+        return {'scene': updated, 'validation': de.ValidateScene3D(updated)}
+
+    @m.tool(structured_output=True)
+    def scene3d_inspect(scene: dict | StrictStr, language: Literal['python', 'r'] = 'python',
+                        mode: Literal['concise', 'complete'] = 'concise')->dict[str, Any]:
+        """Validate a Scene3D value and return its inventory. Code() is included when the constructors can express it."""
+        opened = scene_record(scene)
+        code = None
+        code_error = None
+        try:
+            code = de.Code(opened, language, mode)
+        except ValueError as error:
+            text = str(error)
+            if not text.startswith('DIAGRAMENGINE:'):
+                raise
+            code_error = text
+        def rows(key):
+            value = opened.get(key)
+            return value if isinstance(value, list) else []
+        kinematics = opened.get('kinematics') if isinstance(opened.get('kinematics'), dict) else {}
+        joints = kinematics.get('joints') if isinstance(kinematics.get('joints'), list) else []
+        cameras = opened.get('cameras') if isinstance(opened.get('cameras'), dict) else {}
+        return {
+            'meta': opened.get('meta') if isinstance(opened.get('meta'), dict) else None,
+            'validation': de.ValidateScene3D(opened),
+            'assemblies': [{'id': item.get('id'), 'label': item.get('label'), 'parent': item.get('parent')}
+                           for item in rows('assemblies') if isinstance(item, dict)],
+            'parts': [{'id': item.get('id'), 'label': item.get('label'), 'parent': item.get('parent'),
+                       'material': item.get('material'),
+                       'geometry': [row.get('type') for row in item.get('geometry') if isinstance(row, dict)]
+                       if isinstance(item.get('geometry'), list) else []}
+                      for item in rows('parts') if isinstance(item, dict)],
+            'cameras': list(cameras),
+            'views2d': [{'id': item.get('id'), 'title': item.get('title'),
+                         'elements': len(item.get('elements')) if isinstance(item.get('elements'), list) else 0}
+                        for item in rows('views2d') if isinstance(item, dict)],
+            'joints': [{'type': item.get('type'), 'id': item.get('id')} for item in joints if isinstance(item, dict)],
+            'code': code, 'code_error': code_error,
+        }
+
+    @m.tool(structured_output=True)
+    def scene3d_render(scene: dict | StrictStr, path: str)->dict[str, Any]:
+        """Write the WebGL2 HTML view through Export. Render() does not embed a Scene3D record and is not called."""
+        opened, destination = scene_file(scene, path)
+        native_call(de.Export, opened, destination, 'html')
+        return {'path': path, 'format': 'html', 'bytes': destination.stat().st_size}
+
+    @m.tool(structured_output=True)
+    def scene3d_export(scene: dict | StrictStr, path: str, format: Literal['html', 'svg', 'pdf', 'pptx', 'json'])->dict[str, Any]:
+        """Export a Scene3D value through Export. svg, pdf and pptx are the 2D sheets. json is the canonical record."""
+        opened, destination = scene_file(scene, path)
+        native_call(de.Export, opened, destination, format)
+        return {'path': path, 'format': format, 'bytes': destination.stat().st_size}
+
     async def strict_arguments(ctx,call_next):
         # The SDK's default function adapter can coerce or ignore extra arguments.
         # Validate raw wire arguments against its public schema before adaptation.
