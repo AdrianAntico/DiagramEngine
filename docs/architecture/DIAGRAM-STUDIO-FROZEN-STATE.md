@@ -86,7 +86,7 @@ The tag `diagram-studio-frozen-2026-11-22`, its release, the installed Windows a
 
 ## Successor: scene3d Windows release (2026-12-05)
 
-This is the Windows successor of the frozen application. It ships the read-only scene3d viewer. The frozen tag, its release, the installed application at `%LOCALAPPDATA%\Programs\DiagramEngine Studio - Professional Authoring`, and the shortcuts stay where they are. Do not move that tag or replace that folder.
+This is the Windows successor of the frozen application. It ships the read-only scene3d viewer. The frozen tag, its release, and the installed application at `%LOCALAPPDATA%\Programs\DiagramEngine Studio - Professional Authoring` stay where they are. Do not move that tag or replace that folder. The workstation taskbar pin `Electron.lnk` targets `%LOCALAPPDATA%\Programs\DiagramEngine Studio current\DiagramEngine Studio.exe`. That `current` folder is a directory link to the versioned successor install, so a later build can be selected without pinning the icon again. The Gadwin `DiagramStudio.lnk` pin is a different program and is left alone.
 
 | Identifier | Successor value |
 |---|---|
@@ -95,7 +95,12 @@ This is the Windows successor of the frozen application. It ships the read-only 
 | DiagramEngine packages | 8.0.0. The scene3d record remains `DiagramEngineScene3D` version 1. |
 | Runtime | Electron 45.3.2, Chromium 156.0.8078.100, embedded Node 24.22.2, Python 3.12.10, R 4.5.2. These are the frozen interpreters. The DiagramEngine packages inside the portable runtime are reinstalled from this commit so `verify-runtime.mjs` matches the Studio editor asset. |
 | Default install folder | `%LOCALAPPDATA%\Programs\DiagramEngine Studio 0.2.0`. `install-studio.cmd` refuses a folder that already exists. |
-| Windows distribution | Portable directory from `studio/build-windows.mjs`, published as `diagram-studio-scene3d-windows-x64.tar.gz`. The SHA-256 of that archive and of `install-studio.cmd`'s portable tree are the release assets. |
+| Commit used to build the application | `56ef34690bdcf15cde923867e82023da135f336a` |
+| Source tree | `3bce7637a4c085abeead4d1a2cac0f53de9fd5b7` |
+| Windows distribution | `diagram-studio-scene3d-windows-x64.tar.gz`, SHA-256 `dcf93f4aa47b1388bfd5e342b7ebbc4c0787ec3041706b3d2cb367a80b02ccf7`, 452,050,723 bytes. The top-level directory is `diagram-studio-scene3d`. |
+| Offline inputs | `diagram-studio-scene3d-offline-build-inputs.tar.gz`, SHA-256 `44031a6a2cad5068a96af288c02851e62946af7397748afc560a76716205bf23`, 298,330,237 bytes. |
+
+The draft release holds the same kinds of records as the frozen release. `REBUILD.md` is the restore and offline-rebuild procedure. `rebuild-scene3d.cjs` is the driver. `archive-sha256.json` hashes the kit. `installed-files.sha256.json` is the 9,778-file content list. `build-inputs.sha256.json` hashes the files inside the offline archive. `input-provenance.json` records the source, lockfiles, wheel, Node, and AWGenAI provenance. `dependency-versions.json` and `runtime-versions.json` record the interpreters and installed packages. `rebuild-verification.json` is the comparison receipt. `diagram-studio-scene3d-windows-x64-files.sha256.json` is the `release-manifest.mjs` inventory, including byte sizes.
 
 Build on Windows from a clean checkout of the successor tag. Copy the frozen portable `resources\runtime` to a new directory first. Do not write into the frozen install. Reinstall this commit's DiagramEngine wheel and R package into that copy, then use the copy as `RUNTIME`:
 
@@ -106,4 +111,4 @@ node studio/release-manifest.mjs OUTPUT SOURCE_SHA RUNTIME_VERSIONS_JSON
 node studio/release-manifest.mjs OUTPUT --verify MANIFEST
 ```
 
-`OUTPUT` must be a new directory. Repeat the build in a second new directory and compare the two with `release-manifest.mjs`. The release records the portable archive SHA-256 and whether those file lists match. The release is published as a draft.
+`OUTPUT` must be a new directory. Two such builds matched on all 9,778 file SHA-256 values. Archives of those trees, ustar with member mtime `2026-12-05 00:00:00` and `gzip:!timestamp`, have the digest above. The offline driver then restored those 9,778 files with no differences and rebuilt them from the archived inputs with no differences. Nine native assets matched across `inst/assets`, the Python package, and the R package, including `scene3d-runtime.js`, `scene3d.css`, `scene3d-shell.html`, and `scene3d.schema.json`. The release is a draft. This note does not move the successor tag or the frozen tag.
