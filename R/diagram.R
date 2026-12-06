@@ -296,6 +296,15 @@ Inspect <- function(document,target=NULL,kind="node") {
 Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source_id=NULL,target_id=NULL,NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,NodeContentParams=NULL,ports=NULL,EdgeParams=NULL,EdgeStyleParams=NULL,metadata=NULL,nodes=NULL,edges=NULL,remove_nodes=list(),remove_edges=list(),cascade=FALSE,ThemeParams=NULL,LayoutParams=NULL,EditorParams=NULL,InteractionParams=NULL,ViewportParams=NULL,BpmnParams=NULL) {
  d <- Open(document);before <- d
  if(identical(d$format,"DiagramEngineDocument")).de_fail("Update an individual document page")
+ # An editor-only edit cannot change geometry, topology, or identifiers.
+ # Open has already checked the document, including any caller-side mutations.
+ if (identical(d$format, "DiagramEngine") && !is.null(EditorParams) &&
+     length(match.call()) == 3L) {
+  editor <- .de_config(EditorParams, "EditorParams")
+  .de_data(editor, 1L)
+  d$EditorParams <- editor
+  return(.de_checked(d, remember=TRUE))
+ }
  configs <- list(NodeParams=NodeParams,NodeStyleParams=NodeStyleParams,ImageParams=ImageParams,NodeContentParams=NodeContentParams,EdgeParams=EdgeParams,EdgeStyleParams=EdgeStyleParams)
  global <- list(ThemeParams=ThemeParams,LayoutParams=LayoutParams,EditorParams=EditorParams,InteractionParams=InteractionParams,ViewportParams=ViewportParams)
  if(!is.logical(cascade)||length(cascade)!=1L||is.na(cascade)).de_fail("cascade must be boolean")
