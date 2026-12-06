@@ -88,7 +88,8 @@ def main():
         env["PYTHONPATH"] = str(args.python_library.resolve())
     drivers = {path.stem: path for path in TESTS.glob("*.R")}
     known = SELF_PREPARED | DIRECT_ARGUMENT | SAME_NAME_PRODUCER | SPECIAL_PRODUCERS.keys() | SLIDE_FILES | {
-        "publication_origin", "shape_discovery_fixture", "slides_conformance",
+        "publication_origin", "render_wire_2d", "shape_discovery_fixture",
+        "slides_conformance", "test_appearance_records",
     }
     if set(drivers) != known:
         parser.error(f"unclassified or missing R drivers: {sorted(set(drivers) ^ known)}")
