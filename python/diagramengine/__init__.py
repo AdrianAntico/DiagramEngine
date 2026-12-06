@@ -518,7 +518,13 @@ def _literal(v,language):
 def Code(document,language='python',mode='concise'):
     """Generate executable public constructors; concise omits equal defaults, complete lists all fields."""
     d=Open(document)
-    if d.get("format")=="DiagramEngineScene3D":_fail("Code does not regenerate scene3d constructors yet; use the Scene3D constructors and Save")
+    if d.get("format")=="DiagramEngineScene3D":
+        if language not in ('python','r'):_fail('Code language is python or r')
+        if mode not in ('concise','complete'):_fail('Code mode is concise or complete')
+        # scene_json stays text so the shared emitter keeps the canonical number lexemes.
+        text=scene3d_canonical_json(d)
+        if text.endswith('\n'):text=text[:-1]
+        return _kernel({'operation':'codeScene3D','scene_json':text,'language':language,'mode':mode})
     if d["format"]=="DiagramEngineComposition":_fail("Use Save for compositions and Code for the contained diagram")
     if language not in ('python','r'):_fail('Code language is python or r')
     if mode not in ('concise','complete'):_fail('Code mode is concise or complete')

@@ -80,7 +80,27 @@ Scene3DCounterpartMap(entries)
 \item{timeout}{Seconds to allow the kernel.}
 }
 \details{
-Angles are degrees, measured from +Y toward +X. \code{rotate_deg} is applied as T · Rz · Ry · Rx · S. Coordinates are right-handed, Y up. The envelope \code{de3d.scene3d} is not accepted. \code{Code()} does not yet regenerate these constructors. \code{Render()} does not embed this record; use \code{Export()} for the offline HTML view. A mesh is drawn as a box of its bounds; glTF and STEP import are not included.
+Angles are degrees, measured from +Y toward +X. \code{rotate_deg} is applied as T · Rz · Ry · Rx · S. Coordinates are right-handed, Y up. The envelope \code{de3d.scene3d} is not accepted. \code{Code()} regenerates these constructors in R or Python through one kernel emitter. Argument names and order match. A field that cannot be expressed raises and names that field. \code{Render()} does not embed this record; use \code{Export()} for the offline HTML view. A mesh whose file is not loaded is a quiet reserved volume of its bounds, in the part material, with a thin edge. glTF and STEP import are not included.
+}
+\examples{
+scene <- Scene3D(
+  Scene3DMetaParams("demo", "Demo", "mm"),
+  list(steel = Scene3DMaterialParams("#9da3ab", 0.9, 80)),
+  list(Scene3DAssembly("root", "Demo")),
+  list(Scene3DPart("shaft", "Shaft", "root", "steel",
+    list(Scene3DCylinder(10, -50, 50)))),
+  list(home = Scene3DCamera(35, 20)))
+source <- Code(scene, "r", "concise")
+stopifnot(grepl("Scene3DCylinder", source, fixed = TRUE))
+env <- new.env(parent = globalenv())
+eval(parse(text = source), envir = env)
+original <- tempfile(fileext = ".json")
+rebuilt <- tempfile(fileext = ".json")
+Save(scene, original)
+Save(env$scene, rebuilt)
+stopifnot(identical(
+  readBin(original, "raw", file.info(original)$size),
+  readBin(rebuilt, "raw", file.info(rebuilt)$size)))
 }
 \seealso{\code{\link{ProjectScene}}, \code{\link{Save}}, \code{\link{Export}}, \code{\link{Open}}}
 \keyword{utilities}

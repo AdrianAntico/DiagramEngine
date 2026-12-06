@@ -347,6 +347,36 @@ Open(source)
 Code(document, language='python', mode='concise')
 ```
 
+For a `DiagramEngineScene3D` record, `Code` emits the Scene3D constructors. `language` is `python` or `r`, and `mode` is `concise` or `complete`. Names and argument order match in both languages. A field the constructors would drop or rewrite raises `Code cannot express scene3d field "<path>"`. Running the result and calling `Save` reproduces the canonical JSON.
+
+```python
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from diagramengine import (
+    Code, Save, Scene3D, Scene3DAssembly, Scene3DCamera, Scene3DCylinder,
+    Scene3DMaterialParams, Scene3DMetaParams, Scene3DPart,
+)
+
+scene = Scene3D(
+    Scene3DMetaParams("demo", "Demo", "mm"),
+    {"steel": Scene3DMaterialParams("#9da3ab", 0.9, 80)},
+    [Scene3DAssembly("root", "Demo")],
+    [Scene3DPart("shaft", "Shaft", "root", "steel", [Scene3DCylinder(10, -50, 50)])],
+    {"home": Scene3DCamera(35, 20)},
+)
+folder = Path(tempfile.mkdtemp())
+original = folder / "original.scene3d.json"
+Save(scene, original)
+source = Code(scene, "python", "concise")
+dest = folder / "rebuilt.scene3d.json"
+script = folder / "rebuild.py"
+script.write_text(source + "Save(scene, r'" + dest.as_posix() + "')\n", encoding="utf-8")
+subprocess.run([sys.executable, str(script)], check=True)
+assert dest.read_bytes() == original.read_bytes()
+```
+
 ## Render
 
 ```python

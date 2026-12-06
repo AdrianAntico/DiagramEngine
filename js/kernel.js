@@ -24,6 +24,7 @@ import {separateChannels} from './channel-refinement';
 import {assertLayerEdit} from './desktop-layers';
 import {align,copyFragment,fail,fitContainers,fitLabels,group,pasteFragment,stringifyData,ungroup,validate,parseData} from './model';
 import {compileScene3D} from './scene3d/compile.js';
+import {codeScene3D} from './scene3d/code.js';
 import {validate as validateScene} from './scene3d/validate.js';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
@@ -120,6 +121,11 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
   const compiled=compileScene3D(request.scene);
   if(!compiled.ok)fail('scene3d spec is invalid: '+JSON.stringify({errors:compiled.errors,warnings:compiled.warnings}));
   value=compiled.html;
+ }
+ else if(request.operation==='codeScene3D'){
+  if(typeof request.scene_json!=='string'||(request.language!=='r'&&request.language!=='python')||(request.mode!=='concise'&&request.mode!=='complete'))
+   fail('codeScene3D requires the canonical scene JSON, language r or python, and mode concise or complete');
+  value=codeScene3D(request.scene_json,request.language,request.mode);
  }
  else throw Error('Unknown native operation');process.stdout.write(stringifyData(value));
 }catch(e){process.stderr.write(String(e.message));process.exitCode=1;}

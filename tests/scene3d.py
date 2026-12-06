@@ -125,6 +125,233 @@ def validate_empty():
     return code
 
 
+# Named suites share the three committed fixtures. generic and smoke load those same files.
+CODE_SUITES = (
+    ("ls1", "ls1"),
+    ("four-bar", "fourbar"),
+    ("single-cylinder", "single"),
+    ("generic-ls1", "ls1"),
+    ("generic-fourbar", "fourbar"),
+    ("generic-single", "single"),
+    ("smoke-ls1", "ls1"),
+    ("smoke-fourbar", "fourbar"),
+    ("smoke-single", "single"),
+)
+
+
+def coverage_scene():
+    """One record that sets every Scene3D constructor argument, including ones the fixtures omit."""
+    from diagramengine import (
+        Scene3D, Scene3DArcDimension, Scene3DAssembly, Scene3DBox, Scene3DCallout, Scene3DCamera,
+        Scene3DCircle, Scene3DCounterpart, Scene3DCounterpartMap, Scene3DCrankThrow, Scene3DCylinder,
+        Scene3DDimension, Scene3DDrillExploded, Scene3DDrillFocus, Scene3DDrillSection, Scene3DExtrude,
+        Scene3DFiring, Scene3DFitAssembly, Scene3DFitParts, Scene3DFloor, Scene3DFourBar, Scene3DGroup,
+        Scene3DHullExtrude, Scene3DKinematics, Scene3DLathe, Scene3DLine, Scene3DMaterialParams,
+        Scene3DMesh, Scene3DMetaParams, Scene3DPart, Scene3DPath, Scene3DPolygon, Scene3DPolyline,
+        Scene3DRevolute, Scene3DRoundedBox, Scene3DSliderCrank, Scene3DSpec, Scene3DText, Scene3DTorus,
+        Scene3DTransformParams, Scene3DTube, Scene3DView2D,
+    )
+    paint = dict(
+        material="steel",
+        transform=Scene3DTransformParams(translate=[1, 0, 0], rotate_deg=[0, 90, 0], scale=[1, 2, 1]),
+        glow="power",
+        segments=12,
+    )
+    geometry = [
+        Scene3DBox([0, 0, 0], [1, 1, 1], **paint),
+        Scene3DCylinder(2, 0, 10, [0, 0], True, **paint),
+        Scene3DTube(1, 2, 0, 5, **paint),
+        Scene3DRoundedBox([4, 4, 4], 0.5, [0, 0, 0], **paint),
+        Scene3DTorus(8, 1, 2, **paint),
+        Scene3DExtrude([[0, 0], [1, 0], [0, 1]], 0, 2, 30, **paint),
+        Scene3DHullExtrude([[0, 0, 1], [0, 4, 1]], 0, 2, **paint),
+        Scene3DLathe([[1, 0], [2, 3], [1, 6]], **paint),
+        Scene3DCrankThrow(0, 20, 5, 10, 4, 12, 18, 0, 90, **paint),
+        Scene3DMesh("parts/carb.glb", "glb", [0, 0, 0], [10, 10, 10], **paint),
+    ]
+    elements = [
+        Scene3DPolygon([[0, 0], [1, 0], [0, 1]], node="n1", follow="box", style="hatchA"),
+        Scene3DPath([[[0, 0], [2, 0], [1, 1]], [[3, 3], [4, 3], [3, 4]]], style="outline"),
+        Scene3DCircle([5, 5], 1, style="thin"),
+        Scene3DLine([0, 0], [1, 1], style="center"),
+        Scene3DPolyline([[0, 0], [1, 2]], style="bold"),
+        Scene3DGroup([Scene3DCircle([0, 0], 0.5)], style="fill"),
+        Scene3DDimension([0, 0], [10, 0], "10", [5, 1], 15, style="solid"),
+        Scene3DArcDimension([0, 0], 4, 0, 90, "90", [1, 1], style="moving"),
+        Scene3DText([2, 2], "angle", 3, "middle", 700, 10, "angle", style="fluid"),
+    ]
+    return Scene3D(
+        Scene3DMetaParams("coverage", "Coverage", "cm", subtitle="all fields", theme="light", description="every constructor", xray=False),
+        {"steel": Scene3DMaterialParams("#9da3ab", 0.3, 40, 0.5), "cast-iron": Scene3DMaterialParams("#555555")},
+        [Scene3DAssembly("root", "Root"), Scene3DAssembly("sub", "Sub", "root", True)],
+        [Scene3DPart(
+            "box", "Box", "sub", "steel", geometry,
+            kind="sample", description="covers fields",
+            specs=[Scene3DSpec("Bore", 68, "mm", "measured"), Scene3DSpec("Note", "cast")],
+            explode=[1, 0, 0], explode_label="Box",
+            drill_down=[
+                Scene3DDrillSection("front", "Section", "cut"),
+                Scene3DDrillExploded("sub", "home", "Exploded", "spread"),
+                Scene3DDrillFocus("home", "Focus", "close"),
+            ],
+            ghost=True,
+        ), Scene3DPart("rod", "Rod", "sub", "steel", [Scene3DCylinder(1, 0, 4)]),
+           Scene3DPart("piston", "Piston", "sub", "steel", [Scene3DCylinder(2, 0, 3)]),
+           Scene3DPart("crank", "Crank", "sub", "steel", [Scene3DBox([0, 0, 0], [1, 1, 1])]),
+           Scene3DPart("coupler", "Coupler", "sub", "steel", [Scene3DBox([0, 0, 0], [1, 1, 1])]),
+           Scene3DPart("rocker", "Rocker", "sub", "cast-iron", [Scene3DBox([0, 0, 0], [1, 1, 1])])],
+        {"home": Scene3DCamera(az_deg=10, el_deg=20, fit="all", zoom=1.5, target=[0, 1, 2], distance=300),
+         "asm": Scene3DCamera(fit=Scene3DFitAssembly("sub")),
+         "picked": Scene3DCamera(fit=Scene3DFitParts(["box", "rod"]))},
+        kinematics=Scene3DKinematics(
+            [Scene3DRevolute("spin", ["box"], [0, 0], 2, 15, "cw"),
+             Scene3DSliderCrank("slide", "spin", "rod", "piston", 20, 80, 0, 0, 5, 1),
+             Scene3DFourBar("link", [[0, 0], [200, 0]], 60, 180, 140, "crank", "coupler", "rocker", 15, "ccw", -1, 3)],
+            rpm=60, rate=0.5, cycle_deg=720, playing=False, rpm_range=[10, 100],
+            firing=Scene3DFiring([1], True)),
+        views2d=[Scene3DView2D(
+            "front", "Front", [0, 0, 100, 80], elements,
+            subtitle="sheet", camera="home",
+            callouts=[Scene3DCallout("note", [0, 0], [5, 5], "left", ["n1"], "sub")],
+            title_block=["A", "B"])],
+        counterpart_map=Scene3DCounterpartMap([Scene3DCounterpart("box", "front", ["n1"], "section", "note")]),
+        floor=Scene3DFloor(0, 10, True),
+    )
+
+
+def _r_env():
+    env = os.environ.copy()
+    library = env.get("DIAGRAMENGINE_R_LIBRARY")
+    if library:
+        env["R_LIBS"] = library + os.pathsep + env.get("R_LIBS", "")
+    return env
+
+
+def _run_generated(source, language, dest):
+    dest = Path(dest)
+    quoted = str(dest).replace("\\", "/")
+    if language == "python":
+        script = dest.with_suffix(".py")
+        script.write_text(source + f"\nSave(scene, r'{quoted}')\n", encoding="utf-8")
+        subprocess.run([sys.executable, str(script)], check=True)
+    else:
+        script = dest.with_suffix(".R")
+        script.write_text(source + f'\nSave(scene, "{quoted}")\n', encoding="utf-8")
+        subprocess.run([rscript(), "--vanilla", str(script)], check=True, env=_r_env())
+    return dest.read_bytes()
+
+
+def _r_code(scene_path, language, mode):
+    program = Path(tempfile.mkdtemp(prefix="scene3d-code-")) / "code.R"
+    scene_path = str(scene_path).replace("\\", "/")
+    out = str(program.with_suffix(".txt")).replace("\\", "/")
+    program.write_text(
+        '.libPaths(c(Sys.getenv("DIAGRAMENGINE_R_LIBRARY"), .libPaths()))\n'
+        "suppressPackageStartupMessages(library(DiagramEngine))\n"
+        f'scene <- Open("{scene_path}")\n'
+        f'cat(Code(scene, "{language}", "{mode}"), file="{out}")\n',
+        encoding="utf-8")
+    subprocess.run([rscript(), "--vanilla", str(program)], check=True, env=_r_env())
+    return Path(out).read_text(encoding="utf-8")
+
+
+def _expect_code_error(scene, fragment):
+    from diagramengine import Code
+    try:
+        Code(scene, "python", "concise")
+    except ValueError as error:
+        if fragment not in str(error):
+            raise AssertionError(str(error)) from error
+    else:
+        raise AssertionError("Code accepted " + fragment)
+
+
+def code_roundtrips(dest_dir):
+    """Build, Code(), run in a fresh session, Save. Bytes match within and across languages."""
+    from diagramengine import Code, Open, Save
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    cache = {}
+    count = 0
+    for label, name in CODE_SUITES:
+        fixture = fixture_path(name).read_bytes()
+        scene = Open(fixture_path(name))
+        for language in ("python", "r"):
+            for mode in ("concise", "complete"):
+                key = (name, language, mode)
+                if key not in cache:
+                    source = Code(scene, language, mode)
+                    cache[key] = _run_generated(source, language, dest_dir / f"{name}-{language}-{mode}.json")
+                if cache[key] != fixture:
+                    raise AssertionError(f"{label} {language} {mode} Code round-trip is not the fixture")
+                count += 1
+    scene = coverage_scene()
+    oracle_path = dest_dir / "coverage.scene3d.json"
+    Save(scene, oracle_path)
+    oracle = oracle_path.read_bytes()
+    for language in ("python", "r"):
+        for mode in ("concise", "complete"):
+            source = Code(scene, language, mode)
+            if _run_generated(source, language, dest_dir / f"coverage-{language}-{mode}.json") != oracle:
+                raise AssertionError(f"coverage {language} {mode} Code round-trip is not the original Save")
+            count += 1
+    parity = 0
+    fourbar = dest_dir / "fourbar-host.scene3d.json"
+    Save(Open(fixture_path("fourbar")), fourbar)
+    for language in ("python", "r"):
+        for mode in ("concise", "complete"):
+            python_source = Code(Open(fourbar), language, mode)
+            if _r_code(fourbar, language, mode) != python_source:
+                raise AssertionError(f"R and Python Code disagree for fourbar {language} {mode}")
+            parity += 1
+    refusal = 0
+    unknown = Open(fixture_path("fourbar"))
+    unknown["meta"]["not_a_field"] = "x"
+    _expect_code_error(unknown, 'Code cannot express scene3d field "/meta/not_a_field"')
+    refusal += 1
+    schema = Open(fixture_path("fourbar"))
+    schema["$schema"] = "scene3d.schema.json"
+    _expect_code_error(schema, 'Code cannot express scene3d field "/$schema"')
+    refusal += 1
+    explicit_null = Open(fixture_path("fourbar"))
+    explicit_null["meta"]["subtitle"] = None
+    _expect_code_error(explicit_null, 'Code cannot express scene3d field "/meta/subtitle"')
+    refusal += 1
+    program = dest_dir / "refuse.R"
+    target = str(fixture_path("fourbar")).replace("\\", "/")
+    program.write_text(
+        '.libPaths(c(Sys.getenv("DIAGRAMENGINE_R_LIBRARY"), .libPaths()))\n'
+        "suppressPackageStartupMessages(library(DiagramEngine))\n"
+        f'scene <- Open("{target}")\n'
+        'scene$meta$not_a_field <- "x"\n'
+        'unknown <- tryCatch(Code(scene), error=function(e) conditionMessage(e))\n'
+        'scene <- Open("' + target + '")\n'
+        'scene[["$schema"]] <- "scene3d.schema.json"\n'
+        'schema <- tryCatch(Code(scene), error=function(e) conditionMessage(e))\n'
+        'scene <- Open("' + target + '")\n'
+        'scene$meta["subtitle"] <- list(NULL)\n'
+        'blank <- tryCatch(Code(scene), error=function(e) conditionMessage(e))\n'
+        'cat(unknown, "\\n", schema, "\\n", blank, "\\n", sep="")\n',
+        encoding="utf-8")
+    messages = subprocess.run([rscript(), "--vanilla", str(program)], check=True, env=_r_env(),
+                              capture_output=True, text=True).stdout
+    for fragment in (
+        'Code cannot express scene3d field "/meta/not_a_field"',
+        'Code cannot express scene3d field "/$schema"',
+        'Code cannot express scene3d field "/meta/subtitle"',
+    ):
+        if fragment not in messages:
+            raise AssertionError(messages)
+        refusal += 1
+    schema_check = subprocess.run(["node", str(ROOT / "tests" / "scene3d_code.mjs")], check=True,
+                                  capture_output=True, text=True)
+    if schema_check.stdout.strip() != "PASS scene3d Code schema fields 138":
+        raise AssertionError(schema_check.stdout)
+    if count != 40 or parity != 4 or refusal != 6:
+        raise AssertionError(f"round_trip={count} host_parity={parity} refusal={refusal}")
+    return {"round_trip": count, "host_parity": parity, "refusal": refusal, "schema_fields": 138}
+
+
 def export_invalid_writes_nothing(dest):
     scene = Open(fixture_path("single"))
     del scene["parts"][0]["label"]
@@ -174,6 +401,10 @@ def main():
         print(f"PASS ValidateScene3D empty object ok=false code={code}")
         export_invalid_writes_nothing(temp / "invalid.html")
         print("PASS Export of an invalid scene raises and writes nothing")
+        counts = code_roundtrips(temp / "code")
+        print("PASS scene3d Code round-trip", counts["round_trip"],
+              "host_parity", counts["host_parity"], "refusal", counts["refusal"],
+              "schema_fields", counts["schema_fields"])
     return 0
 
 

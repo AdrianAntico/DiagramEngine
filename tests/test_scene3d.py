@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from scene3d import (
-    constructor_type_errors, execute_doc_snippets, export_invalid_writes_nothing,
+    code_roundtrips, constructor_type_errors, execute_doc_snippets, export_invalid_writes_nothing,
     m2_envelope_refused, open_save_roundtrip, r_and_python_match_fixtures, validate_empty)
 
 
@@ -37,6 +37,12 @@ def test_validate_empty_object_has_a_code():
 def test_export_invalid_scene_writes_nothing():
     with tempfile.TemporaryDirectory() as temp:
         export_invalid_writes_nothing(Path(temp) / "invalid.html")
+
+
+def test_scene3d_code_roundtrip():
+    with tempfile.TemporaryDirectory() as temp:
+        counts = code_roundtrips(temp)
+    assert counts == {"round_trip": 40, "host_parity": 4, "refusal": 6, "schema_fields": 138}
 
 
 def test_scene3d_doc_snippets():

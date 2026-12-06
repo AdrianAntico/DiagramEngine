@@ -78,7 +78,7 @@ The freeze smoke test opened an existing native project in the installed Electro
 
 On 2026-11-29 Adrian Antico, the repository owner, authorized this change with: "Go ahead and update it. Seems worthwhile." The scope is a read-only 3D viewer for `.scene3d.json` and DiagramEngine-compiled scene3d HTML, plus the scene3d record in R, Python, and the shared kernel. That authorization is the explicit Studio assignment this document required. It does not cover tags, releases, the Windows distribution, or other repositories.
 
-Four decisions are settled. The view is not editable in Studio. Authoring happens through the Scene3D constructors and Save. The only scene export is offline HTML. There is no PPTX, SVG, or PDF of a scene. There is no projection of a scene into a native 2D diagram. The `DiagramEngineScene3D` record is separate from `ProjectScene`.
+Four decisions are settled. The view is not editable in Studio. Authoring happens through the Scene3D constructors and Save. Code() regenerates those constructors from a saved record. The only scene export is offline HTML. There is no PPTX, SVG, or PDF of a scene. There is no projection of a scene into a native 2D diagram. The `DiagramEngineScene3D` record is separate from `ProjectScene`.
 
 The implementation base is `c64f488363c94c2017d6fe3dfb550b50e0fb5aa8`. The scene3d implementation commit is `ae840eaf30e1754ce46fd64dc7c3342803eab9ea` and its tree is `40bd846ed758cce0da1b58de3fd50569fda78f96`.
 

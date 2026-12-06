@@ -465,7 +465,12 @@ Open <- function(source) {
 }
 Code <- function(document,language="r",mode="concise") {
  d <- Open(document)
- if(identical(d$format,"DiagramEngineScene3D")).de_fail("Code does not regenerate scene3d constructors yet; use the Scene3D constructors and Save")
+ if(identical(d$format,"DiagramEngineScene3D")){
+  if(!is.character(language)||length(language)!=1L||!language %in% c("r","python")).de_fail("Code language is r or python")
+  if(!is.character(mode)||length(mode)!=1L||!mode %in% c("concise","complete")).de_fail("Code mode is concise or complete")
+  # scene_json stays text so the shared emitter keeps the canonical number lexemes.
+  return(.de_kernel(list(operation="codeScene3D",scene_json=.de_json(d),language=language,mode=mode)))
+ }
  if(identical(d$format,"DiagramEngineComposition")).de_fail("Use Save for compositions and Code for the contained diagram")
  if(!is.character(language)||length(language)!=1L||!language %in% c("r","python")).de_fail("Code language is r or python")
  if(!is.character(mode)||length(mode)!=1L||!mode %in% c("concise","complete")).de_fail("Code mode is concise or complete")

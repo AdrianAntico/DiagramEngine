@@ -77,4 +77,68 @@ out <- file.path(td, "invalid.html")
 raised <- tryCatch({ Export(invalid, out); FALSE }, error = function(e) TRUE)
 if (!isTRUE(raised) || file.exists(out)) stop("invalid Export did not refuse without writing", call. = FALSE)
 cat("PASS Export of an invalid scene raises and writes nothing\n")
+
+# Nine named suites share the three fixtures. Cache the fresh-session Save by file.
+code_suites <- list(
+  list("ls1", "ls1"), list("four-bar", "fourbar"), list("single-cylinder", "single"),
+  list("generic-ls1", "ls1"), list("generic-fourbar", "fourbar"), list("generic-single", "single"),
+  list("smoke-ls1", "ls1"), list("smoke-fourbar", "fourbar"), list("smoke-single", "single"))
+code_cache <- new.env(parent = emptyenv())
+code_count <- 0L
+for (suite in code_suites) {
+  label <- suite[[1]]
+  name <- suite[[2]]
+  fix <- file.path(root, "tests", "fixtures", "scene3d", paste0(name, ".scene3d.json"))
+  fixture <- readBin(fix, "raw", file.info(fix)$size)
+  scene <- Open(fix)
+  for (language in c("python", "r")) {
+    for (mode in c("concise", "complete")) {
+      key <- paste(name, language, mode, sep = "|")
+      got <- code_cache[[key]]
+      if (is.null(got)) {
+        source <- Code(scene, language, mode)
+        out <- file.path(td, paste0(name, "-", language, "-", mode, ".json"))
+        quoted <- gsub("\\", "/", out, fixed = TRUE)
+        stem <- paste(name, language, mode, sep = "-")
+        if (identical(language, "python")) {
+          script <- file.path(td, paste0(stem, ".py"))
+          cat(source, "Save(scene, r'", quoted, "')\n", file = script, sep = "")
+          status <- if (nzchar(py)) system2(py, shQuote(script)) else system2("py", c("-3", shQuote(script)))
+        } else {
+          script <- file.path(td, paste0(stem, ".R"))
+          cat(source, 'Save(scene, "', quoted, '")\n', file = script, sep = "")
+          status <- system2(rscript_bin, c("--vanilla", shQuote(script)))
+        }
+        if (!identical(as.integer(status), 0L)) stop(paste("generated", language, mode, "failed for", name), call. = FALSE)
+        got <- readBin(out, "raw", file.info(out)$size)
+        code_cache[[key]] <- got
+      }
+      if (!identical(got, fixture)) stop(paste(label, language, mode, "Code round-trip is not the fixture"), call. = FALSE)
+      code_count <- code_count + 1L
+    }
+  }
+}
+if (!identical(code_count, 36L)) stop(paste("scene3d Code round-trip count", code_count), call. = FALSE)
+cat("PASS scene3d Code round-trip", code_count, "\n")
+
+fourbar <- file.path(root, "tests", "fixtures", "scene3d", "fourbar.scene3d.json")
+scene <- Open(fourbar)
+scene$meta$not_a_field <- "x"
+unknown <- tryCatch(Code(scene, "r", "concise"), error = function(e) conditionMessage(e))
+scene <- Open(fourbar)
+scene[["$schema"]] <- "scene3d.schema.json"
+schema_msg <- tryCatch(Code(scene, "r", "concise"), error = function(e) conditionMessage(e))
+scene <- Open(fourbar)
+scene$meta["subtitle"] <- list(NULL)
+blank <- tryCatch(Code(scene, "r", "concise"), error = function(e) conditionMessage(e))
+refusal <- 0L
+for (item in list(
+  list(unknown, 'Code cannot express scene3d field "/meta/not_a_field"'),
+  list(schema_msg, 'Code cannot express scene3d field "/$schema"'),
+  list(blank, 'Code cannot express scene3d field "/meta/subtitle"'))) {
+  if (!grepl(item[[2]], item[[1]], fixed = TRUE)) stop(item[[1]], call. = FALSE)
+  refusal <- refusal + 1L
+}
+if (!identical(refusal, 3L)) stop(paste("scene3d Code refusal count", refusal), call. = FALSE)
+cat("PASS scene3d Code refusal", refusal, "\n")
 cat("scene3d R checks passed\n")
