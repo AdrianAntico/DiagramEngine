@@ -27,6 +27,7 @@ import {compileScene3D} from './scene3d/compile.js';
 import {codeScene3D} from './scene3d/code.js';
 import {exportScene3DSheets} from './scene3d/sheets.js';
 import {validate as validateScene} from './scene3d/validate.js';
+import {importScene3DMesh} from './scene3d/import.js';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 try{const request=parseData(readFileSync(0,'utf8'));let value;
  if(request.operation==='arrange'){
@@ -127,6 +128,20 @@ try{const request=parseData(readFileSync(0,'utf8'));let value;
   if(typeof request.scene_json!=='string'||(request.language!=='r'&&request.language!=='python')||(request.mode!=='concise'&&request.mode!=='complete'))
    fail('codeScene3D requires the canonical scene JSON, language r or python, and mode concise or complete');
   value=codeScene3D(request.scene_json,request.language,request.mode);
+ }
+ else if(request.operation==='importScene3DMesh'){
+  if(request.format!=='gltf'&&request.format!=='glb'&&request.format!=='step')fail('importScene3DMesh requires format gltf, glb or step');
+  if(typeof request.bytes_base64!=='string')fail('importScene3DMesh requires bytes_base64');
+  const buffers={};
+  if(request.buffers_base64!=null){
+   if(!request.buffers_base64||typeof request.buffers_base64!=='object'||Array.isArray(request.buffers_base64))fail('buffers_base64 must map a URI to base64');
+   for(const [uri,text] of Object.entries(request.buffers_base64)){
+    if(typeof text!=='string')fail('buffers_base64 values must be base64 text');
+    buffers[uri]=Buffer.from(text,'base64');
+   }
+  }
+  const scale=request.scale===undefined?1:request.scale;
+  value=importScene3DMesh({format:request.format,bytes:Buffer.from(request.bytes_base64,'base64'),buffers,scale,src:typeof request.src==='string'?request.src:''});
  }
  else if(request.operation==='exportScene3D'){
   if(typeof request.scene_json!=='string'||(request.format!=='svg'&&request.format!=='pdf'&&request.format!=='pptx'))

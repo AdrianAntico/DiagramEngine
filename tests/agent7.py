@@ -7,7 +7,7 @@ from mcp import Client,StdioServerParameters
 async def main():
  root=Path(sys.argv[1]).resolve();root.mkdir(exist_ok=True);calls=[]
  async with Client(StdioServerParameters(command=sys.executable,args=['-m','diagramengine','--workspace',str(root),'mcp'],env=dict(os.environ))) as client:
-  tools=await client.list_tools();assert len(tools.tools)==23
+  tools=await client.list_tools();assert len(tools.tools)==24
   schema=next(t.input_schema for t in tools.tools if t.name=='diagram_update');assert 'ports' in schema['properties']
   async def call(name,args,refuse=False):
    start=time.perf_counter();r=await client.call_tool(name,args);calls.append({'operation':name,'seconds':time.perf_counter()-start,'error':r.is_error});

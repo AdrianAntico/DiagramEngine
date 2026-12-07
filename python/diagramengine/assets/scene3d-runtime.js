@@ -143,7 +143,29 @@ function buildPrim(g, P, seg) { const S_ = seg || P.segments || 40;
     case 'crankThrow': { const ph = P.pin_angle_deg * DEG, x = P.throw * Math.sin(ph), y = P.throw * Math.cos(ph), hl = P.pin_length / 2, t = P.web_thickness;
       cyl(g, P.pin_radius, P.z - hl, P.z + hl, 36, x, y); const prof = webProfile(P.pin_angle_deg, P.throw, P.web_radius, P.counterweight_radius, P.counterweight_span_deg);
       extrude(g, prof, P.z + hl, P.z + hl + t, 30); extrude(g, prof, P.z - hl - t, P.z - hl, 30); return g; }
-    case 'mesh': { const a = P.bounds.min, b = P.bounds.max; return box(g, a[0], a[1], a[2], b[0], b[1], b[2]); }
+    case 'mesh': {
+      const G = P.geometry;
+      if (G && G.positions && G.indices && G.positions.length >= 9 && G.indices.length >= 3) {
+        const pos = G.positions, idx = G.indices, nv = pos.length / 3, ids = [];
+        let nrm = G.normals && G.normals.length === pos.length ? G.normals : null;
+        if (!nrm) {
+          const acc = new Float64Array(pos.length);
+          for (let t = 0; t + 2 < idx.length; t += 3) {
+            const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+            const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
+            const ux = pos[b * 3] - ax, uy = pos[b * 3 + 1] - ay, uz = pos[b * 3 + 2] - az;
+            const vx = pos[c * 3] - ax, vy = pos[c * 3 + 1] - ay, vz = pos[c * 3 + 2] - az;
+            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            for (const v of [a, b, c]) { acc[v * 3] += nx; acc[v * 3 + 1] += ny; acc[v * 3 + 2] += nz; }
+          }
+          nrm = [];
+          for (let v = 0; v < nv; v++) { const l = Math.hypot(acc[v * 3], acc[v * 3 + 1], acc[v * 3 + 2]); nrm.push(l < 1e-12 ? 0 : acc[v * 3] / l, l < 1e-12 ? 1 : acc[v * 3 + 1] / l, l < 1e-12 ? 0 : acc[v * 3 + 2] / l); }
+        }
+        for (let v = 0; v < nv; v++) ids.push(g.v([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], [nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]]));
+        for (let t = 0; t + 2 < idx.length; t += 3) g.t(ids[idx[t]], ids[idx[t + 1]], ids[idx[t + 2]]);
+        return g;
+      }
+      const a = P.bounds.min, b = P.bounds.max; return box(g, a[0], a[1], a[2], b[0], b[1], b[2]); }
   } throw new Error('unknown primitive ' + P.type); }
 function primLocal(P) { const t = P.transform || {}, r = t.rotate_deg || [0, 0, 0], tr = t.translate || [0, 0, 0], s = t.scale || [1, 1, 1];
   const S3 = M.I(); S3[0] = s[0]; S3[5] = s[1]; S3[10] = s[2];
@@ -239,7 +261,8 @@ let TRIS = 0, DRAWS = 0;
 for (const d of SPEC.parts) { const pt = { ...d, pieces: [], world: M.I(), exDir: d.explode || [0, 0, 0], pick: byPick.length, ghostable: !!d.ghost };
   for (const g of d.geometry) { const key = JSON.stringify({ ...g, material: 0, transform: 0, glow: 0 }); let m = meshCache.get(key); if (!m) { m = upload(buildPrim(new Geo(), g)); meshCache.set(key, m); }
     const matName = g.material || d.material || '__reserve';
-    if (g.type === 'mesh') { const ekey = key + '\nedge'; let edge = meshCache.get(ekey); if (!edge) { edge = upload(meshEdges(new Geo(), g.bounds.min, g.bounds.max)); meshCache.set(ekey, edge); }
+    const loadedMesh = g.type === 'mesh' && g.geometry && g.geometry.positions && g.geometry.indices;
+    if (g.type === 'mesh' && !loadedMesh) { const ekey = key + '\nedge'; let edge = meshCache.get(ekey); if (!edge) { edge = upload(meshEdges(new Geo(), g.bounds.min, g.bounds.max)); meshCache.set(ekey, edge); }
       pt.pieces.push({ mesh: m, local: primLocal(g), mat: matName, glow: g.glow, reserve: 1 });
       pt.pieces.push({ mesh: edge, local: primLocal(g), mat: matName, glow: 0, reserve: 2 }); TRIS += m.tris + edge.tris; }
     else { pt.pieces.push({ mesh: m, local: primLocal(g), mat: matName, glow: g.glow, reserve: 0 }); TRIS += m.tris; } }
@@ -579,7 +602,7 @@ function renderInspector() { const el = $('#inspector'); if (!S.sel || S.view ==
    ${rows.length ? `<table>${rows.map(r => `<tr><td>${escH(r.name)}</td><td>${escH(r.value)}${r.unit ? ' ' + escH(r.unit) : ''}</td></tr>`).join('')}</table>` : ''}
    ${j ? `<div class="meta">Driven by joint <code>${j.id}</code> (${j.type})</div>` : ''}
    <div class="meta">2D counterpart: ${nn ? `${nn} node${nn > 1 ? 's' : ''} in ${[...new Set(cps.map(e => e.view))].map(v => `<code>${v}</code>`).join(', ')}` : 'none'}</div>
-   ${pt.geometry.some(g => g.type === 'mesh') ? '<div class="meta">Mesh file is not loaded. The drawing shows the reserved bounds in the part material.</div>' : ''}
+   ${pt.geometry.some(g => g.type === 'mesh' && !(g.geometry && g.geometry.positions && g.geometry.indices)) ? '<div class="meta">Mesh file is not loaded. The drawing shows the reserved bounds in the part material.</div>' : ''}
    <div class="acts">${ts.length ? '<button class="btn primary" id="btnDrill">Drill down…</button>' : ''}<button class="btn" id="btnFitSel">Fit</button></div>`;
   if (ts.length) $('#btnDrill').onclick = () => { const c = centroidScreen(id); openChooser(id, c[0], c[1]); }; $('#btnFitSel').onclick = fitSelection; }
 function centroidScreen(id) { const b = partBox(parts.get(id)); const p = project(b.c); return [p[0], p[1]]; }

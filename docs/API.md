@@ -347,7 +347,7 @@ Open(source)
 Code(document, language='python', mode='concise')
 ```
 
-For a `DiagramEngineScene3D` record, `Code` emits the Scene3D constructors. `language` is `python` or `r`, and `mode` is `concise` or `complete`. Names and argument order match in both languages. A field the constructors would drop or rewrite raises `Code cannot express scene3d field "<path>"`. Running the result and calling `Save` reproduces the canonical JSON. The same Python process exposes those operations to an agent as `scene3d_create`, `scene3d_edit`, `scene3d_inspect`, `scene3d_render`, and `scene3d_export`. Render writes HTML through `Export`.
+For a `DiagramEngineScene3D` record, `Code` emits the Scene3D constructors. `language` is `python` or `r`, and `mode` is `concise` or `complete`. Names and argument order match in both languages. A field the constructors would drop or rewrite raises `Code cannot express scene3d field "<path>"`. Running the result and calling `Save` reproduces the canonical JSON. The same Python process exposes those operations to an agent as `scene3d_create`, `scene3d_edit`, `scene3d_inspect`, `scene3d_render`, `scene3d_export`, and `scene3d_import`. Render writes HTML through `Export`. `scene3d_import` reads a workspace glTF, GLB, or tessellated STEP file into mesh geometry.
 
 ```python
 from pathlib import Path
@@ -754,8 +754,16 @@ Scene3DCrankThrow(pin_angle_deg: 'float', throw: 'float', pin_radius: 'float', p
 ## Scene3DMesh
 
 ```python
-Scene3DMesh(src: 'str', format: 'MeshFormat', bounds_min: 'Sequence[float]', bounds_max: 'Sequence[float]', material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
+Scene3DMesh(src: 'str', format: 'MeshFormat', bounds_min: 'Sequence[float]', bounds_max: 'Sequence[float]', geometry: 'Scene3DMeshGeometry | None' = None, material: 'str | None' = None, transform: 'Scene3DTransformParams | None' = None, glow: 'Glow | None' = None, segments: 'int | None' = None) -> None
 ```
+
+## Scene3DMeshGeometry
+
+```python
+Scene3DMeshGeometry(positions: 'Sequence[float]', indices: 'Sequence[int]', normals: 'Sequence[float] | None' = None) -> None
+```
+
+Loaded triangles stored on a mesh. `positions` and `normals` are flat XYZ. `indices` is a triangle list. Absent geometry means the mesh file is not loaded.
 
 ## Scene3DDrillSection
 
@@ -908,6 +916,14 @@ ValidateScene3D(scene, node='node', timeout=60)
 ```
 
 Scene3D builds a plain DiagramEngineScene3D record. ValidateScene3D returns validator errors and does not raise. See [scene3d](SCENE3D.md).
+
+## ImportScene3DMesh
+
+```python
+ImportScene3DMesh(path, format=None, scale=1, buffers=None, node='node', timeout=60)
+```
+
+Reads a glTF 2.0, GLB, or tessellated STEP file and returns the mesh, triangle count, unsupported features, source unit, unit basis, and scale. `src` on the mesh is the path string passed by the caller. An omitted format is inferred from `.glb`, `.gltf`, `.step`, or `.stp`. `scale` multiplies positions and defaults to 1. `buffers` maps a glTF buffer URI to bytes or a filesystem path. Compile does not read `src` again. Exact B-rep, NURBS, and CSG are not converted. A file that yields no triangles raises.
 
 ## Return values
 

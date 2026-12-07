@@ -77,7 +77,24 @@ function semantic(S, out) {
       if (g.type === 'hullExtrude') { z(g.z0, g.z1); grow(arr(g.circles).flatMap(c => [[c[0] + c[2], c[1] + c[2], g.z0], [c[0] - c[2], c[1] - c[2], g.z1]]), t); }
       if (g.type === 'lathe' && arr(g.profile).some(q => q[0] < 0)) E(gp + '/profile', 'E_GEOM_PROFILE', 'lathe: radius (first coordinate) must be ≥ 0', 'use [r, z] with r ≥ 0');
       if (g.type === 'crankThrow') { if (g.counterweight_radius <= g.web_radius) Wn(gp, 'W_GEOM_COUNTERWEIGHT', 'crankThrow: counterweight radius ≤ web radius, so no counterweight is visible', 'set counterweight_radius > web_radius'); grow([[g.throw + g.web_radius, g.throw + g.web_radius, g.z - g.pin_length], [-g.counterweight_radius, -g.counterweight_radius, g.z + g.pin_length]], t); }
-      if (g.type === 'mesh') { Wn(gp, 'W_MESH_PLACEHOLDER', `mesh "${g.src}" is not imported; a reserved volume of its bounds is drawn in the part material`, 'keep the bounds for layout, or replace the mesh with primitives until glTF/STEP import ships'); grow([g.bounds && g.bounds.min || [0, 0, 0], g.bounds && g.bounds.max || [0, 0, 0]], t); } }); });
+      if (g.type === 'mesh') {
+        const geo = g.geometry;
+        if (geo) {
+          const pos = geo.positions, ind = geo.indices, nrm = geo.normals;
+          if (!Array.isArray(pos) || pos.length < 9 || pos.length % 3) E(gp + '/geometry/positions', 'E_MESH_GEOMETRY', 'mesh positions must be a flat XYZ list', 'store at least one triangle as x,y,z values');
+          else {
+            const count = pos.length / 3;
+            if (!Array.isArray(ind) || ind.length < 3 || ind.length % 3) E(gp + '/geometry/indices', 'E_MESH_INDEX', 'mesh indices must be a triangle list', 'store three indices per triangle');
+            else if (ind.some(ix => !Number.isInteger(ix) || ix < 0 || ix >= count)) E(gp + '/geometry/indices', 'E_MESH_INDEX', `mesh index is outside 0..${count - 1}`, 'use one index per corner of the stored positions');
+            if (nrm != null && (!Array.isArray(nrm) || nrm.length !== pos.length)) E(gp + '/geometry/normals', 'E_MESH_GEOMETRY', 'mesh normals must be one XYZ vector per position', 'omit normals or match the position list');
+            const pts = [];
+            for (let n = 0; n + 2 < pos.length; n += 3) pts.push([pos[n], pos[n + 1], pos[n + 2]]);
+            grow(pts, t);
+            const b = g.bounds;
+            if (b && b.min && b.max && pts.some(p => [0, 1, 2].some(k => p[k] < b.min[k] - 1e-6 || p[k] > b.max[k] + 1e-6))) Wn(gp + '/bounds', 'W_MESH_BOUNDS', 'mesh positions extend outside bounds', 'set bounds to the positions, or import the mesh again');
+          }
+        } else { Wn(gp, 'W_MESH_PLACEHOLDER', `mesh "${g.src}" is not imported; a reserved volume of its bounds is drawn in the part material`, 'import the file with ImportScene3DMesh, or replace the mesh with primitives'); grow([g.bounds && g.bounds.min || [0, 0, 0], g.bounds && g.bounds.max || [0, 0, 0]], t); }
+      } }); });
   const U = S.meta && UNIT_M[S.meta.units]; const ext = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
   if (U && Number.isFinite(ext)) { const m = ext * U; if (m > 100) Wn('/meta/units', 'W_UNITS', `scene spans ${ext.toFixed(0)} ${S.meta.units} = ${m.toFixed(0)} m; unusually large`, `check meta.units (values look like ${Object.entries(UNIT_M).filter(([, f]) => ext * f >= 0.01 && ext * f <= 20).map(([k]) => k).join(' or ') || 'a smaller unit'})`);
     if (m < 0.001) Wn('/meta/units', 'W_UNITS', `scene spans ${ext.toPrecision(3)} ${S.meta.units} = ${(m * 1000).toPrecision(3)} mm; unusually small`, 'check meta.units'); }

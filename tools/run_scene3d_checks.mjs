@@ -16,6 +16,7 @@ const suites = [
   ['generic', 'scene3d_verify_generic.mjs'],
   ['smoke', 'scene3d_smoke.mjs'],
   ['mesh', 'scene3d_mesh_reserve.mjs'],
+  ['mesh-loaded', 'scene3d_mesh_loaded.mjs'],
 ];
 const checks = [];
 let failed = false;

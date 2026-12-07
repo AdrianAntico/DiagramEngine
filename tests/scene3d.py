@@ -349,11 +349,11 @@ def code_roundtrips(dest_dir):
         refusal += 1
     schema_check = subprocess.run(["node", str(ROOT / "tests" / "scene3d_code.mjs")], check=True,
                                   capture_output=True, text=True)
-    if schema_check.stdout.strip() != "PASS scene3d Code schema fields 138":
+    if schema_check.stdout.strip() != "PASS scene3d Code schema fields 141":
         raise AssertionError(schema_check.stdout)
     if count != 40 or parity != 4 or refusal != 6:
         raise AssertionError(f"round_trip={count} host_parity={parity} refusal={refusal}")
-    return {"round_trip": count, "host_parity": parity, "refusal": refusal, "schema_fields": 138}
+    return {"round_trip": count, "host_parity": parity, "refusal": refusal, "schema_fields": 141}
 
 
 def _r_export(scene_path, dest, fmt):
@@ -467,6 +467,113 @@ def execute_doc_snippets():
             subprocess.run([rscript(), "--vanilla", str(path)], check=True)
 
 
+def _loaded_scene(mesh, units):
+    from diagramengine import (
+        Scene3D, Scene3DAssembly, Scene3DCamera, Scene3DMaterialParams, Scene3DMetaParams, Scene3DPart,
+    )
+    return Scene3D(
+        Scene3DMetaParams("cube", "Cube", units),
+        {"steel": Scene3DMaterialParams("#9da3ab")},
+        [Scene3DAssembly("root", "Cube")],
+        [Scene3DPart("block", "Block", "root", "steel", [mesh])],
+        {"home": Scene3DCamera(35, 20)},
+    )
+
+
+def _r_import_scene(mesh_path, units, dest):
+    program = Path(tempfile.mkdtemp(prefix="scene3d-import-")) / "import.R"
+    mesh_path = str(mesh_path).replace("\\", "/")
+    dest = str(Path(dest)).replace("\\", "/")
+    program.write_text(
+        '.libPaths(c(Sys.getenv("DIAGRAMENGINE_R_LIBRARY"), .libPaths()))\n'
+        "suppressPackageStartupMessages(library(DiagramEngine))\n"
+        f'imported <- ImportScene3DMesh("{mesh_path}")\n'
+        "scene <- Scene3D(\n"
+        f'  Scene3DMetaParams("cube", "Cube", "{units}"),\n'
+        '  list(steel = Scene3DMaterialParams("#9da3ab")),\n'
+        '  list(Scene3DAssembly("root", "Cube")),\n'
+        '  list(Scene3DPart("block", "Block", "root", "steel", list(imported$mesh))),\n'
+        "  list(home = Scene3DCamera(35, 20)))\n"
+        f'Save(scene, "{dest}")\n',
+        encoding="utf-8")
+    subprocess.run([rscript(), "--vanilla", str(program)], check=True, env=_r_env())
+
+
+def mesh_imports(dest_dir):
+    """Import the real STEP and glTF samples and round-trip the stored triangles."""
+    from diagramengine import Code, ImportScene3DMesh, Save, ValidateScene3D
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    meshes = FIXTURES / "meshes"
+    cube = (meshes / "cube-mm.step").as_posix()
+    box = (meshes / "Box.glb").as_posix()
+    gltf = (meshes / "Box.gltf").as_posix()
+    binary = (meshes / "Box0.bin").as_posix()
+
+    def same(left, right, label):
+        if left != right:
+            raise AssertionError(f"{label}: {left!r} != {right!r}")
+
+    step = ImportScene3DMesh(cube)
+    same(step.triangles, 12, "step triangles")
+    same(step.source_unit, "mm", "step unit")
+    same(step.unit_basis, "declared", "step basis")
+    same(step.scale, 1, "step scale")
+    same(list(step.unsupported), [], "step unsupported")
+    same(list(step.mesh.bounds_min), [0, 0, 0], "step min")
+    same(list(step.mesh.bounds_max), [10, 10, 10], "step max")
+    scene = _loaded_scene(step.mesh, "mm")
+    validation = ValidateScene3D(scene)
+    if not validation["ok"] or any(item["code"] == "W_MESH_PLACEHOLDER" for item in validation["warnings"]):
+        raise AssertionError(validation)
+    py_path = dest_dir / "cube-mm.scene3d.json"
+    Save(scene, py_path)
+    oracle = py_path.read_bytes()
+    for language in ("python", "r"):
+        for mode in ("concise", "complete"):
+            source = Code(scene, language, mode)
+            if "Scene3DMeshGeometry" not in source:
+                raise AssertionError(source[:500])
+            if _run_generated(source, language, dest_dir / f"cube-{language}-{mode}.json") != oracle:
+                raise AssertionError(f"loaded mesh {language} {mode} Code round-trip differs")
+    r_path = dest_dir / "cube-mm-r.scene3d.json"
+    _r_import_scene(cube, "mm", r_path)
+    if r_path.read_bytes() != oracle:
+        raise AssertionError("R and Python Save of the imported STEP mesh differ")
+    scaled = ImportScene3DMesh(cube, scale=2)
+    same(list(scaled.mesh.bounds_max), [20, 20, 20], "scaled max")
+    mirrored = ImportScene3DMesh(cube, scale=-1)
+    same(list(mirrored.mesh.bounds_min), [-10, -10, -10], "mirror min")
+    same(list(mirrored.mesh.bounds_max), [0, 0, 0], "mirror max")
+    glb = ImportScene3DMesh(box)
+    same(glb.triangles, 12, "glb triangles")
+    same(glb.source_unit, "m", "glb unit")
+    same(glb.unit_basis, "gltf convention", "glb basis")
+    same(list(glb.unsupported), ["materials"], "glb unsupported")
+    same(list(glb.mesh.bounds_min), [-0.5, -0.5, -0.5], "glb min")
+    same(list(glb.mesh.bounds_max), [0.5, 0.5, 0.5], "glb max")
+    same(list(glb.mesh.geometry.positions[:3]), [-0.5, 0.5, 0.5], "glb first")
+    external = ImportScene3DMesh(gltf, buffers={"Box0.bin": binary})
+    same(external.triangles, 12, "gltf triangles")
+    same(list(external.mesh.geometry.positions[:3]), [-0.5, 0.5, 0.5], "gltf first")
+    same(list(external.unsupported), ["materials"], "gltf unsupported")
+    same(ImportScene3DMesh(cube).triangles, 12, "inferred step")
+    try:
+        ImportScene3DMesh(cube + ".txt")
+    except ValueError as error:
+        if "format is required" not in str(error):
+            raise AssertionError(str(error)) from error
+    else:
+        raise AssertionError("a path without a mesh suffix was accepted")
+    box_py = dest_dir / "box.scene3d.json"
+    Save(_loaded_scene(glb.mesh, "m"), box_py)
+    box_r = dest_dir / "box-r.scene3d.json"
+    _r_import_scene(box, "m", box_r)
+    if box_py.read_bytes() != box_r.read_bytes():
+        raise AssertionError("R and Python Save of the imported GLB differ")
+    return {"step_triangles": 12, "glb_triangles": 12, "gltf_triangles": 12}
+
+
 def main():
     execute_doc_snippets()
     print("PASS docs/SCENE3D.md snippets")
@@ -488,6 +595,9 @@ def main():
         print("PASS scene3d Code round-trip", counts["round_trip"],
               "host_parity", counts["host_parity"], "refusal", counts["refusal"],
               "schema_fields", counts["schema_fields"])
+        imported = mesh_imports(temp / "import")
+        print("PASS scene3d mesh import", imported["step_triangles"],
+              "glb", imported["glb_triangles"], "gltf", imported["gltf_triangles"])
         sheets = sheet_exports(temp / "sheets")
         print("PASS scene3d sheet export parity", sheets["parity"],
               "fixtures", sheets["fixtures"], "follow", sheets["follow"],

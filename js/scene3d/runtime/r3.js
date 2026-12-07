@@ -9,7 +9,8 @@ let TRIS = 0, DRAWS = 0;
 for (const d of SPEC.parts) { const pt = { ...d, pieces: [], world: M.I(), exDir: d.explode || [0, 0, 0], pick: byPick.length, ghostable: !!d.ghost };
   for (const g of d.geometry) { const key = JSON.stringify({ ...g, material: 0, transform: 0, glow: 0 }); let m = meshCache.get(key); if (!m) { m = upload(buildPrim(new Geo(), g)); meshCache.set(key, m); }
     const matName = g.material || d.material || '__reserve';
-    if (g.type === 'mesh') { const ekey = key + '\nedge'; let edge = meshCache.get(ekey); if (!edge) { edge = upload(meshEdges(new Geo(), g.bounds.min, g.bounds.max)); meshCache.set(ekey, edge); }
+    const loadedMesh = g.type === 'mesh' && g.geometry && g.geometry.positions && g.geometry.indices;
+    if (g.type === 'mesh' && !loadedMesh) { const ekey = key + '\nedge'; let edge = meshCache.get(ekey); if (!edge) { edge = upload(meshEdges(new Geo(), g.bounds.min, g.bounds.max)); meshCache.set(ekey, edge); }
       pt.pieces.push({ mesh: m, local: primLocal(g), mat: matName, glow: g.glow, reserve: 1 });
       pt.pieces.push({ mesh: edge, local: primLocal(g), mat: matName, glow: 0, reserve: 2 }); TRIS += m.tris + edge.tris; }
     else { pt.pieces.push({ mesh: m, local: primLocal(g), mat: matName, glow: g.glow, reserve: 0 }); TRIS += m.tris; } }

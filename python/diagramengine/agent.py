@@ -900,6 +900,27 @@ def server(workspace):
         native_call(de.Export, opened, destination, format)
         return {'path': path, 'format': format, 'bytes': destination.stat().st_size}
 
+    @m.tool(structured_output=True)
+    def scene3d_import(path: str, format: Literal['gltf', 'glb', 'step'] | None = None,
+                       scale: StrictFloat | StrictInt = 1,
+                       buffers: dict[StrictStr, StrictStr] | None = None)->dict[str, Any]:
+        """Import a glTF, GLB, or tessellated STEP mesh from the workspace. The server does not keep it."""
+        source = native_call(workspace_path, root, path)
+        buffer_files = None
+        if buffers is not None:
+            buffer_files = {uri: str(native_call(workspace_path, root, item)) for uri, item in buffers.items()}
+        imported = native_call(de.ImportScene3DMesh, str(source), format, scale, buffer_files)
+        mesh = imported.mesh
+        stored = de.Scene3DMesh(path, mesh.format, list(mesh.bounds_min), list(mesh.bounds_max), geometry=mesh.geometry)
+        return {
+            'mesh': stored.record(),
+            'triangles': imported.triangles,
+            'unsupported': list(imported.unsupported),
+            'source_unit': imported.source_unit,
+            'unit_basis': imported.unit_basis,
+            'scale': imported.scale,
+        }
+
     async def strict_arguments(ctx,call_next):
         # The SDK's default function adapter can coerce or ignore extra arguments.
         # Validate raw wire arguments against its public schema before adaptation.

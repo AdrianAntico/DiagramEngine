@@ -11,7 +11,7 @@ from .scene3d import (
     Scene3DDimension, Scene3DDrillExploded, Scene3DDrillFocus, Scene3DDrillSection, Scene3DExtrude,
     Scene3DFiring, Scene3DFitAssembly, Scene3DFitParts, Scene3DFloor, Scene3DFourBar, Scene3DGroup,
     Scene3DHullExtrude, Scene3DKinematics, Scene3DLathe, Scene3DLine, Scene3DMaterialParams,
-    Scene3DMesh, Scene3DMetaParams, Scene3DPart, Scene3DPath, Scene3DPolygon, Scene3DPolyline,
+    Scene3DMesh, Scene3DMeshGeometry, Scene3DMetaParams, Scene3DPart, Scene3DPath, Scene3DPolygon, Scene3DPolyline,
     Scene3DRevolute, Scene3DRoundedBox, Scene3DSliderCrank, Scene3DSpec, Scene3DText, Scene3DTorus,
     Scene3DTransformParams, Scene3DTube, Scene3DView2D)
 
@@ -124,15 +124,24 @@ def _geometry(item, where='geometry'):
     item = _object(item, where)
     kind = item.get('type')
     if kind == 'mesh':
-        _keys(item, {'type', 'src', 'format', 'bounds', *_PAINT}, where)
+        _keys(item, {'type', 'src', 'format', 'bounds', 'geometry', *_PAINT}, where)
         _nulls(item, (), where)
         bounds = _object(_need(item, 'bounds', where), where + '.bounds')
         _keys(bounds, {'min', 'max'}, where + '.bounds')
         _nulls(bounds, (), where + '.bounds')
+        geometry = None
+        if 'geometry' in item:
+            raw = _object(item['geometry'], where + '.geometry')
+            _keys(raw, {'positions', 'indices', 'normals'}, where + '.geometry')
+            _nulls(raw, (), where + '.geometry')
+            geometry = Scene3DMeshGeometry(
+                _need(raw, 'positions', where + '.geometry'),
+                _need(raw, 'indices', where + '.geometry'),
+                raw.get('normals'))
         return Scene3DMesh(
             _need(item, 'src', where), _need(item, 'format', where),
             _need(bounds, 'min', where + '.bounds'), _need(bounds, 'max', where + '.bounds'),
-            **_paint(item, where))
+            geometry=geometry, **_paint(item, where))
     spec = _GEOMETRY.get(kind)
     if spec is None:
         _fail(f'{where} has unsupported type {kind!r}')
@@ -493,7 +502,7 @@ def scene3d_tool_models():
     kinds = {
         'num': number, 'int': StrictInt, 'str': StrictStr, 'bool': StrictBool, 'color': StrictStr,
         'pt': list[number], 'pts': list[list[number]], 'rings': list[list[list[number]]],
-        'nums': list[number], 'strs': list[StrictStr], 'style': Style, 'glow': Glow,
+        'nums': list[number], 'ints': list[StrictInt], 'strs': list[StrictStr], 'style': Style, 'glow': Glow,
         'meshfmt': MeshFormat, 'units': Units, 'theme': Theme, 'direction': Direction,
         'branch': Branch, 'cycle': Cycle, 'side': Side, 'anchor': Anchor, 'weight': Weight,
         'bind': Bind, 'role': Role,
@@ -538,9 +547,10 @@ def scene3d_tool_models():
     geometries = []
     for kind, spec in geometry_spec.items():
         geometries.append(model('Scene3D' + kind[:1].upper() + kind[1:] + 'Input', spec, type=(Literal[kind], ...), **paint))
+    mesh_geometry = model('Scene3DMeshGeometryInput', (('positions', 'nums', True), ('indices', 'ints', True), ('normals', 'nums', False)))
     geometries.append(model(
         'Scene3DMeshInput', (('src', 'str', True), ('format', 'meshfmt', True)),
-        type=(Literal['mesh'], ...), bounds=(bounds, ...), **paint))
+        type=(Literal['mesh'], ...), bounds=(bounds, ...), geometry=(mesh_geometry | None, None), **paint))
     geometry = Annotated[Union[tuple(geometries)], Field(discriminator='type')]
     element_spec = {
         'polygon': (('points', 'pts', True),),

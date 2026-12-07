@@ -7,6 +7,7 @@ canonical JSON writer, with scene3d numbers matched to the R writer.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, Mapping, Sequence
 
 Units = Literal['mm', 'cm', 'm', 'in']
@@ -42,6 +43,22 @@ def _nums(value, what):
     for item in items:
         if isinstance(item, bool) or not isinstance(item, (int, float)):
             _fail(what + ' must be numbers')
+        out.append(item)
+    return out
+
+
+def _ints(value, what):
+    if value is None:
+        return None
+    items = _seq(value, what)
+    out = []
+    for item in items:
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            _fail(what + ' must be integers')
+        if isinstance(item, float):
+            if not item.is_integer():
+                _fail(what + ' must be integers')
+            item = int(item)
         out.append(item)
     return out
 
@@ -339,11 +356,25 @@ class Scene3DCrankThrow:
 
 
 @dataclass(frozen=True)
+class Scene3DMeshGeometry:
+    positions: Sequence[float]
+    indices: Sequence[int]
+    normals: Sequence[float] | None = None
+
+    def record(self):
+        return _obj((
+            ('positions', _nums(self.positions, 'positions')),
+            ('indices', _ints(self.indices, 'indices')),
+            ('normals', None if self.normals is None else _nums(self.normals, 'normals'))))
+
+
+@dataclass(frozen=True)
 class Scene3DMesh:
     src: str
     format: MeshFormat
     bounds_min: Sequence[float]
     bounds_max: Sequence[float]
+    geometry: Scene3DMeshGeometry | None = None
     material: str | None = None
     transform: Scene3DTransformParams | None = None
     glow: Glow | None = None
@@ -351,11 +382,14 @@ class Scene3DMesh:
 
     def __post_init__(self):
         _xform(self.transform)
+        if self.geometry is not None and not isinstance(self.geometry, Scene3DMeshGeometry):
+            _fail('geometry must be Scene3DMeshGeometry')
 
     def record(self):
         return _obj((
             ('type', 'mesh'), ('src', self.src), ('format', self.format),
             ('bounds', {'min': _nums(self.bounds_min, 'bounds_min'), 'max': _nums(self.bounds_max, 'bounds_max')}),
+            ('geometry', None if self.geometry is None else self.geometry.record()),
             *_paint(self.material, self.transform, self.glow, self.segments)))
 
 
@@ -864,12 +898,95 @@ def ValidateScene3D(scene, node='node', timeout=60):
     return _kernel({'operation': 'validateScene3D', 'scene': scene}, node, timeout)
 
 
+def _mesh_format(path, format):
+    if format is None:
+        format = {'.glb': 'glb', '.gltf': 'gltf', '.step': 'step', '.stp': 'step'}.get(Path(str(path)).suffix.lower())
+    if format not in ('gltf', 'glb', 'step'):
+        _fail('format is required')
+    return format
+
+
+def _mesh_file(path):
+    try:
+        return Path(path).read_bytes()
+    except OSError as error:
+        _fail('mesh file cannot be read: ' + str(error))
+
+
+def _mesh_scale(scale):
+    import math
+    if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(scale) or scale == 0:
+        _fail('scale must be a finite non-zero number')
+    return scale
+
+
+@dataclass(frozen=True)
+class Scene3DMeshImport:
+    """Result of ImportScene3DMesh. Not a scene constructor."""
+    mesh: Scene3DMesh
+    triangles: int
+    unsupported: tuple
+    source_unit: str | None
+    unit_basis: str
+    scale: float
+
+
+def ImportScene3DMesh(path, format=None, scale=1, buffers=None, node='node', timeout=60):
+    """Read a glTF 2.0, GLB, or tessellated STEP file into a Scene3DMesh.
+
+    src on the mesh is the path string the caller passed. buffers maps a glTF
+    buffer URI to bytes or a filesystem path. scale multiplies positions only.
+    """
+    from base64 import b64encode
+    from . import _kernel
+    if isinstance(path, Path):
+        caller = str(path)
+    elif isinstance(path, str) and path:
+        caller = path
+    else:
+        _fail('path must name a mesh file')
+    fmt = _mesh_format(caller, format)
+    scale = _mesh_scale(scale)
+    request = {
+        'operation': 'importScene3DMesh',
+        'format': fmt,
+        'bytes_base64': b64encode(_mesh_file(caller)).decode('ascii'),
+        'scale': scale,
+        'src': caller,
+    }
+    if buffers is not None:
+        if isinstance(buffers, (str, bytes)) or not isinstance(buffers, Mapping):
+            _fail('buffers must map a URI to bytes or a filesystem path')
+        encoded = {}
+        for uri, value in buffers.items():
+            if not isinstance(uri, str) or not uri:
+                _fail('buffers must map a URI to bytes or a filesystem path')
+            if isinstance(value, str):
+                raw = _mesh_file(value)
+            elif isinstance(value, (bytes, bytearray)):
+                raw = bytes(value)
+            else:
+                _fail('buffers must map a URI to bytes or a filesystem path')
+            encoded[uri] = b64encode(raw).decode('ascii')
+        request['buffers_base64'] = encoded
+    result = _kernel(request, node, timeout)
+    record = result['mesh']
+    geometry = record['geometry']
+    mesh = Scene3DMesh(
+        record['src'], record['format'], record['bounds']['min'], record['bounds']['max'],
+        Scene3DMeshGeometry(geometry['positions'], geometry['indices'], geometry.get('normals')))
+    return Scene3DMeshImport(
+        mesh, result['triangles'], tuple(result['unsupported']),
+        result['source_unit'], result['unit_basis'], result['scale'])
+
+
 SCENE3D_NAMES = (
     'Scene3D', 'Scene3DMetaParams', 'Scene3DMaterialParams', 'Scene3DAssembly', 'Scene3DFloor', 'Scene3DPart',
     'Scene3DSpec', 'Scene3DTransformParams', 'Scene3DBox', 'Scene3DCylinder', 'Scene3DTube', 'Scene3DRoundedBox',
     'Scene3DTorus', 'Scene3DExtrude', 'Scene3DHullExtrude', 'Scene3DLathe', 'Scene3DCrankThrow', 'Scene3DMesh',
+    'Scene3DMeshGeometry',
     'Scene3DDrillSection', 'Scene3DDrillExploded', 'Scene3DDrillFocus', 'Scene3DKinematics', 'Scene3DFiring',
     'Scene3DRevolute', 'Scene3DSliderCrank', 'Scene3DFourBar', 'Scene3DCamera', 'Scene3DFitAssembly',
     'Scene3DFitParts', 'Scene3DView2D', 'Scene3DPolygon', 'Scene3DPath', 'Scene3DCircle', 'Scene3DLine',
     'Scene3DPolyline', 'Scene3DGroup', 'Scene3DDimension', 'Scene3DArcDimension', 'Scene3DText', 'Scene3DCallout',
-    'Scene3DCounterpart', 'Scene3DCounterpartMap', 'ValidateScene3D')
+    'Scene3DCounterpart', 'Scene3DCounterpartMap', 'ValidateScene3D', 'ImportScene3DMesh')

@@ -111,7 +111,7 @@ function renderInspector() { const el = $('#inspector'); if (!S.sel || S.view ==
    ${rows.length ? `<table>${rows.map(r => `<tr><td>${escH(r.name)}</td><td>${escH(r.value)}${r.unit ? ' ' + escH(r.unit) : ''}</td></tr>`).join('')}</table>` : ''}
    ${j ? `<div class="meta">Driven by joint <code>${j.id}</code> (${j.type})</div>` : ''}
    <div class="meta">2D counterpart: ${nn ? `${nn} node${nn > 1 ? 's' : ''} in ${[...new Set(cps.map(e => e.view))].map(v => `<code>${v}</code>`).join(', ')}` : 'none'}</div>
-   ${pt.geometry.some(g => g.type === 'mesh') ? '<div class="meta">Mesh file is not loaded. The drawing shows the reserved bounds in the part material.</div>' : ''}
+   ${pt.geometry.some(g => g.type === 'mesh' && !(g.geometry && g.geometry.positions && g.geometry.indices)) ? '<div class="meta">Mesh file is not loaded. The drawing shows the reserved bounds in the part material.</div>' : ''}
    <div class="acts">${ts.length ? '<button class="btn primary" id="btnDrill">Drill down…</button>' : ''}<button class="btn" id="btnFitSel">Fit</button></div>`;
   if (ts.length) $('#btnDrill').onclick = () => { const c = centroidScreen(id); openChooser(id, c[0], c[1]); }; $('#btnFitSel').onclick = fitSelection; }
 function centroidScreen(id) { const b = partBox(parts.get(id)); const p = project(b.c); return [p[0], p[1]]; }

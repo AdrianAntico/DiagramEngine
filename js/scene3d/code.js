@@ -301,7 +301,17 @@ const GEOMETRY = {
     {key: 'src', kind: 'str', required: true},
     {key: 'format', kind: 'str', required: true},
     {key: 'bounds', kind: 'bounds', required: true},
+    {key: 'geometry', kind: 'meshGeometry'},
   ]),
+};
+
+const MESH_GEOMETRY = {
+  name: 'Scene3DMeshGeometry',
+  fields: [
+    {key: 'positions', kind: 'vec', required: true},
+    {key: 'indices', kind: 'vec', required: true},
+    {key: 'normals', kind: 'vec'},
+  ],
 };
 
 const JOINTS = {
@@ -569,6 +579,7 @@ function render(field, value, path, language, mode) {
   if (field.kind === 'transform') return emitSpec(TRANSFORM, value, path, language, mode);
   if (field.kind === 'fit') return emitFit(value, path, language, mode);
   if (field.kind === 'bounds') return emitBounds(value, path, language);
+  if (field.kind === 'meshGeometry') return emitSpec(MESH_GEOMETRY, value, path, language, mode);
   if (field.kind === 'geometries') return emitMany(value, path, language, mode, (item, itemPath, itemLanguage, itemMode) => emitDispatch(GEOMETRY, item, itemPath, itemLanguage, itemMode, 'type'));
   if (field.kind === 'joints') return emitMany(value, path, language, mode, (item, itemPath, itemLanguage, itemMode) => emitDispatch(JOINTS, item, itemPath, itemLanguage, itemMode, 'type'));
   if (field.kind === 'drills') return emitMany(value, path, language, mode, (item, itemPath, itemLanguage, itemMode) => emitDispatch(DRILLS, item, itemPath, itemLanguage, itemMode, 'kind'));
@@ -622,7 +633,7 @@ function assertToken(value, path, expected) {
 
 export function scene3dCodeKeys() {
   const keys = new Set(['$schema', 'format', 'version', 'type', 'kind', 'bounds', 'min', 'max', 'from']);
-  for (const spec of [TRANSFORM, ...Object.values(SPECS), ...Object.values(GEOMETRY), ...Object.values(JOINTS), ...Object.values(DRILLS), ...Object.values(ELEMENTS)]) {
+  for (const spec of [TRANSFORM, MESH_GEOMETRY, ...Object.values(SPECS), ...Object.values(GEOMETRY), ...Object.values(JOINTS), ...Object.values(DRILLS), ...Object.values(ELEMENTS)]) {
     if (spec.consume) for (const key of Object.keys(spec.consume)) keys.add(key);
     for (const field of spec.fields) keys.add(field.key);
   }

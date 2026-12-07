@@ -80,6 +80,8 @@ def test_scene3d_mcp_creates_edits_inspects_renders_and_exports(tmp_path):
 
     for name in NAMES:
         (tmp_path / f"{name}.scene3d.json").write_bytes((FIXTURES / f"{name}.scene3d.json").read_bytes())
+    (tmp_path / "meshes").mkdir()
+    (tmp_path / "meshes" / "cube-mm.step").write_bytes((FIXTURES / "meshes" / "cube-mm.step").read_bytes())
     original = (tmp_path / "fourbar.scene3d.json").read_bytes()
     env = dict(os.environ)
     env["PYTHONPATH"] = str(ROOT / "python")
@@ -92,7 +94,7 @@ def test_scene3d_mcp_creates_edits_inspects_renders_and_exports(tmp_path):
         )
         async with mcp.Client(stdio_client(parameters, errlog=sys.stderr), read_timeout_seconds=120) as client:
             names = {tool.name for tool in (await client.list_tools()).tools}
-            assert {"scene3d_create", "scene3d_edit", "scene3d_inspect", "scene3d_render", "scene3d_export", "diagram_create"} <= names
+            assert {"scene3d_create", "scene3d_edit", "scene3d_inspect", "scene3d_render", "scene3d_export", "scene3d_import", "diagram_create"} <= names
             missing = await client.call_tool("scene3d_inspect", {})
             assert missing.is_error and "Invalid tool arguments" in str(missing.content)
             created = await client.call_tool("scene3d_create", _demo())
@@ -162,5 +164,30 @@ def test_scene3d_mcp_creates_edits_inspects_renders_and_exports(tmp_path):
             assert blocked.is_error and "Invalid tool arguments" in str(blocked.content)
             home = await client.call_tool("scene3d_edit", {"scene": "fourbar.scene3d.json", "remove_cameras": ["home"]})
             assert home.is_error and "include home" in str(home.content)
+            imported = await client.call_tool("scene3d_import", {"path": "meshes/cube-mm.step"})
+            assert not imported.is_error, imported.content
+            body = imported.structured_content
+            assert body["triangles"] == 12 and body["source_unit"] == "mm" and body["unit_basis"] == "declared"
+            assert body["unsupported"] == [] and body["scale"] == 1
+            assert body["mesh"]["src"] == "meshes/cube-mm.step" and body["mesh"]["format"] == "step"
+            assert len(body["mesh"]["geometry"]["indices"]) == 36
+            loaded = await client.call_tool("scene3d_create", {
+                **_demo(),
+                "parts": [{
+                    "id": "block", "label": "Block", "parent": "root", "material": "steel",
+                    "geometry": [{
+                        "type": "mesh", "src": "meshes/cube-mm.step", "format": "step",
+                        "bounds": {"min": [0, 0, 0], "max": [1, 1, 0]},
+                        "geometry": {
+                            "positions": [0, 0, 0, 1, 0, 0, 0, 1, 0],
+                            "indices": [0, 1, 2],
+                            "normals": [0, 0, 1, 0, 0, 1, 0, 0, 1],
+                        },
+                    }],
+                }],
+            })
+            assert not loaded.is_error, loaded.content
+            assert loaded.structured_content["validation"]["ok"] is True
+            assert not any(item["code"] == "W_MESH_PLACEHOLDER" for item in loaded.structured_content["validation"]["warnings"])
 
     asyncio.run(check())

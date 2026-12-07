@@ -17,6 +17,7 @@
 \alias{Scene3DLathe}
 \alias{Scene3DCrankThrow}
 \alias{Scene3DMesh}
+\alias{Scene3DMeshGeometry}
 \alias{Scene3DDrillSection}
 \alias{Scene3DDrillExploded}
 \alias{Scene3DDrillFocus}
@@ -42,6 +43,7 @@
 \alias{Scene3DCounterpart}
 \alias{Scene3DCounterpartMap}
 \alias{ValidateScene3D}
+\alias{ImportScene3DMesh}
 \title{Author an interactive scene3d diagram}
 \description{
 Build a \code{DiagramEngineScene3D} record (format version 1). \code{Scene3D()} returns the plain record. \code{ValidateScene3D()} asks the shared Node kernel for \code{{ok, errors, warnings}} and does not stop on an invalid scene. \code{Save()} writes the canonical JSON. \code{Export()} to HTML compiles the offline WebGL2 view through that same kernel and writes nothing when validation fails. This record is not a \code{ProjectScene} and it is not a native diagram.
@@ -50,6 +52,9 @@ Build a \code{DiagramEngineScene3D} record (format version 1). \code{Scene3D()} 
 Scene3D(meta, materials, assemblies, parts, cameras, kinematics = NULL,
   views2d = NULL, counterpart_map = NULL, floor = NULL)
 ValidateScene3D(scene, node = "node", timeout = 60)
+Scene3DMeshGeometry(positions, indices, normals = NULL)
+ImportScene3DMesh(path, format = NULL, scale = 1, buffers = NULL,
+  node = "node", timeout = 60)
 Scene3DMetaParams(id, title, units = "mm", subtitle = NULL, theme = NULL,
   description = NULL, xray = NULL)
 Scene3DMaterialParams(color, metal = NULL, gloss = NULL, spec = NULL)
@@ -78,9 +83,16 @@ Scene3DCounterpartMap(entries)
 \item{scene}{A \code{DiagramEngineScene3D} record.}
 \item{node}{Node.js 18+ executable. The default is \code{"node"}.}
 \item{timeout}{Seconds to allow the kernel.}
+\item{positions}{Flat XYZ coordinates of a loaded mesh.}
+\item{indices}{Triangle indices, three per triangle.}
+\item{normals}{Optional flat XYZ normals, one per position.}
+\item{path}{Mesh file. \code{src} on the returned mesh is this string.}
+\item{format}{\code{gltf}, \code{glb}, or \code{step}. Omitted, it is inferred from \code{.gltf}, \code{.glb}, \code{.step}, or \code{.stp}.}
+\item{scale}{Finite non-zero multiplier for positions. The default \code{1} leaves file numbers unchanged.}
+\item{buffers}{Named list of glTF buffer URIs. Each value is raw bytes or a file path.}
 }
 \details{
-Angles are degrees, measured from +Y toward +X. \code{rotate_deg} is applied as T · Rz · Ry · Rx · S. Coordinates are right-handed, Y up. The envelope \code{de3d.scene3d} is not accepted. \code{Code()} regenerates these constructors in R or Python through one kernel emitter. Argument names and order match. A field that cannot be expressed raises and names that field. \code{Render()} does not embed this record. \code{Export()} writes the offline HTML view, and writes the 2D sheets as SVG, PDF, or editable PowerPoint. A mesh whose file is not loaded is a quiet reserved volume of its bounds, in the part material, with a thin edge. glTF and STEP import are not included.
+Angles are degrees, measured from +Y toward +X. \code{rotate_deg} is applied as T · Rz · Ry · Rx · S. Coordinates are right-handed, Y up. The envelope \code{de3d.scene3d} is not accepted. \code{Code()} regenerates these constructors in R or Python through one kernel emitter. Argument names and order match. A field that cannot be expressed raises and names that field. \code{Render()} does not embed this record. \code{Export()} writes the offline HTML view, and writes the 2D sheets as SVG, PDF, or editable PowerPoint. A mesh whose file is not loaded is a quiet reserved volume of its bounds, in the part material, with a thin edge. \code{ImportScene3DMesh()} reads glTF 2.0, GLB, and tessellated STEP into \code{Scene3DMeshGeometry}. Compile does not read \code{src}. Exact B-rep, NURBS, and CSG are not converted.
 }
 \examples{
 scene <- Scene3D(

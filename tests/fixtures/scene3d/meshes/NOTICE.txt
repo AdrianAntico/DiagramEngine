@@ -1,0 +1,14 @@
+Khronos glTF Sample Assets, Models/Box
+
+© 2017, Cesium
+Licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+https://github.com/KhronosGroup/glTF-Sample-Assets
+
+Files from that model:
+  Box.glb
+  Box.gltf
+  Box0.bin
+
+The STEP files in this directory are first-party DiagramEngine fixtures.
+They contain tessellated cubes written for the importer tests.

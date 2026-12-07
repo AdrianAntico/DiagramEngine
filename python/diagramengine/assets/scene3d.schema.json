@@ -1095,14 +1095,14 @@
         },
         {
           "type": "object",
-          "description": "Unloaded mesh. The view draws a quiet reserved volume of these bounds in the part material. glTF and STEP bytes are not loaded.",
+          "description": "Mesh. Without geometry, the view draws a reserved volume of these bounds in the part material. With geometry, the view draws the stored triangles.",
           "properties": {
             "type": {
               "const": "mesh"
             },
             "src": {
               "type": "string",
-              "description": "Path or URL of the mesh. The bytes are not loaded."
+              "description": "Path or URL recorded for the mesh. Compile does not read it."
             },
             "format": {
               "enum": [
@@ -1113,7 +1113,7 @@
             },
             "bounds": {
               "type": "object",
-              "description": "Bounds drawn when the mesh file is not loaded.",
+              "description": "Axis-aligned bounds. A loaded mesh uses the positions; an unloaded mesh draws this volume.",
               "properties": {
                 "min": {
                   "type": "array",
@@ -1135,6 +1135,41 @@
               "required": [
                 "min",
                 "max"
+              ],
+              "additionalProperties": false
+            },
+            "geometry": {
+              "type": "object",
+              "description": "Loaded triangles. Absent means the mesh file is not loaded.",
+              "properties": {
+                "positions": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 9,
+                  "description": "Flat XYZ positions of a loaded mesh."
+                },
+                "indices": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "minItems": 3,
+                  "description": "Triangle list. Three indices per triangle."
+                },
+                "normals": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "Flat XYZ normals, one per position. Omitted normals are computed when the mesh is drawn."
+                }
+              },
+              "required": [
+                "positions",
+                "indices"
               ],
               "additionalProperties": false
             },

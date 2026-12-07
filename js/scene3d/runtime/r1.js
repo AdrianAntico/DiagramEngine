@@ -143,7 +143,29 @@ function buildPrim(g, P, seg) { const S_ = seg || P.segments || 40;
     case 'crankThrow': { const ph = P.pin_angle_deg * DEG, x = P.throw * Math.sin(ph), y = P.throw * Math.cos(ph), hl = P.pin_length / 2, t = P.web_thickness;
       cyl(g, P.pin_radius, P.z - hl, P.z + hl, 36, x, y); const prof = webProfile(P.pin_angle_deg, P.throw, P.web_radius, P.counterweight_radius, P.counterweight_span_deg);
       extrude(g, prof, P.z + hl, P.z + hl + t, 30); extrude(g, prof, P.z - hl - t, P.z - hl, 30); return g; }
-    case 'mesh': { const a = P.bounds.min, b = P.bounds.max; return box(g, a[0], a[1], a[2], b[0], b[1], b[2]); }
+    case 'mesh': {
+      const G = P.geometry;
+      if (G && G.positions && G.indices && G.positions.length >= 9 && G.indices.length >= 3) {
+        const pos = G.positions, idx = G.indices, nv = pos.length / 3, ids = [];
+        let nrm = G.normals && G.normals.length === pos.length ? G.normals : null;
+        if (!nrm) {
+          const acc = new Float64Array(pos.length);
+          for (let t = 0; t + 2 < idx.length; t += 3) {
+            const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+            const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
+            const ux = pos[b * 3] - ax, uy = pos[b * 3 + 1] - ay, uz = pos[b * 3 + 2] - az;
+            const vx = pos[c * 3] - ax, vy = pos[c * 3 + 1] - ay, vz = pos[c * 3 + 2] - az;
+            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            for (const v of [a, b, c]) { acc[v * 3] += nx; acc[v * 3 + 1] += ny; acc[v * 3 + 2] += nz; }
+          }
+          nrm = [];
+          for (let v = 0; v < nv; v++) { const l = Math.hypot(acc[v * 3], acc[v * 3 + 1], acc[v * 3 + 2]); nrm.push(l < 1e-12 ? 0 : acc[v * 3] / l, l < 1e-12 ? 1 : acc[v * 3 + 1] / l, l < 1e-12 ? 0 : acc[v * 3 + 2] / l); }
+        }
+        for (let v = 0; v < nv; v++) ids.push(g.v([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], [nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]]));
+        for (let t = 0; t + 2 < idx.length; t += 3) g.t(ids[idx[t]], ids[idx[t + 1]], ids[idx[t + 2]]);
+        return g;
+      }
+      const a = P.bounds.min, b = P.bounds.max; return box(g, a[0], a[1], a[2], b[0], b[1], b[2]); }
   } throw new Error('unknown primitive ' + P.type); }
 function primLocal(P) { const t = P.transform || {}, r = t.rotate_deg || [0, 0, 0], tr = t.translate || [0, 0, 0], s = t.scale || [1, 1, 1];
   const S3 = M.I(); S3[0] = s[0]; S3[5] = s[1]; S3[10] = s[2];

@@ -7,7 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from scene3d import (
     code_roundtrips, constructor_type_errors, execute_doc_snippets, export_invalid_writes_nothing,
-    m2_envelope_refused, open_save_roundtrip, r_and_python_match_fixtures, sheet_exports, validate_empty)
+    m2_envelope_refused, mesh_imports, open_save_roundtrip, r_and_python_match_fixtures,
+    sheet_exports, validate_empty)
 
 
 def test_r_and_python_save_match_fixtures():
@@ -42,7 +43,13 @@ def test_export_invalid_scene_writes_nothing():
 def test_scene3d_code_roundtrip():
     with tempfile.TemporaryDirectory() as temp:
         counts = code_roundtrips(temp)
-    assert counts == {"round_trip": 40, "host_parity": 4, "refusal": 6, "schema_fields": 138}
+    assert counts == {"round_trip": 40, "host_parity": 4, "refusal": 6, "schema_fields": 141}
+
+
+def test_scene3d_mesh_import():
+    with tempfile.TemporaryDirectory() as temp:
+        counts = mesh_imports(temp)
+    assert counts == {"step_triangles": 12, "glb_triangles": 12, "gltf_triangles": 12}
 
 
 def test_scene3d_sheet_export():

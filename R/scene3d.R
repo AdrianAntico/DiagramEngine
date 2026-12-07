@@ -33,7 +33,7 @@
   for (k in keys) {
     v <- x[[k]]
     if (is.null(v)) next
-    if (inherits(v, "Scene3DTransformParams")) v <- .s3d_emit(v)
+    if (inherits(v, "Scene3DTransformParams") || inherits(v, "Scene3DMeshGeometry")) v <- .s3d_emit(v)
     out[[k]] <- v
   }
   out
@@ -67,7 +67,8 @@
   if (inherits(x, "Scene3DHullExtrude")) return(.s3d_prim("hullExtrude", x, c("circles", "z0", "z1", "material", "transform", "glow", "segments")))
   if (inherits(x, "Scene3DLathe")) return(.s3d_prim("lathe", x, c("profile", "material", "transform", "glow", "segments")))
   if (inherits(x, "Scene3DCrankThrow")) return(.s3d_prim("crankThrow", x, c("pin_angle_deg", "throw", "pin_radius", "pin_length", "web_thickness", "web_radius", "counterweight_radius", "counterweight_span_deg", "z", "material", "transform", "glow", "segments")))
-  if (inherits(x, "Scene3DMesh")) return(.s3d_prim("mesh", x, c("src", "format", "bounds", "material", "transform", "glow", "segments")))
+  if (inherits(x, "Scene3DMeshGeometry")) return(.s3d_obj(positions = x$positions, indices = x$indices, normals = x$normals))
+  if (inherits(x, "Scene3DMesh")) return(.s3d_prim("mesh", x, c("src", "format", "bounds", "geometry", "material", "transform", "glow", "segments")))
   if (inherits(x, "Scene3DDrillSection")) return(.s3d_obj(kind = "section2d", view = x$view, label = x$label, note = x$note))
   if (inherits(x, "Scene3DDrillExploded")) return(.s3d_obj(kind = "exploded", assembly = x$assembly, camera = x$camera, label = x$label, note = x$note))
   if (inherits(x, "Scene3DDrillFocus")) return(.s3d_obj(kind = "focus", camera = x$camera, label = x$label, note = x$note))
@@ -150,9 +151,12 @@ Scene3DCrankThrow <- function(pin_angle_deg, throw, pin_radius, pin_length, web_
   .s3d_xform(transform)
   structure(list(pin_angle_deg = pin_angle_deg, throw = throw, pin_radius = pin_radius, pin_length = pin_length, web_thickness = web_thickness, web_radius = web_radius, counterweight_radius = counterweight_radius, z = z, counterweight_span_deg = counterweight_span_deg, material = material, transform = transform, glow = glow, segments = segments), class = c("Scene3DCrankThrow", "Scene3DGeometry", "list"))
 }
-Scene3DMesh <- function(src, format, bounds_min, bounds_max, material = NULL, transform = NULL, glow = NULL, segments = NULL) {
+Scene3DMeshGeometry <- function(positions, indices, normals = NULL)
+  structure(list(positions = .s3d_vec(positions), indices = .s3d_vec(indices), normals = .s3d_vec(normals)), class = c("Scene3DMeshGeometry", "list"))
+Scene3DMesh <- function(src, format, bounds_min, bounds_max, geometry = NULL, material = NULL, transform = NULL, glow = NULL, segments = NULL) {
   .s3d_xform(transform)
-  structure(list(src = src, format = format, bounds = list(min = .s3d_vec(bounds_min), max = .s3d_vec(bounds_max)), material = material, transform = transform, glow = glow, segments = segments), class = c("Scene3DMesh", "Scene3DGeometry", "list"))
+  if (!is.null(geometry) && !inherits(geometry, "Scene3DMeshGeometry")) .de_fail("geometry must be Scene3DMeshGeometry")
+  structure(list(src = src, format = format, bounds = list(min = .s3d_vec(bounds_min), max = .s3d_vec(bounds_max)), geometry = geometry, material = material, transform = transform, glow = glow, segments = segments), class = c("Scene3DMesh", "Scene3DGeometry", "list"))
 }
 Scene3DDrillSection <- function(view, label = NULL, note = NULL)
   structure(list(view = view, label = label, note = note), class = c("Scene3DDrillSection", "Scene3DDrill", "list"))
@@ -242,9 +246,41 @@ ValidateScene3D <- function(scene, node = "node", timeout = 60) {
   if (!is.list(scene)) return(list(ok = FALSE, errors = list(list(severity = "error", path = "", code = "SCHEMA_TYPE", message = "expected a DiagramEngineScene3D record", fix = "build the scene with Scene3D()")), warnings = list()))
   .de_kernel(list(operation = "validateScene3D", scene = scene), node, timeout)
 }
+.s3d_mesh_format <- function(path, format) {
+  if (is.null(format)) {
+    ext <- tolower(tools::file_ext(path))
+    format <- c(glb = "glb", gltf = "gltf", step = "step", stp = "step")[[ext]]
+  }
+  if (is.null(format) || !is.character(format) || length(format) != 1L || is.na(format) || !format %in% c("gltf", "glb", "step")) .de_fail("format is required")
+  format
+}
+.s3d_mesh_bytes <- function(path) {
+  if (!is.character(path) || length(path) != 1L || is.na(path) || !file.exists(path)) .de_fail("mesh file cannot be read")
+  size <- file.info(path)$size
+  if (is.na(size)) .de_fail("mesh file cannot be read")
+  readBin(path, "raw", size)
+}
+ImportScene3DMesh <- function(path, format = NULL, scale = 1, buffers = NULL, node = "node", timeout = 60) {
+  if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)) .de_fail("path must name a mesh file")
+  format <- .s3d_mesh_format(path, format)
+  if (!is.numeric(scale) || length(scale) != 1L || is.na(scale) || !is.finite(scale) || scale == 0) .de_fail("scale must be a finite non-zero number")
+  payload <- list(operation = "importScene3DMesh", format = format, bytes_base64 = jsonlite::base64_enc(.s3d_mesh_bytes(path)), scale = scale, src = path)
+  if (!is.null(buffers)) {
+    if (!is.list(buffers) || is.null(names(buffers)) || !length(names(buffers)) || any(!nzchar(names(buffers)))) .de_fail("buffers must map a URI to bytes or a filesystem path")
+    payload$buffers_base64 <- lapply(buffers, function(value) {
+      if (is.raw(value)) return(jsonlite::base64_enc(value))
+      if (is.character(value) && length(value) == 1L && !is.na(value)) return(jsonlite::base64_enc(.s3d_mesh_bytes(value)))
+      .de_fail("buffers must map a URI to bytes or a filesystem path")
+    })
+  }
+  result <- .de_kernel(payload, node, timeout)
+  geom <- result$mesh$geometry
+  mesh <- Scene3DMesh(result$mesh$src, result$mesh$format, result$mesh$bounds$min, result$mesh$bounds$max, geometry = Scene3DMeshGeometry(geom$positions, geom$indices, geom$normals))
+  structure(list(mesh = mesh, triangles = result$triangles, unsupported = result$unsupported, source_unit = result$source_unit, unit_basis = result$unit_basis, scale = result$scale), class = c("Scene3DMeshImport", "list"))
+}
 .s3d_open <- function(source) {
   if (!is.list(source) || is.null(source$version) || length(source$version) != 1L || is.na(source$version) || source$version != 1)
     .de_fail("Unsupported DiagramEngine scene3d")
   source
 }
-.de_scene3d_names <- c("Scene3D", "Scene3DMetaParams", "Scene3DMaterialParams", "Scene3DAssembly", "Scene3DFloor", "Scene3DPart", "Scene3DSpec", "Scene3DTransformParams", "Scene3DBox", "Scene3DCylinder", "Scene3DTube", "Scene3DRoundedBox", "Scene3DTorus", "Scene3DExtrude", "Scene3DHullExtrude", "Scene3DLathe", "Scene3DCrankThrow", "Scene3DMesh", "Scene3DDrillSection", "Scene3DDrillExploded", "Scene3DDrillFocus", "Scene3DKinematics", "Scene3DFiring", "Scene3DRevolute", "Scene3DSliderCrank", "Scene3DFourBar", "Scene3DCamera", "Scene3DFitAssembly", "Scene3DFitParts", "Scene3DView2D", "Scene3DPolygon", "Scene3DPath", "Scene3DCircle", "Scene3DLine", "Scene3DPolyline", "Scene3DGroup", "Scene3DDimension", "Scene3DArcDimension", "Scene3DText", "Scene3DCallout", "Scene3DCounterpart", "Scene3DCounterpartMap", "ValidateScene3D")
+.de_scene3d_names <- c("Scene3D", "Scene3DMetaParams", "Scene3DMaterialParams", "Scene3DAssembly", "Scene3DFloor", "Scene3DPart", "Scene3DSpec", "Scene3DTransformParams", "Scene3DBox", "Scene3DCylinder", "Scene3DTube", "Scene3DRoundedBox", "Scene3DTorus", "Scene3DExtrude", "Scene3DHullExtrude", "Scene3DLathe", "Scene3DCrankThrow", "Scene3DMesh", "Scene3DMeshGeometry", "Scene3DDrillSection", "Scene3DDrillExploded", "Scene3DDrillFocus", "Scene3DKinematics", "Scene3DFiring", "Scene3DRevolute", "Scene3DSliderCrank", "Scene3DFourBar", "Scene3DCamera", "Scene3DFitAssembly", "Scene3DFitParts", "Scene3DView2D", "Scene3DPolygon", "Scene3DPath", "Scene3DCircle", "Scene3DLine", "Scene3DPolyline", "Scene3DGroup", "Scene3DDimension", "Scene3DArcDimension", "Scene3DText", "Scene3DCallout", "Scene3DCounterpart", "Scene3DCounterpartMap", "ValidateScene3D", "ImportScene3DMesh")

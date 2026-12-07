@@ -260,4 +260,42 @@ sheet_refusal <- tryCatch(Export(scene, refused, "svg"), error = function(e) con
 if (!grepl("this scene has no views2d", sheet_refusal, fixed = TRUE)) stop(sheet_refusal, call. = FALSE)
 if (file.exists(refused)) stop("sheet export wrote a file for a scene with no views2d", call. = FALSE)
 cat("PASS scene3d sheet refusal 1\n")
+
+mesh_dir <- file.path(root, "tests", "fixtures", "scene3d", "meshes")
+cube_path <- gsub("\\\\", "/", file.path(mesh_dir, "cube-mm.step"), fixed = FALSE)
+box_path <- gsub("\\\\", "/", file.path(mesh_dir, "Box.glb"))
+gltf_path <- gsub("\\\\", "/", file.path(mesh_dir, "Box.gltf"))
+bin_path <- gsub("\\\\", "/", file.path(mesh_dir, "Box0.bin"))
+imported <- ImportScene3DMesh(cube_path)
+if (!identical(as.numeric(imported$triangles), 12)) stop(paste("step triangles", imported$triangles), call. = FALSE)
+if (!identical(imported$source_unit, "mm") || !identical(imported$unit_basis, "declared")) stop("step units", call. = FALSE)
+if (length(imported$unsupported)) stop("step listed unsupported features", call. = FALSE)
+if (!isTRUE(all.equal(as.numeric(unlist(imported$mesh$bounds$min)), c(0, 0, 0), tolerance = 0))) stop("step min", call. = FALSE)
+if (!isTRUE(all.equal(as.numeric(unlist(imported$mesh$bounds$max)), c(10, 10, 10), tolerance = 0))) stop("step max", call. = FALSE)
+loaded <- Scene3D(
+  Scene3DMetaParams("cube", "Cube", "mm"),
+  list(steel = Scene3DMaterialParams("#9da3ab")),
+  list(Scene3DAssembly("root", "Cube")),
+  list(Scene3DPart("block", "Block", "root", "steel", list(imported$mesh))),
+  list(home = Scene3DCamera(35, 20)))
+checked <- ValidateScene3D(loaded)
+if (!isTRUE(checked$ok)) stop("loaded step scene is invalid", call. = FALSE)
+if (length(checked$warnings) && any(vapply(checked$warnings, function(item) identical(item$code, "W_MESH_PLACEHOLDER"), logical(1)))) stop("loaded mesh warned W_MESH_PLACEHOLDER", call. = FALSE)
+if (!grepl("Scene3DMeshGeometry", Code(loaded, "r", "concise"), fixed = TRUE)) stop("Code omitted Scene3DMeshGeometry", call. = FALSE)
+first_save <- file.path(td, "cube-r.scene3d.json")
+second_save <- file.path(td, "cube-r2.scene3d.json")
+Save(loaded, first_save)
+Save(loaded, second_save)
+if (!same_bytes(first_save, second_save)) stop("R Save of a loaded mesh is not deterministic", call. = FALSE)
+glb <- ImportScene3DMesh(box_path)
+if (!identical(as.numeric(glb$triangles), 12) || !identical(glb$source_unit, "m") || !identical(glb$unit_basis, "gltf convention")) stop("glb import", call. = FALSE)
+if (!identical(unlist(glb$unsupported), "materials")) stop(paste(glb$unsupported, collapse = ","), call. = FALSE)
+first <- as.numeric(unlist(glb$mesh$geometry$positions))[1:3]
+if (!isTRUE(all.equal(first, c(-0.5, 0.5, 0.5), tolerance = 0))) stop(paste("glb first", paste(first, collapse = ",")), call. = FALSE)
+buffers <- list()
+buffers[["Box0.bin"]] <- bin_path
+external <- ImportScene3DMesh(gltf_path, buffers = buffers)
+ext_first <- as.numeric(unlist(external$mesh$geometry$positions))[1:3]
+if (!identical(as.numeric(external$triangles), 12) || !isTRUE(all.equal(ext_first, c(-0.5, 0.5, 0.5), tolerance = 0))) stop("gltf import", call. = FALSE)
+cat("PASS scene3d mesh import 12\n")
 cat("scene3d R checks passed\n")
