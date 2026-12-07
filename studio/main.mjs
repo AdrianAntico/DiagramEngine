@@ -11,7 +11,7 @@ import {readClipboardReference, readReferenceFiles} from "./references.mjs";
 import {buildSource, requireBuildSource, exportPowerPoint, PowerPointCanvasLimit, exportAgentPublication, reconstructionModels, reconstructionPreview, optimizeReference, operatorProposal, requestAWInference, inspectAgentRender, reviewLayoutCandidates, compilePreparedAuthoring, operatorCheckIntent, operatorSelectStrategy, restyleDiagram, analyzeDiagramDependencies, isTechnicalSource, readTechnicalSource, repositoryManifests, technicalSourceIdentity, matchesTechnicalSource} from "./runner.mjs";
 import {reviewNativeLayout} from "./layout-quality.mjs";
 import {preparePaper, paperLabelSizes} from "./paper.mjs";
-import {authenticateScene3DHtml, rememberRecent} from "./scene3d-open.mjs";
+import {authenticateScene3DHtml, canonicalSpecJSON, rememberRecent} from "./scene3d-open.mjs";
 import {createScene3DView} from "./scene3d-view.mjs";
 import {composePaperPublication, exportReader, publishNewFile} from "./runner.mjs";
 import {requestDiagramProposal} from "./diagram-ai.mjs";
@@ -24,7 +24,7 @@ import {importInterchange} from "../js/interchange.js";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 let window, file, current, subscription, timer, ready = false, changed = false, closing = false;
-let sceneView, sceneWatch, sceneTimer, scenePath;
+let sceneView, sceneWatch, sceneTimer, scenePath, sceneSelf = "", sceneSaveDepth = 0;
 let serial = Promise.resolve();
 let pendingReconstruction = false, pendingOperator = false, stagedReconstruction, stagedFrame, stagedBuild;
 let pendingDesign = false, stagedDesign, layoutController, pendingDependencies = false;
@@ -320,8 +320,31 @@ async function loadScene3D(target) {
   if (!value || typeof value !== "object" || Array.isArray(value) || value.format !== "DiagramEngineScene3D") return null;
   return value;
 }
+async function saveSceneEdit() {
+  const target = scenePath;
+  if (!target || extname(target).toLowerCase() !== ".json") return;
+  const spec = await sceneView.readSpec();
+  if (target !== scenePath || !spec || spec.format !== "DiagramEngineScene3D") return;
+  const result = await sceneView.validate(spec);
+  if (!result.ok) {
+    window.webContents.send("studio:scene3d-alert", sceneAlert(result.errors?.[0], {
+      code: "E_SCENE", message: "This 3D edit is not valid.",
+      fix: "Undo the edit or correct the part fields.",
+    }));
+    return;
+  }
+  const text = canonicalSpecJSON(spec);
+  if (target !== scenePath || text === sceneSelf) return;
+  const previous = sceneSelf;
+  sceneSelf = text;
+  sceneSaveDepth++;
+  try { await atomicFile(target, text); }
+  catch (error) { sceneSelf = previous; throw error; }
+  finally { setTimeout(() => { sceneSaveDepth = Math.max(0, sceneSaveDepth - 1); }, 600); }
+  if (!window.webContents.isLoadingMainFrame()) window.webContents.send("studio:scene3d-alert", null);
+}
 async function presentScene(target, spec) {
-  await sceneView.show(spec);
+  await sceneView.show(spec, extname(target).toLowerCase() === ".json");
   watchScene(target);
   notifyScene(true);
   window.webContents.send("studio:scene3d-alert", null);
@@ -330,12 +353,18 @@ async function presentScene(target, spec) {
 function watchScene(target) {
   stopSceneWatch();
   scenePath = target;
+  sceneSelf = "";
   sceneWatch = watch(dirname(target), {persistent: false}, (_event, name) => {
     if (name && name.toLowerCase() !== basename(target).toLowerCase()) return;
     clearTimeout(sceneTimer);
     const watched = target;
     sceneTimer = setTimeout(() => enqueue(async () => {
       if (watched !== scenePath) return;
+      let raw = "";
+      try { raw = await readText(watched, sceneBytes); }
+      catch { raw = ""; }
+      if (sceneSelf && raw === sceneSelf) return;
+      if (sceneSaveDepth > 0) return;
       try {
         const spec = await loadScene3D(watched);
         if (!spec) {
@@ -862,7 +891,7 @@ app.whenReady().then(async () => {
   window.webContents.on("will-attach-webview", event => event.preventDefault());
   window.webContents.session.setPermissionCheckHandler(() => false);
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
-  sceneView = createScene3DView(window);
+  sceneView = createScene3DView(window, () => { enqueue(() => saveSceneEdit()); });
   window.on("resize", () => {
     if (!scenePath || window.webContents.isLoadingMainFrame()) return;
     window.webContents.send("studio:scene3d-visibility", true);

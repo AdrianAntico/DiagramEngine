@@ -363,6 +363,17 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await proveCanvas("compiled-html");
     const specFormat = await sceneEval("DE3D.spec().format");
     ok("compiled HTML spec is DiagramEngineScene3D", specFormat === "DiagramEngineScene3D", String(specFormat));
+    const htmlEdit = await sceneEval(`(() => {
+      const before = JSON.stringify(DE3D.spec());
+      const nudged = DE3D.nudge ? DE3D.nudge(0, 5) : false;
+      return {
+        editable: !!(DE3D.editState && DE3D.editState().editable),
+        hasMove: !!document.getElementById("btnEditMove"),
+        nudged,
+        same: JSON.stringify(DE3D.spec()) === before,
+      };
+    })()`);
+    ok("compiled HTML stays read-only", !!(htmlEdit && htmlEdit.editable === false && htmlEdit.hasMove === false && htmlEdit.nudged === false && htmlEdit.same === true), JSON.stringify(htmlEdit));
 
     await queueFile(tamperedPath);
     await openFileButton();
@@ -417,6 +428,69 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     ok("invalid edit shows a code and keeps the last render",
       !!((invalidAlert.includes("SCHEMA_REQUIRED") || invalidAlert.includes("E_SCENE")) && kept && kept.subtitle.includes("studio-reload-marker") && kept.label && keptShot && keptShot.colors >= 8),
       invalidAlert + " " + JSON.stringify(kept));
+
+    const editPath = join(folder, "edit.scene3d.json");
+    writeFileSync(editPath, readFileSync(join(FIXTURES, "fourbar.scene3d.json")));
+    const beforeEditFrame = await sceneEval("window.DE3D ? DE3D.firstFrameMs : null");
+    await queueFile(editPath);
+    await clickMenu("Open 3D Scene…");
+    await waitScene(titles.fourbar, 90000, beforeEditFrame);
+    const moved = await sceneEval(`(() => {
+      if (!DE3D.editState || !DE3D.editState().editable) return {editable: false};
+      DE3D.applyState({sel: "base"});
+      DE3D.editTool("move");
+      const part = () => DE3D.spec().parts.find(p => p.id === "base");
+      const before = part().geometry.map(g => (g.transform && g.transform.translate && g.transform.translate[0]) || 0);
+      const label = part().label;
+      const nudged = DE3D.nudge(0, 15);
+      const after = part().geometry.map(g => g.transform && g.transform.translate && g.transform.translate[0]);
+      return {editable: true, nudged, before, after, label, tool: DE3D.editState().tool, handles: document.querySelectorAll("#edithandles .eh-knob").length};
+    })()`);
+    const movedOk = !!(moved && moved.editable && moved.nudged === true && moved.tool === "move" && moved.handles === 3
+      && Array.isArray(moved.after) && moved.after.length > 0 && moved.after.every((v, i) => Math.abs(v - moved.before[i] - 15) < 1e-6));
+    ok("json scene enables move handles", movedOk, JSON.stringify(moved));
+    const translateOf = parsed => {
+      const part = parsed.parts.find(p => p.id === "base");
+      return part && part.geometry[0] && part.geometry[0].transform && part.geometry[0].transform.translate
+        ? part.geometry[0].transform.translate[0] : null;
+    };
+    let savedTranslate = null;
+    const saveStart = Date.now();
+    while (Date.now() - saveStart < 8000) {
+      savedTranslate = translateOf(JSON.parse(readFileSync(editPath, "utf8")));
+      if (typeof savedTranslate === "number" && Math.abs(savedTranslate - ((moved && moved.before && moved.before[0]) || 0) - 15) < 1e-6) break;
+      savedTranslate = null;
+      await sleep(200);
+    }
+    ok("move is saved into the scene3d json", typeof savedTranslate === "number", "translate " + savedTranslate);
+    const labeled = await sceneEval(`DE3D.setPart({label: "Ground link"})`);
+    let labeledOk = false;
+    const labelStart = Date.now();
+    while (Date.now() - labelStart < 8000) {
+      const parsed = JSON.parse(readFileSync(editPath, "utf8"));
+      if (parsed.parts.find(p => p.id === "base").label === "Ground link" && Math.abs(translateOf(parsed) - savedTranslate) < 1e-6) { labeledOk = true; break; }
+      await sleep(200);
+    }
+    ok("part label is saved into the scene3d json", labeled === true && labeledOk, "setPart " + labeled);
+    await sceneEval("DE3D.undoEdit()");
+    let undoneLabel = "";
+    const undoStart = Date.now();
+    while (Date.now() - undoStart < 8000) {
+      const parsed = JSON.parse(readFileSync(editPath, "utf8"));
+      const label = parsed.parts.find(p => p.id === "base").label;
+      if (label !== "Ground link" && Math.abs(translateOf(parsed) - savedTranslate) < 1e-6) { undoneLabel = label; break; }
+      await sleep(200);
+    }
+    ok("undo writes the previous part label", undoneLabel === (moved && moved.label), undoneLabel || "label stayed edited");
+    await sceneEval("DE3D.redoEdit()");
+    let redone = false;
+    const redoStart = Date.now();
+    while (Date.now() - redoStart < 8000) {
+      const parsed = JSON.parse(readFileSync(editPath, "utf8"));
+      if (parsed.parts.find(p => p.id === "base").label === "Ground link") { redone = true; break; }
+      await sleep(200);
+    }
+    ok("redo writes the edited part label", redone, redone ? "Ground link" : "label was not restored");
 
     await page.locator("#closeScene3D").click();
     await page.waitForFunction(() => document.querySelector("#closeScene3D").hidden);

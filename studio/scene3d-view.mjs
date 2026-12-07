@@ -81,10 +81,11 @@ function startSource(spec) {
   return `document.documentElement.dataset.theme=${JSON.stringify(theme)};window.__SCENE3D_START(${canonicalSpecJSON(spec)})`;
 }
 
-export function createScene3DView(parent) {
+export function createScene3DView(parent, onEdit = () => {}) {
   let view;
   let chain = Promise.resolve();
   let pendingSpec = null;
+  let editing = false;
   let pageReady = false;
   let started = false;
   let bounds = null;
@@ -120,6 +121,11 @@ export function createScene3DView(parent) {
       partition: "diagramengine-scene3d",
     }});
     harden(view.webContents);
+    view.webContents.on("console-message", (details, _level, message) => {
+      const text = typeof message === "string" ? message.trim() : "";
+      const extra = details && typeof details.message === "string" ? details.message.trim() : "";
+      if (text === "DE3D-EDIT" || extra === "DE3D-EDIT") onEdit();
+    });
     view.setBackgroundColor("#0c1016");
     view.setVisible(false);
     parent.contentView.addChildView(view);
@@ -153,8 +159,10 @@ export function createScene3DView(parent) {
     if (!view || view.webContents.isDestroyed() || !pendingSpec || started || !pageReady || !sized()) return;
     started = true;
     await view.webContents.executeJavaScript(startSource(pendingSpec));
+    if (editing) await view.webContents.executeJavaScript("window.DE3D&&window.DE3D.setEditable(true)");
   }
-  async function show(spec) {
+  async function show(spec, nextEditing = false) {
+    editing = !!nextEditing;
     const page = ensure();
     pendingSpec = spec;
     started = false;
@@ -172,11 +180,15 @@ export function createScene3DView(parent) {
   }
   return {
     validate: validateScene3D,
-    show: spec => enqueue(() => show(spec)),
+    readSpec() {
+      if (!view || view.webContents.isDestroyed()) return Promise.resolve(null);
+      return view.webContents.executeJavaScript("window.DE3D ? window.DE3D.spec() : null").catch(() => null);
+    },
+    show: (spec, nextEditing = false) => enqueue(() => show(spec, nextEditing)),
     reload(spec) {
       return enqueue(async () => {
         const previous = await readState();
-        await show(spec);
+        await show(spec, editing);
         if (!previous || !view || view.webContents.isDestroyed()) return;
         try {
           await view.webContents.executeJavaScript(`window.DE3D&&window.DE3D.applyState(${canonicalSpecJSON(previous)})`);

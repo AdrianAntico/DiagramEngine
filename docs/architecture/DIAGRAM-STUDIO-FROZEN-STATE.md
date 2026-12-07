@@ -114,3 +114,7 @@ node studio/release-manifest.mjs OUTPUT --verify MANIFEST
 `OUTPUT` must be a new directory. Two such builds matched on all 9,778 file SHA-256 values. Archives of those trees, ustar with member mtime `2026-12-05 00:00:00` and `gzip:!timestamp`, have the digest above. The offline driver then restored those 9,778 files with no differences and rebuilt them from the archived inputs with no differences. Nine native assets matched across `inst/assets`, the Python package, and the R package, including `scene3d-runtime.js`, `scene3d.css`, `scene3d-shell.html`, and `scene3d.schema.json`. The release is a draft. This note does not move the successor tag or the frozen tag.
 
 On main after that draft, an unloaded mesh is a quiet reserved volume of its bounds, drawn in the part material with a thin edge. The bytes in tag `diagram-studio-scene3d-2026-12-05` still draw that volume as a solid box. This paragraph does not edit that draft.
+
+## Later assignment: editing a scene3d record (2026-12-06)
+
+The 2026-11-29 authorization above is the read-only viewer. A later assignment lets Diagram Studio edit a `.scene3d.json` file in the 3D view: select, move, rotate, scale, properties, and undo. The saved file is the same `DiagramEngineScene3D` record. Compiled HTML stays read-only. `ProjectScene` and File > Export stay on the native project. This paragraph does not move tag `diagram-studio-frozen-2026-11-22` or tag `diagram-studio-scene3d-2026-12-05`, and it does not replace Professional Authoring.

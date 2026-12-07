@@ -54,9 +54,10 @@ node tests/scene3d_verify_generic.mjs $env:TEMP\scene3d-evidence
 node tests/scene3d_smoke.mjs
 node tests/scene3d_mesh_reserve.mjs
 node tests/scene3d_software.mjs
+node tests/scene3d_edit.mjs
 ```
 
-`studio/verify-scene3d.cjs` launches the source Studio (Electron from `studio/node_modules`) with a private temporary profile. It opens each fixture from the file path and from Recent, checks a non-blank WebGL2 canvas, runs one drill-down of each kind, accepts a compiled HTML file, rejects a tampered hash and a non-DiagramEngine HTML file, reloads a valid edit while keeping camera and selection, keeps the last good render when an edit is invalid, and confirms the open project is unchanged after `Close 3D view`. It does not launch the frozen Windows executable.
+`studio/verify-scene3d.cjs` launches the source Studio (Electron from `studio/node_modules`) with a private temporary profile. It opens each fixture from the file path and from Recent, checks a non-blank WebGL2 canvas, runs one drill-down of each kind, accepts a compiled HTML file, rejects a tampered hash and a non-DiagramEngine HTML file, reloads a valid edit while keeping camera and selection, keeps the last good render when an edit is invalid, opens a temporary copy of the four-bar JSON and checks that a move, a label change, undo, and redo are written back to that file, keeps a compiled HTML file read-only, and confirms the open project is unchanged after `Close 3D view`. It does not launch the frozen Windows executable.
 
 ```powershell
 node studio/verify-scene3d.cjs $env:TEMP\scene3d-studio-evidence

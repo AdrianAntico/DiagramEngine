@@ -4,6 +4,9 @@ const HIST = { stack: [], idx: -1 };
 const KEYS = ['view', 'cam', 'sel', 'explode', 'exAsm', 'fade', 'keep', 'focusPart', 'xray', 'theta', 'rpm', 'rate', 'playing', 'view2d', 'focus2d'];
 const snap = () => JSON.parse(JSON.stringify(Object.fromEntries(KEYS.map(k => [k, S[k]]))));
 let navBusy = false;
+// Editing is off until the host calls setEditable. HIST stays view navigation.
+let editable = false, editMode = 'move', editDrag = null;
+const EDIT_UNDO = [], EDIT_REDO = [], baseHint = ($('#hint') && $('#hint').textContent) || '';
 function saveLive() { if (HIST.idx >= 0 && !navBusy) HIST.stack[HIST.idx] = snap(); }
 function navigate(fn) { saveLive(); HIST.stack.length = HIST.idx + 1; HIST.stack.push(null); HIST.idx++; navBusy = true; closeChooser();
   fn(() => { navBusy = false; HIST.stack[HIST.idx] = snap(); refreshUI(); }); refreshUI(); }
@@ -104,16 +107,39 @@ function closeChooser() { chooserEl.style.display = 'none'; chooserFor = null; }
 /* ---------------- selection, inspector, tree ---------------- */
 function select(id) { S.sel = id; dirty = true; refreshUI(); if (id) announce(`Selected ${partLabel(id)}`); }
 const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-function renderInspector() { const el = $('#inspector'); if (!S.sel || S.view === '2d') { el.hidden = true; return; } const id = S.sel, pt = parts.get(id);
+function renderInspector() { const el = $('#inspector'); if (!S.sel || S.view === '2d') { el.hidden = true; placeHandles(); return; } const id = S.sel, pt = parts.get(id);
   const cps = counterparts(id), nn = cps.reduce((a, e) => a + e.nodes.length, 0), rows = pt.specs || [], path = pathOf(id).map(a => a.label).join(' › '), j = DRIVER.get(id), ts = drillTargets(id);
-  el.hidden = false; el.innerHTML = `<h2>${escH(pt.label)}</h2><div class="meta">${escH(pt.kind || '')}${pt.kind ? ' · ' : ''}<code>${id}</code></div><div class="meta">${escH(path)}</div>
-   ${pt.description ? `<p>${escH(pt.description)}</p>` : ''}
-   ${rows.length ? `<table>${rows.map(r => `<tr><td>${escH(r.name)}</td><td>${escH(r.value)}${r.unit ? ' ' + escH(r.unit) : ''}</td></tr>`).join('')}</table>` : ''}
+  const meshNote = pt.geometry.some(g => g.type === 'mesh' && !(g.geometry && g.geometry.positions && g.geometry.indices)) ? '<div class="meta">Mesh file is not loaded. The drawing shows the reserved bounds in the part material.</div>' : '';
+  const facts = `${rows.length ? `<table>${rows.map(r => `<tr><td>${escH(r.name)}</td><td>${escH(r.value)}${r.unit ? ' ' + escH(r.unit) : ''}</td></tr>`).join('')}</table>` : ''}
    ${j ? `<div class="meta">Driven by joint <code>${j.id}</code> (${j.type})</div>` : ''}
    <div class="meta">2D counterpart: ${nn ? `${nn} node${nn > 1 ? 's' : ''} in ${[...new Set(cps.map(e => e.view))].map(v => `<code>${v}</code>`).join(', ')}` : 'none'}</div>
-   ${pt.geometry.some(g => g.type === 'mesh' && !(g.geometry && g.geometry.positions && g.geometry.indices)) ? '<div class="meta">Mesh file is not loaded. The drawing shows the reserved bounds in the part material.</div>' : ''}
+   ${meshNote}
    <div class="acts">${ts.length ? '<button class="btn primary" id="btnDrill">Drill down…</button>' : ''}<button class="btn" id="btnFitSel">Fit</button></div>`;
-  if (ts.length) $('#btnDrill').onclick = () => { const c = centroidScreen(id); openChooser(id, c[0], c[1]); }; $('#btnFitSel').onclick = fitSelection; }
+  el.hidden = false;
+  if (!editable) el.innerHTML = `<h2>${escH(pt.label)}</h2><div class="meta">${escH(pt.kind || '')}${pt.kind ? ' · ' : ''}<code>${id}</code></div><div class="meta">${escH(path)}</div>
+   ${pt.description ? `<p>${escH(pt.description)}</p>` : ''}
+   ${facts}`;
+  else {
+    const sp = specById(id), mats = Object.keys(SPEC.materials), t = (sp.geometry[0] && sp.geometry[0].transform) || {};
+    const tr = t.translate || [0, 0, 0], ro = t.rotate_deg || [0, 0, 0], sc = t.scale || [1, 1, 1];
+    const nums = (key, arr) => [0, 1, 2].map(a => `<input id="ed-${key}${a}" data-k="${key}" data-a="${a}" inputmode="decimal" value="${escH(formatEditNum(arr[a]))}" aria-label="${key} ${'XYZ'[a]}">`).join('');
+    el.innerHTML = `<h2>Edit part</h2><div class="meta"><code>${id}</code> · ${escH(path)}</div>
+      <label class="fld"><span>Label</span><input id="ed-label" value="${escH(sp.label || '')}"></label>
+      <label class="fld"><span>Kind</span><input id="ed-kind" value="${escH(sp.kind || '')}"></label>
+      <label class="fld"><span>Description</span><textarea id="ed-desc">${escH(sp.description || '')}</textarea></label>
+      <label class="fld"><span>Material</span><select id="ed-mat">${mats.map(m => `<option value="${escH(m)}"${m === sp.material ? ' selected' : ''}>${escH(m)}</option>`).join('')}</select></label>
+      <div class="edit-grid"><b>Move</b>${nums('tr', tr)}</div>
+      <div class="edit-grid"><b>Rotate</b>${nums('ro', ro)}</div>
+      <div class="edit-grid"><b>Scale</b>${nums('sc', sc)}</div>
+      <div class="meta">Part axes. Move adds the same translation to every primitive. Rotation is about each primitive's own origin.</div>
+      ${facts}`;
+    $('#ed-label').onchange = () => setPart({ label: $('#ed-label').value });
+    $('#ed-kind').onchange = () => setPart({ kind: $('#ed-kind').value });
+    $('#ed-desc').onchange = () => setPart({ description: $('#ed-desc').value });
+    $('#ed-mat').onchange = () => setPart({ material: $('#ed-mat').value });
+    el.querySelectorAll('.edit-grid input').forEach(input => { input.onchange = () => commitEditNumber(input.dataset.k, +input.dataset.a, input.value); });
+  }
+  if (ts.length) $('#btnDrill').onclick = () => { const c = centroidScreen(id); openChooser(id, c[0], c[1]); }; $('#btnFitSel').onclick = fitSelection; placeHandles(); }
 function centroidScreen(id) { const b = partBox(parts.get(id)); const p = project(b.c); return [p[0], p[1]]; }
 function buildTree() { const ul = $('#tree'); ul.innerHTML = ''; const kids = pid => SPEC.assemblies.filter(a => a.parent === pid);
   const mk = (item, isPart, level) => { const li = document.createElement('li'); li.setAttribute('role', 'treeitem'); li.tabIndex = -1; li.dataset.id = item.id; li.setAttribute('aria-level', level);
@@ -140,7 +166,7 @@ function syncTreeSel() { document.querySelectorAll('#tree [role=treeitem]').forE
   if (S.sel) { const li = document.querySelector(`#tree [data-id="${S.sel}"]`); let p = li && li.parentElement.closest('[role=treeitem]'); while (p) { if (p.getAttribute('aria-expanded') === 'false') toggle(p, true); p = p.parentElement.closest('[role=treeitem]'); }
     if (li && li.scrollIntoView) li.scrollIntoView({ block: 'nearest' }); } }
 function refreshUI() { renderCrumbs(); renderInspector(); syncTreeSel(); $('#btnBack').disabled = HIST.idx <= 0; $('#btnFwd').disabled = HIST.idx >= HIST.stack.length - 1;
-  $('#btnXray').setAttribute('aria-pressed', String(S.xray)); updateTransport(); dirty = true; }
+  $('#btnXray').setAttribute('aria-pressed', String(S.xray)); updateTransport(); syncEditTools(); dirty = true; }
 const live = $('#live'); function announce(s) { live.textContent = s; }
 
 /* ---------------- overlays ---------------- */
@@ -153,7 +179,7 @@ function updateOverlays() { const ov = $('#overlay'), lab = $('#labels'); let sv
     for (const id of asmPartIds(S.exAsm)) { const pt = parts.get(id); if (!pt.explode_label) continue; const c = centroidScreen(id), left = c[0] < cx; leader(id, pt.explode_label, '', S.sel === id ? 'sel' : 'small', left ? -170 : 70, (k++ % 2 ? 50 : -50)); }
     if (S.sel && !parts.get(S.sel).explode_label) leader(S.sel, partLabel(S.sel), '', 'sel', 70, -70); }
   else if (S.sel && (S.view === '3d' || S.view === 'focus') && !tweens.length) leader(S.sel, partLabel(S.sel), parts.get(S.sel).kind || '', 'sel', 80, -80);
-  ov.innerHTML = svg; lab.innerHTML = html; }
+  ov.innerHTML = svg; lab.innerHTML = html; placeHandles(); }
 function showTip() { const tip = $('#tip'); const pt = S.hov ? byPick[S.hov] : null;
   if (!pt || !mouse || chooserEl.style.display === 'block' || S.view === '2d') { tip.style.display = 'none'; canvas.classList.remove('hot'); return; }
   canvas.classList.add('hot'); tip.innerHTML = `<b>${escH(pt.label)}</b><span>${escH(pt.kind || pt.id)}${(pt.drill_down || []).length ? ' · click to drill down' : ''}</span>`; tip.style.display = 'block';
@@ -215,15 +241,24 @@ canvas.addEventListener('pointerup', e => { ptrs.delete(e.pointerId); canvas.cla
   pendingHover = true; });
 canvas.addEventListener('pointerleave', () => { mouse = null; if (S.hov) { S.hov = 0; dirty = true; } showTip(); });
 canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015))); }, { passive: false });
-window.addEventListener('keydown', e => { const tg = e.target, inForm = tg && (tg.tagName === 'INPUT' || tg.tagName === 'SELECT');
+window.addEventListener('keydown', e => { const tg = e.target, inForm = tg && (tg.tagName === 'INPUT' || tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA');
   if (e.key === '?') { $('#help').hidden = !$('#help').hidden; return; }
   if (e.key === 'Escape') { if (!$('#help').hidden) $('#help').hidden = true; else if (chooserFor) closeChooser(); else if (S.view !== '3d') back(); else if (S.sel) { S.sel = null; refreshUI(); } return; }
   if (chooserFor && /^[1-9]$/.test(e.key)) { const ts = drillTargets(chooserFor), t = ts[+e.key - 1]; if (t) choose(t, chooserFor); e.preventDefault(); return; }
   if (e.altKey && e.key === 'ArrowLeft') { back(); e.preventDefault(); return; } if (e.altKey && e.key === 'ArrowRight') { forward(); e.preventDefault(); return; }
+  if (editable && !inForm && (e.ctrlKey || e.metaKey) && !e.altKey) {
+    const low = e.key.toLowerCase();
+    if (low === 'z') { if (e.shiftKey) redoEdit(); else undoEdit(); e.preventDefault(); return; }
+    if (low === 'y') { redoEdit(); e.preventDefault(); return; }
+  }
   if (inForm || (tg && tg.closest && tg.closest('#tree'))) return;
   if (e.key === 'Backspace') { back(); e.preventDefault(); return; }
   if (e.key === ' ' && !(tg && tg.tagName === 'BUTTON')) { if (K) { S.playing = !S.playing; updateTransport(); } e.preventDefault(); return; }
   if (S.view === '2d') return;
+  if (editable && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const low = e.key.toLowerCase();
+    if (low === 'g' || low === 'r' || low === 's') { chooseEditTool(low === 'g' ? 'move' : low === 'r' ? 'rotate' : 'scale'); e.preventDefault(); return; }
+  }
   const st = 15 * DEG; let h = true;
   if (e.key === 'ArrowLeft') e.shiftKey ? pan(-40, 0) : orbit(st, 0); else if (e.key === 'ArrowRight') e.shiftKey ? pan(40, 0) : orbit(-st, 0);
   else if (e.key === 'ArrowUp') e.shiftKey ? pan(0, -40) : orbit(0, st); else if (e.key === 'ArrowDown') e.shiftKey ? pan(0, 40) : orbit(0, -st);
@@ -233,6 +268,218 @@ window.addEventListener('keydown', e => { const tg = e.target, inForm = tg && (t
   else if (e.key === 'Enter' && S.sel && !(tg && tg.tagName === 'BUTTON')) { const c = centroidScreen(S.sel); openChooser(S.sel, c[0], c[1]); }
   else h = false; if (h) e.preventDefault(); });
 new ResizeObserver(() => { dirty = true; }).observe($('#stage'));
+
+/* ---------------- part editing (off until the host enables it) ---------------- */
+function specById(id) { for (const p of SPEC.parts) if (p.id === id) return p; return null; }
+function refreshLocals(pt) { if (!pt) return; for (const pc of pt.pieces) if (pc.geom) pc.local = primLocal(pc.geom); }
+function syncPieceMats(pt, sp) { for (const pc of pt.pieces) pc.mat = (pc.geom && pc.geom.material) || sp.material || '__reserve'; }
+function awayFromZero(v) { if (!Number.isFinite(v) || Math.abs(v) < 1e-4) return v < 0 ? -1e-4 : 1e-4; return v; }
+function formatEditNum(v) { if (!Number.isFinite(+v)) return '0'; return String(Math.round(+v * 1000) / 1000); }
+function ensureTransform(g) {
+  if (!g.transform || typeof g.transform !== 'object' || Array.isArray(g.transform)) g.transform = {};
+  const t = g.transform;
+  if (!Array.isArray(t.translate) || t.translate.length !== 3) t.translate = [0, 0, 0];
+  if (!Array.isArray(t.rotate_deg) || t.rotate_deg.length !== 3) t.rotate_deg = [0, 0, 0];
+  if (!Array.isArray(t.scale) || t.scale.length !== 3) t.scale = [1, 1, 1];
+  return t;
+}
+function partEditSnap(id) { const sp = specById(id); return { id, label: sp.label, kind: sp.kind, description: sp.description, material: sp.material, transforms: sp.geometry.map(g => g.transform ? JSON.parse(JSON.stringify(g.transform)) : null) }; }
+function pushEdit() { if (!S.sel) return; EDIT_UNDO.push(partEditSnap(S.sel)); if (EDIT_UNDO.length > 80) EDIT_UNDO.shift(); EDIT_REDO.length = 0; }
+function publishEdit() { if (editable) console.log('DE3D-EDIT'); }
+function syncTreePart(pt) {
+  const li = document.querySelector(`#tree [data-id="${pt.id}"]`); if (!li) return;
+  const row = li.querySelector(':scope > .row'); if (!row) return;
+  const spans = [...row.querySelectorAll(':scope > span')].filter(s => !s.classList.contains('tw') && !s.classList.contains('sw') && !s.classList.contains('cnt'));
+  if (spans[0]) spans[0].textContent = pt.label;
+  const sw = row.querySelector(':scope > .sw'), mat = pt.pieces[0] && MAT[pt.pieces[0].mat];
+  if (sw && mat) sw.style.background = `rgb(${srgb(mat.c).map(v => Math.round(v * 255)).join(',')})`;
+}
+function applyPartSnap(snap) {
+  const sp = specById(snap.id), pt = parts.get(snap.id); if (!sp || !pt) return;
+  sp.label = snap.label; pt.label = snap.label;
+  if (snap.kind) sp.kind = snap.kind; else delete sp.kind; pt.kind = sp.kind;
+  if (snap.description) sp.description = snap.description; else delete sp.description; pt.description = sp.description;
+  sp.material = snap.material; pt.material = snap.material;
+  sp.geometry.forEach((g, i) => { const saved = snap.transforms[i]; if (saved == null) delete g.transform; else g.transform = JSON.parse(JSON.stringify(saved)); });
+  syncPieceMats(pt, sp); refreshLocals(pt); S.sel = snap.id; syncTreePart(pt); dirty = true; refreshUI();
+}
+function undoEdit() { if (!editable || !EDIT_UNDO.length) return false; const snap = EDIT_UNDO.pop(); EDIT_REDO.push(partEditSnap(snap.id)); applyPartSnap(snap); publishEdit(); return true; }
+function redoEdit() { if (!editable || !EDIT_REDO.length) return false; const snap = EDIT_REDO.pop(); EDIT_UNDO.push(partEditSnap(snap.id)); applyPartSnap(snap); publishEdit(); return true; }
+function syncEditTools() {
+  for (const [name, id] of [['move', 'btnEditMove'], ['rotate', 'btnEditRotate'], ['scale', 'btnEditScale']]) {
+    const btn = document.getElementById(id); if (btn) btn.setAttribute('aria-pressed', String(name === editMode));
+  }
+  const undo = document.getElementById('btnEditUndo'), redo = document.getElementById('btnEditRedo');
+  if (undo) undo.disabled = !EDIT_UNDO.length; if (redo) redo.disabled = !EDIT_REDO.length;
+}
+function syncHint() {
+  const hint = $('#hint'); if (!hint) return;
+  hint.textContent = editable ? `Drag a part axis to ${editMode === 'rotate' ? 'rotate' : editMode === 'scale' ? 'scale' : 'move'} · G R S switch tools · Ctrl+Z undoes the edit` : baseHint;
+}
+function chooseEditTool(name) {
+  if (!editable) return editMode;
+  if (name === 'move' || name === 'rotate' || name === 'scale') editMode = name;
+  syncEditTools(); syncHint(); placeHandles(); return editMode;
+}
+function ensureEditChrome() {
+  if (!document.getElementById('editTools')) {
+    const wrap = document.createElement('span'); wrap.id = 'editTools'; wrap.className = 'edit-tools';
+    wrap.innerHTML = `<span class="vsep"></span><button class="btn" id="btnEditMove" type="button" title="Move (G)">Move</button><button class="btn" id="btnEditRotate" type="button" title="Rotate (R)">Rotate</button><button class="btn" id="btnEditScale" type="button" title="Scale (S)">Scale</button><button class="btn" id="btnEditUndo" type="button" title="Undo edit (Ctrl+Z)">Undo</button><button class="btn" id="btnEditRedo" type="button" title="Redo edit (Ctrl+Y)">Redo</button>`;
+    const actions = document.querySelector('.actions'), help = document.getElementById('btnHelp');
+    actions.insertBefore(wrap, help);
+    $('#btnEditMove').onclick = () => chooseEditTool('move'); $('#btnEditRotate').onclick = () => chooseEditTool('rotate');
+    $('#btnEditScale').onclick = () => chooseEditTool('scale'); $('#btnEditUndo').onclick = () => undoEdit(); $('#btnEditRedo').onclick = () => redoEdit();
+  }
+  if (!document.getElementById('edit-help')) {
+    const table = document.querySelector('#help table');
+    if (table) { const body = document.createElement('tbody'); body.id = 'edit-help'; body.innerHTML = '<tr><td>Move, rotate, scale</td><td><kbd>G</kbd> <kbd>R</kbd> <kbd>S</kbd> · drag the part axes</td></tr><tr><td>Undo / redo edit</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>Y</kbd></td></tr>'; table.appendChild(body); }
+  }
+  syncEditTools();
+}
+function applyEditable(on) {
+  editable = !!on;
+  if (editable) ensureEditChrome();
+  else {
+    const tools = document.getElementById('editTools'); if (tools) tools.remove();
+    const help = document.getElementById('edit-help'); if (help) help.remove();
+    const layer = document.getElementById('edithandles'); if (layer) layer.remove();
+    editDrag = null;
+  }
+  syncHint(); refreshUI();
+}
+function setPart(patch) {
+  if (!editable || !S.sel || !patch || typeof patch !== 'object') return false;
+  const sp = specById(S.sel), pt = parts.get(S.sel); if (!sp || !pt) return false;
+  if ('label' in patch && !String(patch.label).trim()) return false;
+  if ('material' in patch && !(String(patch.material) in SPEC.materials)) return false;
+  const next = {};
+  if ('label' in patch && String(patch.label) !== sp.label) next.label = String(patch.label);
+  if ('kind' in patch && String(patch.kind).trim() !== (sp.kind || '')) next.kind = String(patch.kind).trim();
+  if ('description' in patch && String(patch.description).trim() !== (sp.description || '')) next.description = String(patch.description).trim();
+  if ('material' in patch && String(patch.material) !== sp.material) next.material = String(patch.material);
+  if (!Object.keys(next).length) return false;
+  pushEdit();
+  if ('label' in next) { sp.label = next.label; pt.label = next.label; }
+  if ('kind' in next) { if (next.kind) sp.kind = next.kind; else delete sp.kind; pt.kind = sp.kind; }
+  if ('description' in next) { if (next.description) sp.description = next.description; else delete sp.description; pt.description = sp.description; }
+  if ('material' in next) { sp.material = next.material; pt.material = next.material; syncPieceMats(pt, sp); }
+  syncTreePart(pt); dirty = true; refreshUI(); publishEdit(); return true;
+}
+function commitEditNumber(key, axis, raw) {
+  if (!editable || !S.sel || axis < 0 || axis > 2) return false;
+  const value = Number(raw); if (!Number.isFinite(value)) return false;
+  const sp = specById(S.sel), pt = parts.get(S.sel); if (!sp || !pt) return false;
+  const field = key === 'tr' ? 'translate' : key === 'ro' ? 'rotate_deg' : key === 'sc' ? 'scale' : '';
+  if (!field) return false;
+  const cur = ((sp.geometry[0] && sp.geometry[0].transform) || {})[field] || (field === 'scale' ? [1, 1, 1] : [0, 0, 0]);
+  const next = field === 'scale' ? awayFromZero(value) : value, delta = next - (cur[axis] || 0);
+  if (Math.abs(delta) < 1e-9) return false;
+  pushEdit();
+  for (const g of sp.geometry) { const t = ensureTransform(g); if (field === 'scale') t.scale[axis] = awayFromZero((t.scale[axis] || 1) + delta); else t[field][axis] += delta; }
+  refreshLocals(pt); dirty = true; publishEdit(); syncEditNumbers(); syncEditTools(); return true;
+}
+function nudgePart(axis, amount) {
+  if (!editable || !S.sel || S.view === '2d') return false;
+  const ax = axis | 0, delta = +amount;
+  if (ax < 0 || ax > 2 || !Number.isFinite(delta) || delta === 0) return false;
+  if (editMode === 'scale' && Math.abs(delta - 1) < 1e-12) return false;
+  const sp = specById(S.sel), pt = parts.get(S.sel); if (!sp || !pt) return false;
+  pushEdit();
+  for (const g of sp.geometry) {
+    const t = ensureTransform(g);
+    if (editMode === 'move') t.translate[ax] += delta;
+    else if (editMode === 'rotate') t.rotate_deg[ax] += delta;
+    else t.scale[ax] = awayFromZero(t.scale[ax] * delta);
+  }
+  refreshLocals(pt); dirty = true; refreshUI(); publishEdit(); return true;
+}
+function syncEditNumbers() {
+  if (!editable || !S.sel) return;
+  const sp = specById(S.sel); if (!sp || !sp.geometry[0]) return;
+  const t = sp.geometry[0].transform || {};
+  const groups = { tr: t.translate || [0, 0, 0], ro: t.rotate_deg || [0, 0, 0], sc: t.scale || [1, 1, 1] };
+  for (const key of Object.keys(groups)) for (let a = 0; a < 3; a++) {
+    const input = document.getElementById('ed-' + key + a);
+    if (input && document.activeElement !== input) input.value = formatEditNum(groups[key][a]);
+  }
+}
+function stagePoint(e) { const r = $('#stage').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+function axisFrame(pt, axis) {
+  pose(); const m = partModel(pt), origin = M.xf(m, [0, 0, 0]);
+  const raw = [m[axis * 4], m[axis * 4 + 1], m[axis * 4 + 2]], len = Math.hypot(raw[0], raw[1], raw[2]);
+  if (len < 1e-8) return null;
+  const dir = [raw[0] / len, raw[1] / len, raw[2] / len], o = project(origin), unit = project(V.add(origin, dir));
+  const sx = unit[0] - o[0], sy = unit[1] - o[1], px = Math.hypot(sx, sy);
+  if (px < 1e-3) return null;
+  return { sx: sx / px, sy: sy / px, pxPerUnit: px };
+}
+function onEditMove(e) {
+  if (!editDrag || e.pointerId !== editDrag.pointer) return;
+  const p = stagePoint(e), dx = p[0] - editDrag.x, dy = p[1] - editDrag.y;
+  if (!editDrag.pushed) {
+    if (Math.abs(dx) + Math.abs(dy) < 3) return;
+    pushEdit();
+    editDrag.starts = specById(editDrag.id).geometry.map(g => JSON.parse(JSON.stringify(ensureTransform(g))));
+    editDrag.pushed = true;
+  }
+  const along = dx * editDrag.frame.sx + dy * editDrag.frame.sy, sp = specById(editDrag.id);
+  sp.geometry.forEach((g, i) => {
+    const t = g.transform, s0 = editDrag.starts[i];
+    if (editMode === 'move') t.translate[editDrag.axis] = s0.translate[editDrag.axis] + along / editDrag.frame.pxPerUnit;
+    else if (editMode === 'rotate') t.rotate_deg[editDrag.axis] = s0.rotate_deg[editDrag.axis] + along * 0.45;
+    else t.scale[editDrag.axis] = awayFromZero(s0.scale[editDrag.axis] * Math.exp(along / 140));
+  });
+  refreshLocals(parts.get(editDrag.id)); dirty = true;
+}
+function onEditUp(e) {
+  if (!editDrag || (e && e.pointerId !== editDrag.pointer)) return;
+  const pushed = editDrag.pushed; editDrag = null;
+  const layer = document.getElementById('edithandles'); if (layer) layer.classList.remove('dragging');
+  window.removeEventListener('pointermove', onEditMove); window.removeEventListener('pointerup', onEditUp); window.removeEventListener('pointercancel', onEditUp);
+  if (pushed) { publishEdit(); syncEditNumbers(); syncEditTools(); }
+}
+function onEditDown(e) {
+  if (!editable || !S.sel || e.button !== 0 || S.view === '2d') return;
+  const axis = +e.currentTarget.getAttribute('data-axis'), pt = parts.get(S.sel), frame = axisFrame(pt, axis);
+  if (!frame) return;
+  e.preventDefault(); e.stopPropagation();
+  const p = stagePoint(e);
+  editDrag = { axis, pointer: e.pointerId, x: p[0], y: p[1], frame, id: S.sel, pushed: false, starts: null };
+  const layer = document.getElementById('edithandles'); if (layer) layer.classList.add('dragging');
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* A synthetic pointer has no capture. */ }
+  window.addEventListener('pointermove', onEditMove); window.addEventListener('pointerup', onEditUp); window.addEventListener('pointercancel', onEditUp);
+}
+function ensureEditLayer() {
+  let el = document.getElementById('edithandles'); if (el) return el;
+  el = E('svg', { id: 'edithandles', class: 'overlay edit-handles' });
+  const colors = ['#e5534b', '#57ab5a', '#539bf5'];
+  for (let a = 0; a < 3; a++) {
+    const hit = E('line', { class: 'eh-hit', 'data-axis': String(a), stroke: 'transparent', 'stroke-width': '16' }, el);
+    E('line', { class: 'eh-shaft', 'data-axis': String(a), stroke: colors[a], 'stroke-width': '2.5', 'stroke-linecap': 'round' }, el);
+    const knob = E('circle', { class: 'eh-knob', 'data-axis': String(a), r: '7', fill: colors[a], stroke: '#fff', 'stroke-width': '1.2' }, el);
+    hit.addEventListener('pointerdown', onEditDown); knob.addEventListener('pointerdown', onEditDown);
+  }
+  const stage = $('#stage'), insp = $('#inspector');
+  if (insp && insp.parentNode === stage) stage.insertBefore(el, insp); else stage.appendChild(el);
+  return el;
+}
+function placeHandles() {
+  if (!editable || !S.sel || S.view === '2d' || !parts.has(S.sel)) {
+    const layer = document.getElementById('edithandles'); if (layer) layer.style.visibility = 'hidden'; return;
+  }
+  const layer = ensureEditLayer(); layer.style.visibility = 'visible';
+  const pt = parts.get(S.sel); pose(); const m = partModel(pt), origin = M.xf(m, [0, 0, 0]), o = project(origin);
+  for (let a = 0; a < 3; a++) {
+    const raw = [m[a * 4], m[a * 4 + 1], m[a * 4 + 2]], len = Math.hypot(raw[0], raw[1], raw[2]) || 1;
+    const dir = [raw[0] / len, raw[1] / len, raw[2] / len], unit = project(V.add(origin, dir));
+    const px = Math.hypot(unit[0] - o[0], unit[1] - o[1]) || 1, tip = project(V.add(origin, V.sc(dir, 86 / px)));
+    for (const node of layer.querySelectorAll(`[data-axis="${a}"]`)) {
+      if (node.tagName.toLowerCase() === 'circle') { node.setAttribute('cx', tip[0]); node.setAttribute('cy', tip[1]); }
+      else { node.setAttribute('x1', o[0]); node.setAttribute('y1', o[1]); node.setAttribute('x2', tip[0]); node.setAttribute('y2', tip[1]); }
+    }
+  }
+  syncEditNumbers();
+}
 
 /* ---------------- init ---------------- */
 $('#t1').textContent = SPEC.meta.title; $('#t2').textContent = SPEC.meta.subtitle || 'DiagramEngine 3D';
@@ -265,7 +512,10 @@ window.DE3D = {
   slider: (jid, th) => sliderEval(JBY.get(jid), th), fourBar: (jid, th) => fourBarEval(JBY.get(jid), th), joints: () => JOINTS.map(j => ({ id: j.id, type: j.type })),
   firing: () => K && K.firing ? K.firing.order.map(c => { const j = JOINTS.find(x => x.cylinder === c), cr = JBY.get(j.crank); return { c, slot: FIRE[c], tdc: ((((j.axis_deg - j.pin_phase_deg) * dsg(cr) - (cr.phase_deg || 0)) / (cr.ratio ?? 1)) % 360 + 360) % 360 }; }) : [],
   frameTimes: () => ftimes.slice(), renderOnce: () => { const t = performance.now(); render(); if (!SOFT) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; },
-  applyState(s) { if (!s || typeof s !== 'object') return; if (s.cam) S.cam = Object.assign(S.cam, s.cam); if ('sel' in s) S.sel = s.sel; if ('theta' in s) S.theta = s.theta; if ('playing' in s) S.playing = !!s.playing; if ('rpm' in s) S.rpm = s.rpm; if ('rate' in s) S.rate = s.rate; if (s.theme) setTheme(s.theme); dirty = true; updateTransport(); refreshUI(); }
+  applyState(s) { if (!s || typeof s !== 'object') return; if (s.cam) S.cam = Object.assign(S.cam, s.cam); if ('sel' in s) S.sel = s.sel; if ('theta' in s) S.theta = s.theta; if ('playing' in s) S.playing = !!s.playing; if ('rpm' in s) S.rpm = s.rpm; if ('rate' in s) S.rate = s.rate; if (s.theme) setTheme(s.theme); dirty = true; updateTransport(); refreshUI(); },
+  setEditable(on) { applyEditable(!!on); }, editTool(name) { return chooseEditTool(name); },
+  nudge(axis, amount) { return nudgePart(axis, amount); }, setPart, undoEdit, redoEdit,
+  editState: () => ({ editable, tool: editMode, undo: EDIT_UNDO.length, redo: EDIT_REDO.length })
 };
 }
 const __specEl = document.getElementById('de-scene3d-spec');

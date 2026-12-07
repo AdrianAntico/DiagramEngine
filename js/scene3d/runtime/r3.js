@@ -11,9 +11,9 @@ for (const d of SPEC.parts) { const pt = { ...d, pieces: [], world: M.I(), exDir
     const matName = g.material || d.material || '__reserve';
     const loadedMesh = g.type === 'mesh' && g.geometry && g.geometry.positions && g.geometry.indices;
     if (g.type === 'mesh' && !loadedMesh) { const ekey = key + '\nedge'; let edge = meshCache.get(ekey); if (!edge) { edge = upload(meshEdges(new Geo(), g.bounds.min, g.bounds.max)); meshCache.set(ekey, edge); }
-      pt.pieces.push({ mesh: m, local: primLocal(g), mat: matName, glow: g.glow, reserve: 1 });
-      pt.pieces.push({ mesh: edge, local: primLocal(g), mat: matName, glow: 0, reserve: 2 }); TRIS += m.tris + edge.tris; }
-    else { pt.pieces.push({ mesh: m, local: primLocal(g), mat: matName, glow: g.glow, reserve: 0 }); TRIS += m.tris; } }
+      pt.pieces.push({ mesh: m, local: primLocal(g), geom: g, mat: matName, glow: g.glow, reserve: 1 });
+      pt.pieces.push({ mesh: edge, local: primLocal(g), geom: g, mat: matName, glow: 0, reserve: 2 }); TRIS += m.tris + edge.tris; }
+    else { pt.pieces.push({ mesh: m, local: primLocal(g), geom: g, mat: matName, glow: g.glow, reserve: 0 }); TRIS += m.tris; } }
   parts.set(d.id, pt); byPick.push(pt); }
 const allParts = () => [...parts.values()];
 const partLabel = id => (parts.get(id) || asmById.get(id) || { label: id }).label;

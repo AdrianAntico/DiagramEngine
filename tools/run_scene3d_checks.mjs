@@ -18,6 +18,7 @@ const suites = [
   ['mesh', 'scene3d_mesh_reserve.mjs'],
   ['mesh-loaded', 'scene3d_mesh_loaded.mjs'],
   ['software', 'scene3d_software.mjs'],
+  ['edit', 'scene3d_edit.mjs'],
 ];
 const checks = [];
 let failed = false;
