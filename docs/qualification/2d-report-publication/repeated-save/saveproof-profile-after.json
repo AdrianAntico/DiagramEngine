@@ -1,0 +1,838 @@
+{
+  "total_calls": 28500,
+  "profiled_ms": 66.66030000000003,
+  "records": [
+    {
+      "module": "reportintelligence/application.py",
+      "line": 345,
+      "function": "export_html",
+      "calls": 1,
+      "self_ms": 1.2544000000000002,
+      "cumulative_ms": 66.6863
+    },
+    {
+      "module": "reportintelligence/standalone.py",
+      "line": 37,
+      "function": "export_html",
+      "calls": 1,
+      "self_ms": 0.466,
+      "cumulative_ms": 65.4227
+    },
+    {
+      "module": "reportintelligence/application.py",
+      "line": 357,
+      "function": "_application_document",
+      "calls": 1,
+      "self_ms": 0.5727,
+      "cumulative_ms": 38.772
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1059,
+      "function": "_component_document",
+      "calls": 1,
+      "self_ms": 0.4379,
+      "cumulative_ms": 34.090300000000006
+    },
+    {
+      "module": "reportintelligence/standalone.py",
+      "line": 45,
+      "function": "inline",
+      "calls": 15,
+      "self_ms": 3.2854000000000005,
+      "cumulative_ms": 12.1369
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 957,
+      "function": "save",
+      "calls": 1,
+      "self_ms": 0.07180000000000002,
+      "cumulative_ms": 9.8118
+    },
+    {
+      "module": "diagramengine/__init__.py",
+      "line": 454,
+      "function": "Save",
+      "calls": 1,
+      "self_ms": 0.029900000000000003,
+      "cumulative_ms": 7.0764000000000005
+    },
+    {
+      "module": "diagramengine/__init__.py",
+      "line": 435,
+      "function": "_same_native_value",
+      "calls": 5298,
+      "self_ms": 5.0718000000000005,
+      "cumulative_ms": 5.6574
+    },
+    {
+      "module": "diagramengine/__init__.py",
+      "line": 447,
+      "function": "<genexpr>",
+      "calls": 344,
+      "self_ms": 0.0796,
+      "cumulative_ms": 5.5628
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 59,
+      "function": "_json",
+      "calls": 7,
+      "self_ms": 0.0122,
+      "cumulative_ms": 4.4492
+    },
+    {
+      "module": "reportintelligence/scientific.py",
+      "line": 30,
+      "function": "dumps",
+      "calls": 7,
+      "self_ms": 0.0199,
+      "cumulative_ms": 4.290100000000001
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 730,
+      "function": "assemble_document",
+      "calls": 1,
+      "self_ms": 0.048600000000000004,
+      "cumulative_ms": 4.112100000000001
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 80,
+      "function": "ResolveDesign",
+      "calls": 17,
+      "self_ms": 0.279,
+      "cumulative_ms": 2.8836
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 588,
+      "function": "_validate_composition",
+      "calls": 5,
+      "self_ms": 0.0922,
+      "cumulative_ms": 2.3931
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 231,
+      "function": "_identity",
+      "calls": 1,
+      "self_ms": 0.0513,
+      "cumulative_ms": 2.0758
+    },
+    {
+      "module": "reportintelligence/application.py",
+      "line": 177,
+      "function": "validate",
+      "calls": 3,
+      "self_ms": 0.049,
+      "cumulative_ms": 1.6359000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 267,
+      "function": "validate",
+      "calls": 7,
+      "self_ms": 0.059500000000000004,
+      "cumulative_ms": 1.2451
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 116,
+      "function": "_appearance_coordinates",
+      "calls": 14,
+      "self_ms": 0.0332,
+      "cumulative_ms": 1.1682000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 103,
+      "function": "_share_file",
+      "calls": 15,
+      "self_ms": 0.0474,
+      "cumulative_ms": 1.1678000000000002
+    },
+    {
+      "module": "reportintelligence/application.py",
+      "line": 265,
+      "function": "_inspect",
+      "calls": 1,
+      "self_ms": 0.026600000000000002,
+      "cumulative_ms": 1.0505
+    },
+    {
+      "module": "reportintelligence/application.py",
+      "line": 276,
+      "function": "evaluate",
+      "calls": 1,
+      "self_ms": 0.006500000000000001,
+      "cumulative_ms": 0.48510000000000003
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 136,
+      "function": "_inspect_design",
+      "calls": 1,
+      "self_ms": 0.031400000000000004,
+      "cumulative_ms": 0.48180000000000006
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 713,
+      "function": "inspect_composition",
+      "calls": 1,
+      "self_ms": 0.009300000000000001,
+      "cumulative_ms": 0.45020000000000004
+    },
+    {
+      "module": "reportintelligence/engine_assets.py",
+      "line": 90,
+      "function": "published_asset_names",
+      "calls": 1,
+      "self_ms": 0.0068000000000000005,
+      "cumulative_ms": 0.3418
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 106,
+      "function": "_appearance_catalog",
+      "calls": 1,
+      "self_ms": 0.0201,
+      "cumulative_ms": 0.2916
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 673,
+      "function": "body_attributes",
+      "calls": 1,
+      "self_ms": 0.033100000000000004,
+      "cumulative_ms": 0.24460000000000004
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 52,
+      "function": "__post_init__",
+      "calls": 25,
+      "self_ms": 0.0391,
+      "cumulative_ms": 0.2043
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 38,
+      "function": "__post_init__",
+      "calls": 30,
+      "self_ms": 0.111,
+      "cumulative_ms": 0.19380000000000003
+    },
+    {
+      "module": "reportintelligence/standalone.py",
+      "line": 18,
+      "function": "_share_table_css",
+      "calls": 1,
+      "self_ms": 0.1495,
+      "cumulative_ms": 0.1531
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 449,
+      "function": "design_record",
+      "calls": 1,
+      "self_ms": 0.006300000000000001,
+      "cumulative_ms": 0.1254
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 334,
+      "function": "__post_init__",
+      "calls": 5,
+      "self_ms": 0.0383,
+      "cumulative_ms": 0.1029
+    },
+    {
+      "module": "reportintelligence/studio.py",
+      "line": 24,
+      "function": "public_studio",
+      "calls": 6,
+      "self_ms": 0.0349,
+      "cumulative_ms": 0.10200000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 33,
+      "function": "_id",
+      "calls": 22,
+      "self_ms": 0.0202,
+      "cumulative_ms": 0.09290000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1382,
+      "function": "<genexpr>",
+      "calls": 2,
+      "self_ms": 0.0036000000000000003,
+      "cumulative_ms": 0.0906
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1371,
+      "function": "_section_markup",
+      "calls": 1,
+      "self_ms": 0.07730000000000001,
+      "cumulative_ms": 0.087
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 952,
+      "function": "_owner",
+      "calls": 4,
+      "self_ms": 0.026300000000000004,
+      "cumulative_ms": 0.0771
+    },
+    {
+      "module": "reportintelligence/application.py",
+      "line": 175,
+      "function": "graph",
+      "calls": 3,
+      "self_ms": 0.0097,
+      "cumulative_ms": 0.0458
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 596,
+      "function": "render_navigation",
+      "calls": 1,
+      "self_ms": 0.013300000000000001,
+      "cumulative_ms": 0.0402
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 126,
+      "function": "contrast",
+      "calls": 2,
+      "self_ms": 0.0057,
+      "cumulative_ms": 0.040100000000000004
+    },
+    {
+      "module": "reportintelligence/reactive.py",
+      "line": 287,
+      "function": "__init__",
+      "calls": 3,
+      "self_ms": 0.0175,
+      "cumulative_ms": 0.0361
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 634,
+      "function": "render_header",
+      "calls": 1,
+      "self_ms": 0.0115,
+      "cumulative_ms": 0.0309
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 127,
+      "function": "lum",
+      "calls": 4,
+      "self_ms": 0.0118,
+      "cumulative_ms": 0.0274
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 20,
+      "function": "__post_init__",
+      "calls": 16,
+      "self_ms": 0.0167,
+      "cumulative_ms": 0.0267
+    },
+    {
+      "module": "reportintelligence/studio.py",
+      "line": 18,
+      "function": "_chrome",
+      "calls": 12,
+      "self_ms": 0.0134,
+      "cumulative_ms": 0.025300000000000003
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 390,
+      "function": "_diagram_theme",
+      "calls": 2,
+      "self_ms": 0.0141,
+      "cumulative_ms": 0.025300000000000003
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 526,
+      "function": "permissions_for",
+      "calls": 2,
+      "self_ms": 0.0048000000000000004,
+      "cumulative_ms": 0.023100000000000002
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 529,
+      "function": "inspect_policy",
+      "calls": 1,
+      "self_ms": 0.0071,
+      "cumulative_ms": 0.0208
+    },
+    {
+      "module": "reportintelligence/policy.py",
+      "line": 203,
+      "function": "effective_permissions",
+      "calls": 2,
+      "self_ms": 0.012700000000000001,
+      "cumulative_ms": 0.0183
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 302,
+      "function": "_stored_section",
+      "calls": 1,
+      "self_ms": 0.0032,
+      "cumulative_ms": 0.0166
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 582,
+      "function": "_render_items",
+      "calls": 2,
+      "self_ms": 0.0102,
+      "cumulative_ms": 0.015000000000000001
+    },
+    {
+      "module": "reportintelligence/reactive.py",
+      "line": 313,
+      "function": "evaluate",
+      "calls": 1,
+      "self_ms": 0.0039,
+      "cumulative_ms": 0.013100000000000002
+    },
+    {
+      "module": "reportintelligence/claims.py",
+      "line": 350,
+      "function": "check_application",
+      "calls": 3,
+      "self_ms": 0.007700000000000001,
+      "cumulative_ms": 0.0128
+    },
+    {
+      "module": "reportintelligence/application_levels.py",
+      "line": 40,
+      "function": "levelled",
+      "calls": 1,
+      "self_ms": 0.0045000000000000005,
+      "cumulative_ms": 0.0119
+    },
+    {
+      "module": "reportintelligence/policy.py",
+      "line": 126,
+      "function": "canonical",
+      "calls": 5,
+      "self_ms": 0.007500000000000001,
+      "cumulative_ms": 0.008900000000000002
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 129,
+      "function": "<genexpr>",
+      "calls": 16,
+      "self_ms": 0.0083,
+      "cumulative_ms": 0.0083
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 560,
+      "function": "_tree",
+      "calls": 1,
+      "self_ms": 0.0067,
+      "cumulative_ms": 0.0082
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 348,
+      "function": "<genexpr>",
+      "calls": 20,
+      "self_ms": 0.006200000000000001,
+      "cumulative_ms": 0.008000000000000002
+    },
+    {
+      "module": "reportintelligence/authoring.py",
+      "line": 130,
+      "function": "is_composed",
+      "calls": 1,
+      "self_ms": 0.0032,
+      "cumulative_ms": 0.0079
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 616,
+      "function": "_meta_bits",
+      "calls": 1,
+      "self_ms": 0.004900000000000001,
+      "cumulative_ms": 0.007200000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1078,
+      "function": "<genexpr>",
+      "calls": 6,
+      "self_ms": 0.0031000000000000003,
+      "cumulative_ms": 0.006900000000000001
+    },
+    {
+      "module": "reportintelligence/reactive.py",
+      "line": 304,
+      "function": "validate",
+      "calls": 4,
+      "self_ms": 0.005600000000000001,
+      "cumulative_ms": 0.006500000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 347,
+      "function": "<genexpr>",
+      "calls": 20,
+      "self_ms": 0.0057,
+      "cumulative_ms": 0.0057
+    },
+    {
+      "module": "reportintelligence/policy.py",
+      "line": 134,
+      "function": "policy_catalog",
+      "calls": 1,
+      "self_ms": 0.0047,
+      "cumulative_ms": 0.004900000000000001
+    },
+    {
+      "module": "reportintelligence/authoring.py",
+      "line": 118,
+      "function": "_authored",
+      "calls": 1,
+      "self_ms": 0.0025,
+      "cumulative_ms": 0.0045000000000000005
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 556,
+      "function": "card_level",
+      "calls": 2,
+      "self_ms": 0.0026,
+      "cumulative_ms": 0.0044
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 538,
+      "function": "section_depth",
+      "calls": 2,
+      "self_ms": 0.0031000000000000003,
+      "cumulative_ms": 0.004200000000000001
+    },
+    {
+      "module": "reportintelligence/policy.py",
+      "line": 230,
+      "function": "describe_component",
+      "calls": 1,
+      "self_ms": 0.004000000000000001,
+      "cumulative_ms": 0.004000000000000001
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 652,
+      "function": "render_footer",
+      "calls": 1,
+      "self_ms": 0.0032,
+      "cumulative_ms": 0.0037
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1366,
+      "function": "_section_body",
+      "calls": 1,
+      "self_ms": 0.0010000000000000002,
+      "cumulative_ms": 0.0034000000000000002
+    },
+    {
+      "module": "reportintelligence/application_levels.py",
+      "line": 33,
+      "function": "bound_receipts",
+      "calls": 1,
+      "self_ms": 0.0032,
+      "cumulative_ms": 0.0034000000000000002
+    },
+    {
+      "module": "reportintelligence/engine_assets.py",
+      "line": 63,
+      "function": "engine_asset_tags",
+      "calls": 1,
+      "self_ms": 0.0031000000000000003,
+      "cumulative_ms": 0.0031000000000000003
+    },
+    {
+      "module": "reportintelligence/claims.py",
+      "line": 339,
+      "function": "_inquiry_rows",
+      "calls": 3,
+      "self_ms": 0.0024000000000000002,
+      "cumulative_ms": 0.0029000000000000002
+    },
+    {
+      "module": "reportintelligence/reactive.py",
+      "line": 332,
+      "function": "inspect",
+      "calls": 1,
+      "self_ms": 0.0027,
+      "cumulative_ms": 0.0029000000000000002
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1121,
+      "function": "<genexpr>",
+      "calls": 2,
+      "self_ms": 0.0027,
+      "cumulative_ms": 0.0027
+    },
+    {
+      "module": "reportintelligence/application_levels.py",
+      "line": 45,
+      "function": "<genexpr>",
+      "calls": 2,
+      "self_ms": 0.0018000000000000002,
+      "cumulative_ms": 0.0025
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1081,
+      "function": "<genexpr>",
+      "calls": 4,
+      "self_ms": 0.0013,
+      "cumulative_ms": 0.0024000000000000002
+    },
+    {
+      "module": "reportintelligence/studio.py",
+      "line": 19,
+      "function": "<genexpr>",
+      "calls": 12,
+      "self_ms": 0.0023,
+      "cumulative_ms": 0.0023
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 552,
+      "function": "heading_level",
+      "calls": 3,
+      "self_ms": 0.0012000000000000001,
+      "cumulative_ms": 0.0023
+    },
+    {
+      "module": "reportintelligence/claims.py",
+      "line": 276,
+      "function": "narrative_rows",
+      "calls": 3,
+      "self_ms": 0.0022,
+      "cumulative_ms": 0.0022
+    },
+    {
+      "module": "reportintelligence/application_levels.py",
+      "line": 289,
+      "function": "inquiry_notes",
+      "calls": 1,
+      "self_ms": 0.0015,
+      "cumulative_ms": 0.0022
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1364,
+      "function": "<lambda>",
+      "calls": 1,
+      "self_ms": 0.0013,
+      "cumulative_ms": 0.0022
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1096,
+      "function": "<lambda>",
+      "calls": 1,
+      "self_ms": 0.0018000000000000002,
+      "cumulative_ms": 0.0021000000000000003
+    },
+    {
+      "module": "reportintelligence/engine_assets.py",
+      "line": 56,
+      "function": "cached_assets",
+      "calls": 1,
+      "self_ms": 0.0019,
+      "cumulative_ms": 0.0019
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1085,
+      "function": "<genexpr>",
+      "calls": 2,
+      "self_ms": 0.0018000000000000002,
+      "cumulative_ms": 0.0018000000000000002
+    },
+    {
+      "module": "reportintelligence/application_levels.py",
+      "line": 47,
+      "function": "<genexpr>",
+      "calls": 2,
+      "self_ms": 0.0009000000000000001,
+      "cumulative_ms": 0.0017000000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 271,
+      "function": "<genexpr>",
+      "calls": 7,
+      "self_ms": 0.0015,
+      "cumulative_ms": 0.0015
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1123,
+      "function": "<genexpr>",
+      "calls": 2,
+      "self_ms": 0.0015,
+      "cumulative_ms": 0.0015
+    },
+    {
+      "module": "reportintelligence/application_levels.py",
+      "line": 18,
+      "function": "_minimum",
+      "calls": 2,
+      "self_ms": 0.0009000000000000001,
+      "cumulative_ms": 0.0015
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 723,
+      "function": "page_rule",
+      "calls": 1,
+      "self_ms": 0.0012000000000000001,
+      "cumulative_ms": 0.0012000000000000001
+    },
+    {
+      "module": "reportintelligence/studio.py",
+      "line": 33,
+      "function": "<genexpr>",
+      "calls": 6,
+      "self_ms": 0.0012000000000000001,
+      "cumulative_ms": 0.0012000000000000001
+    },
+    {
+      "module": "reportintelligence/presentation.py",
+      "line": 493,
+      "function": "authoring_record",
+      "calls": 1,
+      "self_ms": 0.0011,
+      "cumulative_ms": 0.0011
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 273,
+      "function": "<genexpr>",
+      "calls": 7,
+      "self_ms": 0.0011,
+      "cumulative_ms": 0.0011
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 622,
+      "function": "<genexpr>",
+      "calls": 5,
+      "self_ms": 0.0011,
+      "cumulative_ms": 0.0011
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1367,
+      "function": "<genexpr>",
+      "calls": 2,
+      "self_ms": 0.0009000000000000001,
+      "cumulative_ms": 0.0009000000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 338,
+      "function": "<genexpr>",
+      "calls": 5,
+      "self_ms": 0.0009000000000000001,
+      "cumulative_ms": 0.0009000000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 617,
+      "function": "<genexpr>",
+      "calls": 5,
+      "self_ms": 0.0009000000000000001,
+      "cumulative_ms": 0.0009000000000000001
+    },
+    {
+      "module": "reportintelligence/policy.py",
+      "line": 182,
+      "function": "_as_overrides",
+      "calls": 4,
+      "self_ms": 0.0008,
+      "cumulative_ms": 0.0008
+    },
+    {
+      "module": "reportintelligence/engine_assets.py",
+      "line": 137,
+      "function": "content_security_meta",
+      "calls": 1,
+      "self_ms": 0.0008,
+      "cumulative_ms": 0.0008
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 571,
+      "function": "trim",
+      "calls": 1,
+      "self_ms": 0.0006000000000000001,
+      "cumulative_ms": 0.0006000000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1284,
+      "function": "<genexpr>",
+      "calls": 1,
+      "self_ms": 0.0005000000000000001,
+      "cumulative_ms": 0.0005000000000000001
+    },
+    {
+      "module": "reportintelligence/components.py",
+      "line": 1100,
+      "function": "<genexpr>",
+      "calls": 2,
+      "self_ms": 0.0004,
+      "cumulative_ms": 0.0004
+    },
+    {
+      "module": "reportintelligence/design_system.py",
+      "line": 640,
+      "function": "<genexpr>",
+      "calls": 1,
+      "self_ms": 0.00030000000000000003,
+      "cumulative_ms": 0.00030000000000000003
+    },
+    {
+      "module": "reportintelligence/application.py",
+      "line": 414,
+      "function": "<genexpr>",
+      "calls": 1,
+      "self_ms": 0.00030000000000000003,
+      "cumulative_ms": 0.00030000000000000003
+    },
+    {
+      "module": "reportintelligence/application.py",
+      "line": 361,
+      "function": "<genexpr>",
+      "calls": 1,
+      "self_ms": 0.0001,
+      "cumulative_ms": 0.0001
+    }
+  ]
+}

@@ -426,8 +426,44 @@ def _native_json(value):
         return scene3d_canonical_json(value)
     return json.dumps(value,ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n'
 
+# Retain one small 2-D archive. Its private snapshot is reconstructed from
+# validated wire text, so none of its containers alias the caller's graph.
+_last_save = None
+_SAVE_CACHE_LIMIT = 1024 * 1024
+
+
+def _same_native_value(value, snapshot):
+    kind = type(value)
+    if kind is not type(snapshot):
+        return False
+    if kind is dict:
+        if len(value) != len(snapshot):
+            return False
+        for (key, item), (saved_key, saved_item) in zip(value.items(), snapshot.items()):
+            if type(key) is not str or key != saved_key or not _same_native_value(item, saved_item):
+                return False
+        return True
+    if kind is list:
+        return len(value) == len(snapshot) and all(
+            _same_native_value(item, saved) for item, saved in zip(value, snapshot))
+    if kind is float and value == 0.0:
+        return snapshot == 0.0 and math.copysign(1.0, value) == math.copysign(1.0, snapshot)
+    return value == snapshot
+
+
 def Save(document,path):
-    Path(path).write_text(_native_json(Open(document)),encoding='utf8');return str(path)
+    global _last_save
+    previous = _last_save
+    if previous is not None and type(document) is dict and id(document) == previous[0] and _same_native_value(document, previous[1]):
+        wire = previous[2]
+    else:
+        validated = Open(document)
+        wire = _native_json(validated)
+        if type(document) is dict and validated.get('format') == 'DiagramEngine' and len(wire) <= _SAVE_CACHE_LIMIT:
+            _last_save = (id(document), json.loads(wire), wire)
+    Path(path).write_text(wire, encoding='utf8')
+    return str(path)
+
 def _upgrade(d):
     if isinstance(d,dict) and d.get('format')=='DiagramEngine' and d.get('version')==1:
         fields={'NodeStyleParams': ['radius'], 'ThemeParams': ['node_background', 'selection_color'], 'LayoutParams': ['fit_groups', 'padding', 'header'], 'EditorParams': ['palette', 'grid_visible', 'guides']}

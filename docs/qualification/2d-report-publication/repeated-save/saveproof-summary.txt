@@ -1,0 +1,20 @@
+reader small r before 1004.5
+reader small r after 995.0
+reader small python before 985.0
+reader small python after 946.5
+reader dense r before 1008.5
+reader dense r after 982.0
+reader dense python before 1019.5
+reader dense python after 997.0
+export dense cold after 132.9 [129.6, 141.7]
+export dense cold before 135.0 [128.6, 148.9]
+export dense cold r 123.1 [117.4, 130.0]
+export dense warm after 51.2 [48.4, 52.7]
+export dense warm before 53.6 [50.4, 55.9]
+export dense warm r 51.1 [48.4, 54.0]
+export small cold after 98.8 [96.0, 108.3]
+export small cold before 105.1 [100.0, 113.6]
+export small cold r 104.1 [97.8, 108.2]
+export small warm after 35.9 [32.7, 38.4]
+export small warm before 41.5 [37.3, 43.9]
+export small warm r 48.6 [44.7, 52.1]
