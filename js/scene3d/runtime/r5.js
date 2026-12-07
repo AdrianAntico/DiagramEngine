@@ -236,6 +236,7 @@ new ResizeObserver(() => { dirty = true; }).observe($('#stage'));
 
 /* ---------------- init ---------------- */
 $('#t1').textContent = SPEC.meta.title; $('#t2').textContent = SPEC.meta.subtitle || 'DiagramEngine 3D';
+canvas.dataset.renderer = SOFT ? 'software' : 'webgl2';
 if (!CMAP_OK) announce('2D views unavailable: counterpart_map does not resolve');
 buildTree(); resize(); S.cam = homeCam(); HIST.stack = [snap()]; HIST.idx = 0; refreshUI(); render();
 requestAnimationFrame(t => { last = t; requestAnimationFrame(loop); });
@@ -245,7 +246,17 @@ window.DE3D = {
   get firstFrameMs() { return firstFrameMs; }, tris: TRIS, parts: [...parts.keys()], spec: () => JSON.parse(JSON.stringify(SPEC)),
   state: () => JSON.parse(JSON.stringify({ ...S, histIdx: HIST.idx, histLen: HIST.stack.length })),
   centroid: id => centroidScreen(id), project: p => project(p).slice(0, 2), pick: (x, y) => { const t = performance.now(); const p = pickAt(x, y); return { id: p ? p.id : null, ms: performance.now() - t }; },
-  colorAt(x, y) { render(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(Math.floor(x * DPR), Math.floor(canvas.height - y * DPR - 1), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [px[0], px[1], px[2], px[3]]; },
+  renderer: SOFT ? 'software' : 'webgl2',
+  colorAt(x, y) {
+    render();
+    if (SOFT) {
+      const fx = Math.min(canvas.width - 1, Math.max(0, Math.floor(x * canvas.width / Math.max(W, 1))));
+      const fy = Math.min(canvas.height - 1, Math.max(0, Math.floor(y * canvas.height / Math.max(H, 1))));
+      const o = (fy * canvas.width + fx) * 4;
+      return [softColor[o], softColor[o + 1], softColor[o + 2], softColor[o + 3]];
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(Math.floor(x * DPR), Math.floor(canvas.height - y * DPR - 1), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [px[0], px[1], px[2], px[3]];
+  },
   chooser: () => chooserFor ? { part: chooserFor, options: [...chooserEl.querySelectorAll('.opt b')].map(b => b.textContent), kinds: drillTargets(chooserFor).map(t => t.kind) } : null,
   highlighted2D: () => [...sheet.querySelectorAll('[data-node].hi')].map(n => n.dataset.node).sort(),
   counterparts: (id, v) => counterparts(id, v), partsFor, drillTargets: id => drillTargets(id).map(t => t.kind),
@@ -253,7 +264,7 @@ window.DE3D = {
   setTheme, xf: (id, p) => { pose(); return M.xf(partModel(parts.get(id)), p); }, busy: () => tweens.length > 0 || navBusy, worldBox: id => partBox(parts.get(id)),
   slider: (jid, th) => sliderEval(JBY.get(jid), th), fourBar: (jid, th) => fourBarEval(JBY.get(jid), th), joints: () => JOINTS.map(j => ({ id: j.id, type: j.type })),
   firing: () => K && K.firing ? K.firing.order.map(c => { const j = JOINTS.find(x => x.cylinder === c), cr = JBY.get(j.crank); return { c, slot: FIRE[c], tdc: ((((j.axis_deg - j.pin_phase_deg) * dsg(cr) - (cr.phase_deg || 0)) / (cr.ratio ?? 1)) % 360 + 360) % 360 }; }) : [],
-  frameTimes: () => ftimes.slice(), renderOnce: () => { const t = performance.now(); render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; },
+  frameTimes: () => ftimes.slice(), renderOnce: () => { const t = performance.now(); render(); if (!SOFT) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; },
   applyState(s) { if (!s || typeof s !== 'object') return; if (s.cam) S.cam = Object.assign(S.cam, s.cam); if ('sel' in s) S.sel = s.sel; if ('theta' in s) S.theta = s.theta; if ('playing' in s) S.playing = !!s.playing; if ('rpm' in s) S.rpm = s.rpm; if ('rate' in s) S.rate = s.rate; if (s.theme) setTheme(s.theme); dirty = true; updateTransport(); refreshUI(); }
 };
 }

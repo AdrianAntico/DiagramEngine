@@ -77,7 +77,7 @@ export function fileURL(file) {
   return pathToFileURL(file).href;
 }
 
-export async function launchChromium() {
+export async function launchChromium(options = {}) {
   const require = createRequire(import.meta.url);
   const candidates = [
     process.env.DIAGRAMENGINE_PLAYWRIGHT,
@@ -100,7 +100,8 @@ export async function launchChromium() {
     return null;
   }
   try {
-    const browser = await playwright.chromium.launch({ headless: true, args: SWIFTSHADER });
+    const args = options.webgl === false ? ['--disable-3d-apis'] : SWIFTSHADER;
+    const browser = await playwright.chromium.launch({ headless: true, args });
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
     return { browser, context };
   } catch (error) {

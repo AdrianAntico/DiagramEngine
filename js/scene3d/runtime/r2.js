@@ -2,7 +2,9 @@
 /* ---------------- WebGL2 rasterizer (engine-owned) ---------------- */
 const canvas = $('#gl');
 const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
-if (!gl) { $('#stage').insertAdjacentHTML('beforeend', '<div class="fail">WebGL2 is not available in this browser. This view needs WebGL2, and the 2D drawings are not started without it. A software 3D fallback is not included.</div>'); return; }
+const SOFT = !gl;
+let PR = null, emptyVao = null;
+if (!SOFT) {
 const VS = `#version 300 es
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN;
 uniform mat4 uVP, uM; out vec3 vN; out vec3 vW;
@@ -63,16 +65,23 @@ function prog(vs, fs) { const p = gl.createProgram();
   gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
   const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name; u[nm] = gl.getUniformLocation(p, nm); }
   return { p, u }; }
-const PR = { main: prog(VS, FS), id: prog(VS, FS_ID), bg: prog(VS_FULL, FS_BG), out: prog(VS_FULL, FS_OUT), floor: prog(VS_FLOOR, FS_FLOOR) };
-const emptyVao = gl.createVertexArray();
+PR = { main: prog(VS, FS), id: prog(VS, FS_ID), bg: prog(VS_FULL, FS_BG), out: prog(VS_FULL, FS_OUT), floor: prog(VS_FLOOR, FS_FLOOR) };
+emptyVao = gl.createVertexArray();
+}
 
-function upload(g) { const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+function upload(g) {
+  const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+  for (let k = 0; k < g.p.length; k += 3) for (let j = 0; j < 3; j++) { mn[j] = Math.min(mn[j], g.p[k + j]); mx[j] = Math.max(mx[j], g.p[k + j]); }
+  if (SOFT) return { p: Float32Array.from(g.p), n: Float32Array.from(g.n), i: Uint32Array.from(g.i), count: g.i.length, tris: g.i.length / 3, mn, mx };
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   const b = (data, loc) => { const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); };
   b(g.p, 0); b(g.n, 1); const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(g.i), gl.STATIC_DRAW);
   gl.bindVertexArray(null);
-  const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let k = 0; k < g.p.length; k += 3) for (let j = 0; j < 3; j++) { mn[j] = Math.min(mn[j], g.p[k+j]); mx[j] = Math.max(mx[j], g.p[k+j]); }
   return { vao, count: g.i.length, tris: g.i.length / 3, mn, mx }; }
-function makeFloor(cx, cz, S, y) { const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([cx - S, y, cz - S, cx + S, y, cz - S, cx + S, y, cz + S, cx - S, y, cz - S, cx + S, y, cz + S, cx - S, y, cz + S]), gl.STATIC_DRAW);
+function makeFloor(cx, cz, S, y) {
+  const data = new Float32Array([cx - S, y, cz - S, cx + S, y, cz - S, cx + S, y, cz + S, cx - S, y, cz - S, cx + S, y, cz + S, cx - S, y, cz + S]);
+  if (SOFT) return { p: data };
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); return vao; }
 

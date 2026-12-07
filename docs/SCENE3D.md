@@ -1,6 +1,6 @@
 # Scene3D
 
-A Scene3D record is one JSON document. R and Python build it. The shared kernel validates it, compiles one offline HTML file for the WebGL2 view, and exports the 2D sheets as SVG, PDF, and editable PowerPoint. The HTML file contains DiagramEngine's own WebGL2 renderer. You do not edit renderer code, and Diagram Studio does not edit the record.
+A Scene3D record is one JSON document. R and Python build it. The shared kernel validates it, compiles one offline HTML file for the WebGL2 view, and exports the 2D sheets as SVG, PDF, and editable PowerPoint. The HTML file contains DiagramEngine's own renderer. It draws with WebGL2 when the browser has it, and with a software rasterizer of the same triangles when WebGL2 is absent. You do not edit renderer code, and Diagram Studio does not edit the record.
 
 The envelope is `{"format":"DiagramEngineScene3D","version":1}`. The M2 envelope `de3d.scene3d` is not accepted. `ProjectScene` is a different record: it projects parts into editable native 2D nodes. Scene3D does not.
 
@@ -271,4 +271,4 @@ A semantic crash is `E_INTERNAL`. Misspelled ids get a did-you-mean in `fix`. Al
 
 ## Not in this version
 
-Gears, cams, belts, and prismatic-only joints. Expressions inside a spec. Section views generated from the solid; you draw `views2d`. Texture maps. A software 3D fallback when WebGL2 is missing. The viewer then says that WebGL2 is required and that the 2D drawings are not started. Studio does not edit the scene. Touch input was not retested. The LS1 stroke dimension does not restore a "wrist-pin TDC→BDC" sub-line. The schema is checked by the kernel validator, not by a third-party JSON Schema implementation.
+Gears, cams, belts, and prismatic-only joints. Expressions inside a spec. Section views generated from the solid; you draw `views2d`. Texture maps. Studio does not edit the scene. Touch input was not retested. The LS1 stroke dimension does not restore a "wrist-pin TDC→BDC" sub-line. The schema is checked by the kernel validator, not by a third-party JSON Schema implementation.

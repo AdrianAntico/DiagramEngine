@@ -43,7 +43,7 @@ The scene3d fixtures are the byte-identical `Save` output of `examples/scene3d-f
 | tests/fixtures/scene3d/single.scene3d.json | 794125c50716200ff99a97e71ec79c9ed292aa57eeaf5b77140f41dada3d73ff |
 | tests/fixtures/scene3d/ls1.scene3d.json | 0685cf8e7d64294f9e81e5436643f9946dba8d1beeeb7d613b5c8f79a6acdf64 |
 
-Run the kernel and browser suites from the repository root after `npm run build`. They call `inst/assets/kernel.mjs` and a real Chromium WebGL2 context. Screenshots and the JSON summary go to an evidence directory outside the checkout. Set `DIAGRAMENGINE_PLAYWRIGHT` to the Playwright driver package already used by `python/diagramengine/preview.py` when `playwright` is not installed in Node. Do not add a Playwright or puppeteer dependency. A headless machine without a GPU may pass `--use-angle=swiftshader --enable-unsafe-swiftshader` from the harness only. That flag is not part of Diagram Studio. On this Windows host those timings are software rendering.
+Run the kernel and browser suites from the repository root after `npm run build`. They call `inst/assets/kernel.mjs` and a real Chromium WebGL2 context. Screenshots and the JSON summary go to an evidence directory outside the checkout. Set `DIAGRAMENGINE_PLAYWRIGHT` to the Playwright driver package already used by `python/diagramengine/preview.py` when `playwright` is not installed in Node. Do not add a Playwright or puppeteer dependency. A headless machine without a GPU may pass `--use-angle=swiftshader --enable-unsafe-swiftshader` from the harness only. That flag is not part of Diagram Studio. On this Windows host those timings are software WebGL. `tests/scene3d_software.mjs` launches Chromium with `--disable-3d-apis`, so `getContext('webgl2')` is null, and checks the software rasterizer. That flag is harness-only.
 
 ```powershell
 node tools/run_scene3d_checks.mjs $env:TEMP\scene3d-evidence
@@ -53,6 +53,7 @@ node tests/scene3d_verify_fourbar.mjs $env:TEMP\scene3d-evidence
 node tests/scene3d_verify_generic.mjs $env:TEMP\scene3d-evidence
 node tests/scene3d_smoke.mjs
 node tests/scene3d_mesh_reserve.mjs
+node tests/scene3d_software.mjs
 ```
 
 `studio/verify-scene3d.cjs` launches the source Studio (Electron from `studio/node_modules`) with a private temporary profile. It opens each fixture from the file path and from Recent, checks a non-blank WebGL2 canvas, runs one drill-down of each kind, accepts a compiled HTML file, rejects a tampered hash and a non-DiagramEngine HTML file, reloads a valid edit while keeping camera and selection, keeps the last good render when an edit is invalid, and confirms the open project is unchanged after `Close 3D view`. It does not launch the frozen Windows executable.
