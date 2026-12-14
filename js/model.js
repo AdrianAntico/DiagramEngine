@@ -1458,7 +1458,9 @@ function manualEdgePath(e,source,target,context){
 export function edgePath(e,source,target,sameNode=false,context=null,inside=null){
  if(e.EdgeParams.waypoints.length)return manualEdgePath(e,source,target,context);
  if(sameNode&&source.owner)return selfLoopPath(e,source,target,context);
- if(!context||sameNode||e.EdgeParams.routing!=='orthogonal')return nativeEdgePath(e,source,target);
+ // Traced artwork consists of canvas-sized background paths. Their bounding
+ // boxes are not obstacles. Recompute elbows from the current ports instead.
+ if(!context||sameNode||e.EdgeParams.routing!=='orthogonal'||e.metadata?.tracedStroke===true)return nativeEdgePath(e,source,target);
  return automaticOrthogonalPath(e,source,target,context,inside);
 }
 function trimTerminalOverrun(points,fromEnd){

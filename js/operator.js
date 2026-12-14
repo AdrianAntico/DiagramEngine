@@ -21,7 +21,7 @@ const operations={
 };
 const actions={
  add_node:{required:['id','label','x','y'],optional:['shape','width','height','parent','z_index','path','vertices','sector_start','sector_sweep','sector_inner','style']},
- add_connection:{required:['id','source','target'],optional:['label','source_port','target_port','routing','direction','source_anchor','target_anchor','waypoints']},
+ add_connection:{required:['id','source','target'],optional:['label','source_port','target_port','routing','direction','source_anchor','target_anchor','waypoints','traced_stroke']},
  set_label:{required:['kind','id','label'],optional:[]},
  set_style:{required:['kind','ids','style'],optional:[]},
  set_geometry:{required:['id','geometry'],optional:[]},
@@ -157,6 +157,10 @@ function edit(doc,action,desktopWorkspace) {
   if(error)fail(error);
   const edge=newEdge(identity(id),source,target,ports.source,ports.target);
   if(action.waypoints!==undefined)edge.EdgeParams.waypoints=clone(action.waypoints);
+  if(action.traced_stroke!==undefined){
+   if(typeof action.traced_stroke!=='boolean')fail('Supply a boolean for traced_stroke');
+   if(action.traced_stroke)edge.metadata.tracedStroke=true;
+  }
   edge.label=labelText(label);
   if(routing!==undefined)edge.EdgeParams.routing=routing;
   if(direction!==undefined)edge.EdgeParams.direction=direction;

@@ -38,3 +38,63 @@ cv2.fillConvexPoly(rgb,np.int32([[120,75],[142,65],[142,85]]),ink)
 found=routes(rgb,parts,cut)
 assert len(found)==1 and found[0][:2]==(1,0) and found[0][4]
 print('PASS blank, branch, arrow erasure, undirected curve and reversed arrow')
+
+from study_routes import panels, clear_halos
+from study_repair import restore
+
+rgb,cut,parts=fixture([(30,85),(255,85)])
+cv2.line(rgb,(130,115),(142,115),ink,2)
+cv2.putText(rgb,'request',(155,119),cv2.FONT_HERSHEY_SIMPLEX,.5,ink,1)
+assert not routes(rgb,parts,cut)
+cv2.fillConvexPoly(rgb,np.int32([[253,115],[236,105],[236,125]]),ink)
+assert len(routes(rgb,parts,cut))==1
+rgb,cut,parts=fixture([(30,85),(30,145)])
+for _,(x,y,a,b),_ in parts:
+    cv2.rectangle(rgb,(x,y),(x+a,y+b),ink,2)
+panels(rgb,parts)
+assert len(parts)==1 and parts[0][1]==(30,85,100,120)
+rgb[205:210,30:130]=210
+clean=clear_halos(rgb,cut,parts,restore)
+assert np.all(clean[85:210,30:130]==245)
+print('PASS interrupted caption, absent arrow, joined compartments and halo')
+
+from study_parts import initial
+rng=np.random.default_rng(66423)
+results=[]
+for i in range(30):
+ im=np.full((420,850,3),248,np.uint8)
+ x,y=map(int,rng.integers(40,95,2))
+ boxes=[(x,y+95),(x+455,y),(x+455,y+199)]
+ ink=(23,68,147)
+ for k,(l,t) in enumerate(boxes):
+    cv2.rectangle(im,(l,t),(l+174,t+64),ink,2)
+    cv2.putText(im,str(k+1),(l+67,t+42),0,.8,ink,2)
+ expected=set()
+ for j in (1,2):
+    if i%5==0:continue
+    expected.add((0,j))
+    src=(x+175,y+127)
+    end=(x+455,boxes[j][1]+32)
+    a,b=src;c,d=end
+    if i%2:
+        t=np.linspace(0,1,351)
+        path=np.column_stack((a+(c-a)*t,b+(d-b)*t*t*(3-2*t))).astype('int32')
+    else:path=np.int32([src,[a+120,b],[a+120,d],end])
+    cv2.polylines(im,[path],False,ink,1+i%3)
+    cv2.fillConvexPoly(im,np.int32([[c,d],[c-19,d-9],[c-19,d+9]]),ink)
+ parts=initial(im);panels(im,parts)
+ cut=np.zeros(im.shape[:2],np.uint8);mapping=[]
+ for _,(u,v,w,h),mask in parts:
+    cut[v:v+h,u:u+w]=mask
+    mapping.append(int(np.argmin([abs(u-l)+abs(v-t) for l,t in boxes])))
+ found=[(mapping[s],mapping[t]) for s,t,_,_,directed,*_ in routes(im,parts,cut) if directed]
+ results.append(dict(id=i,expected=sorted(expected),found=found,groups=len(parts)))
+assert all(sorted(item['found'])==item['expected'] for item in results)
+print('PASS 24 fork diagrams and six disconnected controls')
+
+# A connected arrow must not widen the detected target.
+rgb,cut,parts=fixture([(40,40),(320,40)])
+cv2.rectangle(rgb,(320,40),(419,99),ink,2)
+parts[1]=('panel',(297,39,124,63),np.ones((63,124),np.uint8))
+panels(rgb,parts)
+assert abs(parts[1][1][0]-320)<5

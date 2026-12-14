@@ -132,7 +132,7 @@ def compose(rgb, image, recipe, vision=None):
         panels=[p for p in shapes(255-rgb) if p[0]=='panel']
         if len(panels)>=2 and not any(p[1][2]>w*.4 for p in parts):
             parts=panels[:18]
-    from study_routes import panels, routes, erase_routes
+    from study_routes import panels, routes, erase_routes, clear_halos
     panels(rgb,parts)
     lines=links(rgb,parts)
     text=words(rgb)
@@ -177,7 +177,7 @@ def compose(rgb, image, recipe, vision=None):
         labels.append(dict(id=f'word-{len(labels)+1}',label=s,score=confidence,box=(x,y,a,b),
                            owner=owner,color=color(foreground)))
     cleared=restore(rgb,ink)
-    clean=restore(cleared,cut)
+    clean=clear_halos(cleared,cut,parts,restore)
     back=cv2.resize(clean,image.shape[1::-1],interpolation=cv2.INTER_AREA)
     background=actions(back,recipe)
     for n in background:n['z_index']-=900
@@ -260,8 +260,8 @@ def compose(rgb, image, recipe, vision=None):
     for i,j,src,dst,directed,curve,path,stroke,_ in traced:
         edge=dict(id=f'link-{len(edges)+1}',source=records[i]['id'],target=records[j]['id'],
                   direction='directed' if directed else 'undirected',
-                  source_anchor=src,target_anchor=dst,routing='curve' if curve else 'straight',
-                  waypoints=(path[1:-1]*scale).tolist())
+                  source_anchor=src,target_anchor=dst,routing='curve' if curve else 'orthogonal' if len(path)>2 else 'straight',
+                  traced_stroke=True)
         edges.append(edge)
         front.append(dict(action_type='add_connection',**edge))
         front.append(dict(action_type='set_style',kind='edge',ids=[edge['id']],
