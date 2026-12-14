@@ -59,11 +59,54 @@ document.querySelector(".skip-workspace").addEventListener("click", event => {
   event.preventDefault();
   byId("workspace").focus();
 });
+import {liveEditor} from "./live-editor.js";
+let live=null,liveGeneration;
+const liveDialog=byId('live-dialog');
+function pauseLive(){live?.pause();}
+function notice(message){
+  byId('live-state').textContent=message;
+  byId('live-toggle').textContent=live?.status().paused?'Resume agent':'Pause agent';
+}
+async function disconnectLive(){
+  pauseLive();
+  live=null;
+  byId('live-controls').hidden=true;
+  await window.studio.liveAccess(false);
+  byId('live-start').hidden=false;
+}
+byId('live-start').onclick=()=>{liveDialog.returnValue='';liveDialog.showModal();};
+byId('live-end').onclick=()=>disconnectLive().catch(diagnostic);
+byId('live-path').onclick=()=>window.studio.copyLivePath().then(()=>status('Session path copied.')).catch(diagnostic);
+byId('live-toggle').onclick=()=>live.status().paused?live.resume():live.pause();
+liveDialog.onclose=async()=>{
+  if(liveDialog.returnValue!=='start'||live)return;
+  byId('live-start').hidden=true;
+  try{
+    const {sessionFile,generation}=await window.studio.liveAccess(true);
+    liveGeneration=generation;
+    live=liveEditor({getApi:()=>mount.diagramEngine,notice,fit:()=>mount.diagramEngine.Fit(),
+      settle:()=>visualCommit,blocked:()=>applying||projectActionPending||historyPending||importingDiagram||scene3dVisible||inDraft()||operatorPending||
+      document.querySelector('dialog[open]')||mount.diagramEngine._layoutRunning()||
+      document.activeElement?.matches('textarea,input,[contenteditable=true]')});
+    byId('live-controls').hidden=false;
+    byId('live-path').title=sessionFile;
+    notice('Agent connected');
+  }catch(error){byId('live-start').hidden=false;diagnostic(error);}
+};
+window.studio.onLiveRequest(async({id,request,expires,generation})=>{
+  let result;
+  try{
+    if(!live||generation!==liveGeneration)throw Error('Disconnected.');
+    result=await live.run(request,expires);
+  }catch(error){result={error:error.message};}
+  await window.studio.liveResult(id,result);
+});
+
 let applying = false, importingDiagram = false, file = null, token = null;
 let lastSource = "", lastLanguage = "python", lastContext = "";
 let sourceEnding = "\n", activeDiagram, activeRevision;
 let reconstructionDraft, reconstructionJob, boardFrame, reconstructionBusy = false;
-let pending = Promise.resolve(), recentRequest = 0;
+let pending = Promise.resolve(), visualCommit=Promise.resolve(), recentRequest = 0;
 const status = text => {
   byId("workspace-alert").textContent = "";
   byId("status").textContent = text;
@@ -90,6 +133,7 @@ function reportScene3DBounds() {
 new ResizeObserver(() => reportScene3DBounds()).observe(byId("visual-pane"));
 window.addEventListener("resize", reportScene3DBounds);
 window.studio.onScene3DVisibility(visible => {
+  if (visible && live) pauseLive();
   scene3dVisible = Boolean(visible);
   byId("powerpoint").hidden = scene3dVisible;
   byId("closeScene3D").hidden = !scene3dVisible;
@@ -193,6 +237,7 @@ function showOverrides(operations) {
   byId("remove-override").disabled = !operations.length;
 }
 async function receive(state) {
+  if (live && (state.opened || JSON.parse(state.diagram).id!==activeDiagram)) await disconnectLive();
   const p = JSON.parse(state.project);
   applying = true;
   try {
@@ -273,7 +318,8 @@ mount.addEventListener("diagramengine:change", ({detail}) => {
     }).catch(diagnostic);
   } else {
     if (!previewDiagram.diagramEngine && byId("workspace").dataset.mode === "reference") refreshReconstructionNotes();
-    flushVisual().catch(diagnostic);
+    visualCommit=flushVisual();
+    visualCommit.catch(diagnostic);
   }
 });
 language.addEventListener("change", () => {
@@ -2754,4 +2800,5 @@ Promise.all([window.studio.workspacePreferences(), window.studio.state()]).then(
     persist: value => window.studio.saveWorkspacePreferences(value).catch(diagnostic)});
   await receive(state);
   if (fresh && !projectActionPending && mount.diagramEngine.Save().nodes.length) await fitOpenedCanvas(true);
+  byId("live-start").disabled=false;
 }).catch(diagnostic);

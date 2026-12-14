@@ -12,7 +12,7 @@ const electron = require("electron");
 const app = fileURLToPath(new URL("./", import.meta.url));
 const output = resolve(process.argv[2]);
 const distribution = join(app, "dist");
-const appFiles = ["v8.scene3d.json", "main.mjs", "cli.mjs", "runner.mjs", "project.mjs", "prepared-authoring-worker.mjs", "index.html", "preload.cjs",
+const appFiles = ["v8.scene3d.json", "main.mjs", "cli.mjs", "runner.mjs", "project.mjs", "live-client.cjs", "prepared-authoring-worker.mjs", "index.html", "preload.cjs",
   "renderer.js", "diagram-host.js", "runtime.js", "style.css", "studio.css", "paper.html", "scene3d.html", "kernel.mjs", "scene3d-runtime.js", "scene3d.css", "scene3d-shell.html", "appearance-init.js", "publication-views.py", "EDITOR-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"];
 for (const name of appFiles) {
   const info = await stat(join(distribution, name)).catch(error => {
@@ -58,6 +58,11 @@ try {
     name: "diagramengine-studio", version: studioPackage.version, main: "dist/main.mjs", type: "module",
   }));
 
+  await writeFile(join(portable, "studio-agent.cmd"), [
+    "@echo off", "setlocal", "set ELECTRON_RUN_AS_NODE=1",
+    '"%~dp0DiagramEngine Studio.exe" "%~dp0resources/app/dist/live-client.cjs" %*',
+    "exit /b %ERRORLEVEL%", "",
+  ].join("\r\n"));
   await writeFile(join(portable, "studio-cli.cmd"), [
     "@echo off", "setlocal", "set ELECTRON_RUN_AS_NODE=1",
     '"%~dp0DiagramEngine Studio.exe" "%~dp0resources/app/dist/cli.mjs" %*',

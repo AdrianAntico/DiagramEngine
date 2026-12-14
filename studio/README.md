@@ -18,6 +18,46 @@ For standalone Windows x64, use the embedded Python 3.12.10 distribution in RUNT
 
 To build the installer from a new portable folder (editor-only or verified Python-only runtime), set `MAKENSIS` to the NSIS 3 compiler and run `node studio/setup-windows.mjs PORTABLE NEW_SETUP_EXE`. Interactive setup creates a separate Start menu shortcut. Silent setup only extracts the preview and uninstaller.
 
+## Let a local agent edit the open diagram
+
+Open a 2D project and select **Live agent → Allow live edits**. Choose **Copy session path** and give that path to a trusted local client. Studio does not start a model or send the diagram to a hosted service. The session file contains a private credential. Never paste its contents into a prompt or commit it.
+
+In PowerShell, from the portable folder, use the clipboard path to inspect the canvas.
+
+```powershell
+$session = Get-Clipboard
+.\studio-agent.cmd $session discover
+.\studio-agent.cmd $session inspect
+```
+
+The command accepts JSON on standard input. With Node, use the same client directly. Save this example as `add.cjs` beside the portable executable and run `node add.cjs "$session"` on a blank canvas.
+
+```js
+const request = require("./resources/app/dist/live-client.cjs");
+const send = async (operation, fields = {}) => {
+  const reply = await request(process.argv[2], {operation, ...fields});
+  if (reply.error) throw Error(reply.error);
+  return reply;
+};
+(async () => {
+  const {expected, nodes} = await send("inspect");
+  if (nodes.length) throw Error("Start with a blank diagram.");
+  const actions = [
+    {action_type:"add_node", id:"request", label:"Request", x:40, y:120},
+    {action_type:"add_node", id:"review", label:"Review", x:340, y:120},
+    {action_type:"add_connection", id:"link", source:"request", target:"review"}
+  ];
+  const plan = await send("preview", {expected, actions});
+  console.log(plan.changes);
+  await send("apply", {expected, preview_id:plan.preview_id});
+  await send("fit");
+})().catch(error => {console.error(error.message); process.exitCode=1;});
+```
+
+**Pause agent** invalidates a pending preview. An already committed batch stays in project history. Edit the canvas normally, then select **Resume agent**. The client must inspect again, respect the changed records and preview a new plan. A policy for a cooperative client is to poll `status` while paused, then replan using the new `expected` value. Studio does not restart an exited client. Each batch has at most 20 actions. Use **Undo** to reverse a batch and **Stop** to revoke access.
+
+The bridge binds only to loopback while enabled. One trusted client per session is intended. The client can read diagram data and apply edits without a confirmation for each batch. Pause between batches for manual review. Saving projects, exporting files, running source, changing projects, resuming and interacting with 3D remain under desktop control.
+
 ## Start from a Windows checkout
 
 From a DiagramEngine checkout on Windows with Node.js 22.12 or newer, its bundled npm, and Python 3.11 or newer:

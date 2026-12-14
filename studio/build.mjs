@@ -24,7 +24,7 @@ await build({
 await Promise.all([
   cp("../tests/fixtures/scene3d/ls1.scene3d.json", "dist/v8.scene3d.json"),
   cp("../examples/overview-detail-publication.py", "dist/publication-views.py"),
-  ...["index.html", "paper.html", "scene3d.html", "studio.css", "preload.cjs", "appearance-init.js"].map(async name =>
+  ...["index.html", "paper.html", "scene3d.html", "studio.css", "live-client.cjs", "preload.cjs", "appearance-init.js"].map(async name =>
     writeFile("dist/" + name, (await readFile(name, "utf8")).replace(/\r\n/g, "\n"))),
   ...["runtime.js", "style.css", "kernel.mjs", "scene3d-runtime.js", "scene3d.css", "scene3d-shell.html", "THIRD-PARTY-NOTICES.txt"].map(name => cp("../inst/assets/" + name, "dist/" + name)),
 ]);

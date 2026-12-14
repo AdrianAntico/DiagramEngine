@@ -31,6 +31,7 @@
     <button id="open" aria-label="Open project" data-studio-command="Project" data-studio-command-aliases="import technical source manifest go mod toml npm lockfile Kubernetes YAML native diagram" title="Open a Studio project, native diagram, or technical manifest (Ctrl+O)"><span class="wide-label">Open project</span><span class="compact-label" aria-hidden="true">Open</span></button>
     <button id="save" aria-label="Save project" data-studio-command="Project" class="accent" title="Save Studio project (Ctrl+S)"><span class="wide-label">Save project</span><span class="compact-label" aria-hidden="true">Save</span></button>
     <button id="closeScene3D" type="button" data-studio-command="Project" hidden>Close 3D view</button>
+    <button id="live-start" disabled type="button" aria-controls="live-dialog">Live agent</button>
     <button id="assistant" type="button" aria-controls="operator-panel" data-studio-command="Diagram" data-studio-command-aliases="local AI describe create edit prompt">Assistant</button>
     <button id="theme" data-studio-command="Appearance" type="button" aria-pressed="false" title="Change the workspace appearance">Night mode</button>
     <button id="commands" type="button" aria-keyshortcuts="Control+Shift+P" title="Find commands (Ctrl+Shift+P)">Commands</button>
@@ -474,6 +475,17 @@
   </footer>
   <div id="design-error" role="alert"></div>
 </dialog>
-<footer><div class="workspace-feedback"><span id="status" role="status">Ready</span><span id="workspace-alert" role="alert"></span></div><span id="revision"></span></footer>
+<dialog id="live-dialog" aria-labelledby="live-heading">
+  <form method="dialog">
+    <h2 id="live-heading">Connect a local agent</h2>
+    <p>A local client with the session file can read this diagram and apply up to 20 edits per batch. Edits appear on this canvas and use project Undo.</p>
+    <p>Pause before editing. Resume requires a fresh inspection. Stop disconnects the client. Only connect software you trust on this account.</p>
+    <button value="">Cancel</button> <button class="accent" value="start">Allow live edits</button>
+  </form>
+</dialog>
+<footer><div id="live-controls" hidden>
+<strong id="live-state" role="status"></strong>
+<button id="live-toggle">Pause agent</button><button id="live-path">Copy session path</button><button id="live-end">Stop</button>
+</div><div class="workspace-feedback"><span id="status" role="status">Ready</span><span id="workspace-alert" role="alert"></span></div><span id="revision"></span></footer>
 </body>
 </html>

@@ -2,6 +2,7 @@ const {contextBridge, ipcRenderer, webUtils} = require("electron");
 const invoke = name => (...args) => ipcRenderer.invoke("studio:" + name, ...args);
 const on = name => callback => ipcRenderer.on("studio:" + name, (_event, value) => callback(value));
 contextBridge.exposeInMainWorld("studio", {
+  copyLivePath:invoke("copyLivePath"), onLiveRequest:on("liveRequest"),liveResult:invoke("liveResult"),liveAccess:invoke("liveAccess"),
   projectHistory: invoke("projectHistory"), onHistory: on("history"), printPreview: invoke("printPreview"),
   appearance: invoke("appearance"),
   previewDesign: invoke("previewDesign"), designReview: invoke("designReview"),

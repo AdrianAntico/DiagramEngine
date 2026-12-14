@@ -1,3 +1,4 @@
+import {liveBridge} from "./live-bridge.mjs";
 import {app, shell, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme} from "electron";
 import {join, basename, dirname, extname, isAbsolute, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -895,6 +896,26 @@ app.whenReady().then(async () => {
   window = new BrowserWindow({show: !background, width: 1440, height: 940,
     title: "Diagram Studio", backgroundColor: "#edf3f8",
     webPreferences: {preload: join(directory, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false}});
+  let stopLive, liveReply;
+  request("copyLivePath",()=>{if(stopLive)clipboard.writeText(join(app.getPath("userData"),"live-session.json"));});
+  request("liveResult",(id,result)=>liveReply?.(id,result),false);
+  request("liveAccess",async enabled=>{
+    if(stopLive){await stopLive();stopLive=null;}
+    if(!enabled)return;
+    const folder=app.getPath("userData");
+    const generation=randomUUID();
+    stopLive=await liveBridge(folder,request=>new Promise((resolve,reject)=>{
+      const id=randomUUID();
+      const timer=setTimeout(()=>{liveReply=null;reject(Error("Timed out"));},9000);
+      liveReply=(received,result)=>{
+        if(received!==id)return;
+        clearTimeout(timer);liveReply=null;resolve(result);
+      };
+      window.webContents.send("studio:liveRequest",{request,id,generation,expires:Date.now()+8000});
+    }));
+    return {sessionFile:join(folder,"live-session.json"),generation};
+  });
+  window.once("closed",()=>void stopLive?.());
   window.webContents.setWindowOpenHandler(() => ({action: "deny"}));
   window.webContents.on("will-navigate", event => event.preventDefault());
   window.webContents.on("will-frame-navigate", event => event.preventDefault());
