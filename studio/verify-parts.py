@@ -36,7 +36,8 @@ for name, kind in [('hud', 'disc'), ('isometric', 'prism'), ('neon', 'prism'),
         assert edge['source'] != edge['target']
     if name == 'enterprise-ai-reference':
         assert sorted(w['label'] for w in objects['words']) == [
-            'Architecture', 'Enterprise', 'Orchestration', 'Platform', 'Platform']
+            'Architecture', 'Enterprise', 'Governance', 'Health', 'Management',
+            'Orchestration', 'Platform', 'Platform', 'Tracing']
     if name in ('hud', 'holographic'):
         assert objects['links']
     print(name, len(objects['parts']), len(objects['words']), len(objects['links']))

@@ -96,8 +96,12 @@ def trace(image, recipe, previous=None):
             continue
         k = min(len(pixels), 8 if repair else (16 if priority else 12) * recipe.get("palette_scale",1))
         cv2.setRNGSeed(42)
-        _, labels, palette = cv2.kmeans(pixels.reshape(-1,3), k, None,
-            (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 15, .3), 1, cv2.KMEANS_PP_CENTERS)
+        if len(pixels)==1:
+            # OpenCV interprets a single RGB row as three scalar samples.
+            labels, palette = np.zeros(1, np.int32), pixels.reshape(1,3)
+        else:
+            _, labels, palette = cv2.kmeans(pixels.reshape(-1,3), k, None,
+                (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 15, .3), 1, cv2.KMEANS_PP_CENTERS)
         mask = np.full(use.shape, -1)
         mask[use] = labels.ravel()
         for j in np.argsort(-np.bincount(labels.ravel(), minlength=k)):
@@ -139,8 +143,11 @@ def ollama(model, prompt, image=None):
                       data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with client.open(request, timeout=240) as response:
         result = json.load(response)
+    if result.get("error") or not isinstance(result.get("response"),str) or not result["response"].strip():
+        raise ValueError("Ollama returned no usable response. Check the model and retry the local study.")
+    duration=result.get("total_duration")
     return dict(model=model, digest=installed["digest"], prompt=prompt, response=result["response"],
-                seconds=result["total_duration"] / 1e9)
+                seconds=None if duration is None else duration / 1e9)
 
 
 def validate(recipe):

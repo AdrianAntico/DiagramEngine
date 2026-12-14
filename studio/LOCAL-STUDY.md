@@ -10,11 +10,13 @@ Standard is offline. Local AI requires both models below. Cloud AI uses the endp
 
 In Standard mode, check **Detect movable groups, text and straight links** or add `--parts` to the command below. Use images up to 2048 pixels on the longest side. Open the results folder's `index.html` to find group IDs, text and proposed connections. Select a group by ID in Studio to move it as one object. Individual paths inside it remain editable. Select a word node to change its label. Move a connected junction to see the line follow it.
 
-This experimental pass uses edges, geometric repetition and Windows font outlines. It looks for boxed panels, projected blocks, discs and bright junctions. It promotes isolated high-contrast words and short straight connections only. Check spelling and endpoints before relying on them. A line can be decoration. No direction is inferred. Occluded artwork cannot be recovered, so moving a group can expose a flat patch. Use ordinary Standard mode when preserving the illustration matters more.
+This experimental pass uses edges, geometric repetition and Windows font outlines. It looks for boxed panels, projected blocks, discs and bright junctions. Recognized text inside a panel moves with it. Check capitalization and spelling. A stroke can be decoration. Verify each connection and expect curves, branches and arrows to remain artwork. No direction is inferred.
+
+Studio estimates the hidden background from the surrounding colors and aligned strokes. It cannot know what the original object covered. Moving a group may reveal a residual shadow, blur or a broken line. Use ordinary Standard mode when preserving the illustration matters more.
 
 ### Local object recognition
 
-Choose **Local object recognition · Ollama** or run the command below with `--mode vision`. Start Ollama with `llava:latest` installed locally. This option keeps the CPU groups and examines additional component crops, up to 32 lettering crops and short horizontal strokes. It uses only the loopback Ollama service. The results folder contains local crops and responses under `cache/`. Treat them as private. Use a new output folder after changing models.
+Choose **Local object recognition · Ollama** or run the command below with `--mode vision`. Start Ollama with `llava:latest` installed locally. This option keeps the CPU groups and examines additional component crops, up to 48 lettering crops and short horizontal strokes. It uses only the loopback Ollama service. The results folder contains local crops and responses under `cache/`. Treat them as private. Use a new output folder after changing models.
 
 Find an ID in the results index, click the diagram canvas, press Ctrl+F and select the exact group ID. A result ending in `-ink-0` is just one of its paths. Select a word node to edit a label. Check the original spelling even when a label looks plausible. A connection is a proposed undirected line, never evidence of process flow. Straight links can miss the original stroke because Studio uses default ports. Compare the saved render with the original before accepting changes.
 

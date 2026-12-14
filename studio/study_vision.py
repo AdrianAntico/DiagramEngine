@@ -20,11 +20,11 @@ def supplement(rgb,parts,lines,text,folder):
     for item in read_words(rgb,folder):
         x,y,a,b=item['box']
         value=item['label']
-        if b<5 or value.upper()=='UNKNOWN' or not re.fullmatch(r"[A-Za-z][A-Za-z ,&/.-]{3,38}[a-zA-Z]",value):continue
+        if b<5 or value.upper()=='UNKNOWN' or not re.fullmatch(r"[A-Za-z][A-Za-z0-9 ,&/.-]{1,38}[a-zA-Z0-9]",value):continue
         if any(intersects(item['box'],t[2]) for t in text):continue
-        if any(intersects(item['box'],t[1]) for t in parts):continue
-        score,caption=match(rgb[y:y+b,x:x+a],value)
-        if score>=(.62 if caption.isupper() else .65):
+        roi=rgb[y:y+b,x:x+a]
+        score,caption=max(match(roi,value),match(255-roi,value))
+        if score>=(.62 if caption.isupper() and len(caption)>=6 else .65 if len(caption)>=6 else .80):
             text.append((caption,round(score,3),(x,y,a,b)))
     # Require a physical stroke as well as a local vision vote.
     for edge in links(rgb,parts,relaxed=True):
@@ -69,6 +69,15 @@ def ask(folder, rgb, prompt):
 
 
 def captions(rgb):
+    seen=np.zeros(rgb.shape[:2],bool)
+    candidates=list(bright(rgb))+list(bright(255-rgb))
+    for x,y,a,b in sorted(candidates,key=lambda box:-box[2]*min(18,box[3])):
+        if not seen[y:y+b,x:x+a].any():
+            seen[y:y+b,x:x+a]=True
+            yield x,y,a,b
+
+
+def bright(rgb):
     h,w=rgb.shape[:2]
     boxes=[]
     for threshold in [120,85]:
@@ -101,11 +110,17 @@ def captions(rgb):
 
 def read_words(rgb,folder):
     results=[]
-    for x,y,a,b in list(captions(rgb))[:32]:
+    for x,y,a,b in list(captions(rgb))[:48]:
         roi=rgb[y:y+b,x:x+a]
         zoom=cv2.resize(roi,(a*6,b*6),interpolation=cv2.INTER_CUBIC)
         pad=cv2.copyMakeBorder(zoom,30,30,30,30,cv2.BORDER_CONSTANT,value=tuple(map(int,roi[0,0])))
         answer=ask(folder,pad,'Transcribe the visible text exactly, preserving case. Output just the text, no quotes or explanation. If unreadable answer UNKNOWN.')
+        if answer.upper()=='UNKNOWN' and b<=16:
+            mono=cv2.cvtColor(zoom,cv2.COLOR_RGB2GRAY)
+            mono=cv2.threshold(mono,0,255,cv2.THRESH_BINARY|cv2.THRESH_OTSU)[1]
+            if np.median(mono)==0:mono=255-mono
+            paper=cv2.copyMakeBorder(mono,32,32,32,32,cv2.BORDER_CONSTANT,value=255)
+            answer=ask(folder,cv2.cvtColor(paper,cv2.COLOR_GRAY2RGB),'Read this single printed label. Return only the exact characters or UNKNOWN.')
         results.append(dict(box=[x,y,a,b],label=answer))
     return results
 

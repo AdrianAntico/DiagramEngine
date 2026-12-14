@@ -127,44 +127,65 @@ def compose(rgb, image, recipe, vision=None):
     h,w=rgb.shape[:2]
     scale=3400/max(h,w)
     parts=initial(rgb)
+    # Inspect outlined panels on both light and dark canvases.
+    if not any(k in ('panel','prism') for k,_,_ in parts):
+        panels=[p for p in shapes(255-rgb) if p[0]=='panel']
+        if len(panels)>=2 and not any(p[1][2]>w*.4 for p in parts):
+            parts=panels[:18]
     lines=links(rgb,parts)
     text=words(rgb)
+    from study_repair import restore, extra_strokes
+    from study_vision import match
     if vision is not None:
         from study_vision import supplement
         supplement(rgb,parts,lines,text,vision)
+    for frame in (rgb,255-rgb):
+        for s,confidence,box in words(frame,small=True):
+            x,y,a,b=box
+            if any(x<i+w0 and i<x+a and y<j+h0 and j<y+b for _,_,(i,j,w0,h0) in text):continue
+            margin=max(2,round(b*.2))
+            strip=frame[y:y+b].min(2)
+            if any(np.count_nonzero(side>126)>b*.18 for side in
+                   (strip[:,max(0,x-margin):x],strip[:,x+a:x+a+margin])):continue
+            if not (s.istitle() or s.isupper()):continue
+            score,value=match(frame[y:y+b,x:x+a],s)
+            if score>=.86:text.append((value,round(score,3),box))
+    extra_strokes(rgb,parts,lines)
     cut=np.zeros((h,w),np.uint8)
     for _,(x,y,a,b),mask in parts:
         cut[y:y+b,x:x+a]|=mask
     for i,j,vertical,start,end,mid in lines:
         target=cut.T if vertical else cut
         target[mid-2:mid+3,start:end]=1
-    clean=rgb.copy()
+    ink=np.zeros_like(cut)
     labels=[]
     for s,confidence,(x,y,a,b) in text:
-        # Avoid emitting a detached word on a movable part.
-        if cut[y:y+b,x:x+a].any():continue
-        l,t=max(0,x-2),max(0,y-2)
-        patch=clean[t:y+b+2,l:x+a+2]
-        patch[:]=np.percentile(patch.reshape(-1,3),20,axis=0)
-        labels.append(dict(id=f'word-{len(labels)+1}',label=s,score=confidence,box=(x,y,a,b)))
-    # Replace vacated pixels with a neutral local field, never a second copy of a component.
-    for _,(x,y,a,b),mask in parts:
-        pad=max(3,min(a,b)//9)
-        outer=clean[max(0,y-pad):y+b+pad,max(0,x-pad):x+a+pad]
-        valid=cut[max(0,y-pad):y+b+pad,max(0,x-pad):x+a+pad]==0
-        fill=np.median(outer[valid] if valid.any() else rgb.reshape(-1,3),axis=0)
-        clean[y:y+b,x:x+a][mask>0]=fill
-    for i,j,vertical,start,end,mid in lines:
-        target=clean.transpose(1,0,2) if vertical else clean
-        target[mid-2:mid+3,start:end]=np.median(target[mid-5:mid+6,start:end],axis=0)
+        owner=next((i for i,(kind,(l,t,c,d),_) in enumerate(parts)
+                    if kind=='panel' and l<x and t<y and x+a<l+c and y+b<t+d),None)
+        if owner is None and cut[y:y+b,x:x+a].any():continue
+        ink[max(y-1,0):y+b+1,max(x-1,0):x+a+1]=1
+        patch=rgb[y:y+b,x:x+a].reshape(-1,3)
+        light=patch.mean(1)
+        dark=np.median(rgb[max(y-2,0):y+b+2,max(x-2,0):x+a+2])<128
+        foreground=patch[light.argmax() if dark else light.argmin()]
+        labels.append(dict(id=f'word-{len(labels)+1}',label=s,score=confidence,box=(x,y,a,b),
+                           owner=owner,color=color(foreground)))
+    cleared=restore(rgb,ink)
+    clean=restore(cleared,cut)
     back=cv2.resize(clean,image.shape[1::-1],interpolation=cv2.INTER_AREA)
     background=actions(back,recipe)
     for n in background:n['z_index']-=900
     front=[]
+    def emit(item):
+        x,y,a,b=item['box']
+        size=min(96,b*scale*1.12,a*scale/len(item['label'])*1.56)
+        front.append(dict(action_type='add_node',shape='rectangle',id=item['id'],label=item['label'],
+                          x=x*scale-12,y=y*scale-10,width=max(36,a*scale+24),height=max(30,b*scale+20),z_index=600,
+                          style=dict(fill_opacity=0,border_width=0,shadow=False,color=item['color'],font_size=max(6,size))))
     records=[]
     for index,(kind,(x,y,a,b),mask) in enumerate(parts):
         name=f'{kind}-{index+1}'
-        pixels=rgb[y:y+b,x:x+a]
+        pixels=cleared[y:y+b,x:x+a]
         local_scale=scale
         limit=305 if recipe.get("palette_scale",1)>1 else 290
         if max(a,b)>limit:
@@ -194,24 +215,39 @@ def compose(rgb, image, recipe, vision=None):
                 child=f'{name}-ink-{len(record["children"])}'
                 record['children'].append(child)
                 front.append(dict(action_type='add_node',id=child,label='',z_index=100+len(record['children']),**obj))
+        for item in labels:
+            if item['owner']==index:
+                emit(item)
+                record['children'].append(item['id'])
         ids=record['children']
         if not ids:raise ValueError("No visible contours for "+name)
-        if len(ids)>50:raise ValueError("Too many paths in one component. Reduce the image size or turn off component detection.")
+        if len(ids)>50:
+            # Preserve the editable leaves while respecting the per-action limit.
+            roots=[]
+            for chunk in range(0,len(ids),50):
+                sub=f'{name}-layer-{chunk//50}'
+                front.append(dict(action_type='group',ids=ids[chunk:chunk+50],id=sub,label=''))
+                front.append(dict(action_type='set_style',kind='node',ids=[sub],
+                                  style=dict(fill_opacity=0,border_width=0,shadow=False)))
+                roots.append(sub)
+            record['leaves']=ids
+            record['children']=ids=roots
         front.append(dict(action_type='group',ids=ids,id=name,label=''))
         front.append(dict(action_type='set_style',kind='node',ids=[name],
                           style=dict(fill_opacity=0,border_width=0,shadow=False)))
     for item in labels:
-        x,y,a,b=item['box']
-        size=min(96,b*scale*.98,a*scale/len(item['label'])*1.55)
-        front.append(dict(action_type='add_node',shape='rectangle',id=item['id'],label=item['label'],
-                          x=x*scale-12,y=y*scale-10,width=a*scale+24,height=b*scale+20,z_index=600,
-                          style=dict(fill_opacity=0,border_width=0,shadow=False,color='#f5f9ff',font_size=max(6,size))))
+        if item['owner'] is None:emit(item)
     edges=[]
     for i,j,vertical,start,end,mid in lines:
+        if parts[i][1][int(vertical)]>parts[j][1][int(vertical)]:i,j=j,i
+        sample=(rgb.transpose(1,0,2) if vertical else rgb)[mid-2:mid+3,start:end]
+        bg=(rgb.transpose(1,0,2) if vertical else rgb)[mid-5,start:end]
+        contrast=np.abs(sample.astype(float)-bg).mean(2)
+        stroke=color(np.median(sample[contrast.argmax(0),np.arange(end-start)],axis=0))
         edge=dict(id=f'link-{len(edges)+1}',source=records[i]['id'],target=records[j]['id'])
         edges.append(edge)
         front.append(dict(action_type='add_connection',**edge,routing='straight',direction='undirected'))
-        front.append(dict(action_type='set_style',kind='edge',ids=[edge['id']],style=dict(color='#86e7ff',width=4)))
+        front.append(dict(action_type='set_style',kind='edge',ids=[edge['id']],style=dict(color=stroke,width=min(8,max(1,scale)))))
     return background,front,dict(parts=records,words=labels,links=edges),back
 
 
@@ -294,7 +330,7 @@ def letters(rgb):
     return found
 
 
-def words(rgb):
+def words(rgb,small=False):
     letters_left=sorted(letters(rgb))
     result=[]
     while letters_left:
@@ -313,13 +349,16 @@ def words(rgb):
         text=''.join(p[4] for p in group)
         if text.isupper() or all(c.isupper() or c=='l' for c in text):text=text.replace('l','I')
         score=np.mean([p[5] for p in group])
-        if score>=.93 and len(text)>=5 and b-t>=16 and len(set(text.lower()))>=4:
+        if ((small and score>=.84 and len(text)>=4 and b-t>=7) or
+            (score>=.93 and len(text)>=5 and b-t>=16 and len(set(text.lower()))>=4)):
             value=''
             for x,y,w,h,ch,_ in group:
                 if ch in 'Il':
                     dots=rgb[max(0,y-h//2):y-1,x:x+w].min(2)
                     ch='i' if (dots>150).sum()>=w else 'l'
                 value+=ch
-            if value[0].isupper() and value.isalpha():
+            if small and value.isalpha():
+                result.append((value,round(float(score),3),(l,t,r-l,b-t)))
+            elif value[0].isupper() and value.isalpha():
                 result.append((value.capitalize(),round(float(score),3),(l,t,r-l,b-t)))
     return result
