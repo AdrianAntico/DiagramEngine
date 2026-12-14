@@ -1,4 +1,6 @@
-// Studio scene3d verifier. Launches source Electron (studio/node_modules), never the frozen exe.
+// Default to source Electron. Optionally exercise a packaged Studio with --hardware.
+const hardware=process.argv.includes("--hardware");
+const packaged=process.env.STUDIO_CHECK_DIR;
 // The 3D page is a WebContentsView, so pixels and DE3D come from that webContents, not the main window.
 // SwiftShader flags are harness-only. A missing browser or WebGL2 context is UNAVAILABLE and is not a pass.
 const assert = require("node:assert/strict");
@@ -10,7 +12,7 @@ const {join, resolve} = require("node:path");
 
 const SWIFTSHADER = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-sandbox"];
 const ROOT = resolve(__dirname, "..");
-const KERNEL = join(ROOT, "inst", "assets", "kernel.mjs");
+const KERNEL = packaged ? join(packaged,"resources/app/dist/kernel.mjs") : join(ROOT, "inst", "assets", "kernel.mjs");
 const FIXTURES = join(ROOT, "tests", "fixtures", "scene3d");
 const evidenceRoot = resolve(process.argv[2] || join(tmpdir(), "scene3d-studio-evidence"));
 
@@ -31,7 +33,7 @@ function loadPlaywright() {
 }
 
 function electronExecutable() {
-  const exe = join(__dirname, "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron");
+  const exe = packaged ? join(packaged,"DiagramEngine Studio.exe") : join(__dirname, "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron");
   if (!existsSync(exe)) {
     console.log("UNAVAILABLE source Electron is not installed at " + exe);
     return null;
@@ -93,8 +95,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   try {
     app = await playwright._electron.launch({
       executablePath: executable,
-      args: [resolve(__dirname), "--studio-background", "--disable-renderer-backgrounding",
-        "--disable-backgrounding-occluded-windows", ...SWIFTSHADER],
+      args: [...(packaged ? [] : [resolve(__dirname)]), "--studio-background", "--disable-renderer-backgrounding",
+        "--disable-backgrounding-occluded-windows", ...(hardware ? [] : SWIFTSHADER)],
       cwd: folder,
       timeout: 30000,
       env: {...process.env, DIAGRAMENGINE_STUDIO_PROFILE: join(folder, "profile")},
@@ -209,7 +211,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       })()`);
       last = JSON.stringify(info);
       const fresh = previousFirst == null || (info && info.firstFrameMs !== previousFirst);
-      if (info && info.ready && info.width > 0 && fresh && (!title || info.title === title)) return info;
+      if (info && info.ready && info.width > 32 && info.height > 32 && fresh && (!title || info.title === title)) return info;
       if (info && info.text && info.text.includes("WebGL2 is not available")) {
         console.log("UNAVAILABLE " + info.text);
         return info;
@@ -245,6 +247,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       : JSON.stringify(info);
     if (info && info.text && String(info.text).includes("WebGL2 is not available")) console.log("UNAVAILABLE " + info.text);
     ok(label + " WebGL2 canvas is non-blank", !!(info && info.webgl2 && info.width > 0 && info.height > 0 && info.tris > 0 && varied), detail);
+    if(hardware) ok(label+" native GPU",!!info?.renderer && !software && !/basic render|virtual|microsoft basic/i.test(info.renderer),info?.renderer);
     return {info, shot};
   }
   async function openFileButton() {
@@ -338,11 +341,38 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     ok("Ctrl+O or its Open Project command opens ls1", ls1.title === titles.ls1,
       "firstFrameMs=" + ls1.firstFrameMs + " tris=" + ls1.tris + (queuedAfterKey === queuedBefore ? " via Ctrl+O" : " via Open Project menu"));
     const ls1Canvas = await proveCanvas("ls1-file");
+    if(hardware) {
+      const sample=await sceneEval(`new Promise(resolve=>{
+        const frames=[],canvas=document.getElementById("gl"),gl=canvas.getContext("webgl2");
+        let start,last;
+        function draw(t){
+          if(last!==undefined)frames.push(t-last);
+          else start=t;
+          last=t;
+          DE3D.renderOnce();
+          if(t-start<5000)return requestAnimationFrame(draw);
+          frames.sort((a,b)=>a-b);
+          const pct=q=>frames[Math.ceil(frames.length*q)-1];
+          resolve({frames:frames.length,elapsedMs:t-start,median:pct(.5),p95:pct(.95),
+            worst:pct(1),over50:frames.filter(v=>v>50).length,contextLost:gl.isContextLost()});
+        }
+        requestAnimationFrame(draw);
+      })`);
+      ok("V8 sustained redraw",sample.frames>0&&sample.contextLost===false,JSON.stringify(sample));
+    }
     console.log("LS1 studio renderer " + JSON.stringify({
       firstFrameMs: ls1.firstFrameMs, tris: ls1.tris, renderer: ls1Canvas.info && ls1Canvas.info.renderer,
       software: !!(ls1Canvas.info && /swiftshader|llvmpipe|softpipe|warp|software/i.test(ls1Canvas.info.renderer || "")),
     }));
     await remember(join(FIXTURES, "ls1.scene3d.json"));
+    const copy=join(folder,"Copy.scene3d.json");
+    await app.evaluate(({dialog},path)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:path});},copy);
+    await page.locator("#copyScene").click();
+    await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("Saved Copy.scene3d.json"));
+    assert.deepEqual(JSON.parse(readFileSync(copy,"utf8")),JSON.parse(readFileSync(join(FIXTURES,"ls1.scene3d.json"),"utf8")));
+    ok("Scene copy matches source and leaves the open scene active",
+       await page.locator("#scene-name").textContent()==="ls1.scene3d.json" && await page.locator("#save").isHidden());
+    await app.evaluate(({dialog})=>{dialog.showSaveDialog=async()=>({canceled:true,filePath:""});});
 
     for (const name of ["fourbar", "single", "ls1"]) {
       await page.locator("#project-more").click();
@@ -501,6 +531,19 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     ok("Close 3D view leaves the project untouched",
       projectAfter === projectBefore && titleAfter === "Untitled project" && sceneGone && sceneGone.missing === true && boxes === 0,
       "title=" + titleAfter + " boxes=" + boxes + " scene=" + JSON.stringify(sceneGone) + " same=" + (projectAfter === projectBefore));
+    await queueFile(join(FIXTURES,"single.scene3d.json"));
+    await openFileButton();
+    await waitScene(titles.single,30000);
+    await app.evaluate(({webContents})=>webContents.getAllWebContents().find(w=>w.getURL().includes("scene3d.html")).close());
+    await page.locator("#scene-file").waitFor({state:"hidden",timeout:6000});
+    ok("Unexpected viewer exit restores the editor",await page.locator("#save").isVisible() && (await page.locator("#workspace-alert").textContent()).includes("Reopen"));
+    await queueFile(join(FIXTURES,"single.scene3d.json"));
+    await openFileButton();
+    const recovered=await waitScene(titles.single,30000);
+    ok("Recovered scene fits its original pane",recovered.width===single.width && recovered.height===single.height,
+      JSON.stringify([single.width,single.height,recovered.width,recovered.height]));
+    await proveCanvas("recovered-viewer");
+    await page.locator("#closeScene3D").click();
     ok("main window stayed free of page errors", pageErrors.length === 0, pageErrors.join(" | "));
     const hidden = await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible());
     ok("verification window stayed hidden", hidden === false);

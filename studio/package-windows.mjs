@@ -84,7 +84,9 @@ try {
       if (info) {
         if (!info.isDirectory()) throw Error("Runtime entry must be a directory: " + language);
         await cp(source, join(bundled, language), {recursive: true,
-          filter: path => !omitted.test(basename(path))});
+          filter: path => !omitted.test(basename(path)) &&
+            !(language==="python" && (basename(path)==="__pycache__" ||
+              path===join(source,"Lib","site-packages","bin")))});
       }
     }
     execFileSync(process.execPath, [join(app, "verify-runtime.mjs"), bundled, join(distribution, "runtime.js")],

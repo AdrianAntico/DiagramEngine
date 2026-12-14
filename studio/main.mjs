@@ -1,4 +1,4 @@
-import {app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme} from "electron";
+import {app, shell, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme} from "electron";
 import {join, basename, dirname, extname, isAbsolute, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash, randomUUID} from "node:crypto";
@@ -296,6 +296,12 @@ function stopSceneWatch() {
   sceneWatch = undefined;
   scenePath = undefined;
 }
+function sceneFile(state) {
+  if (!scenePath || window.webContents.isLoadingMainFrame()) return;
+  const editable = extname(scenePath).toLowerCase() === ".json";
+  window.webContents.send("studio:scene-file", {name:basename(scenePath), path:scenePath, editable,
+    state:editable ? state : "Read-only HTML"});
+}
 function notifyScene(visible) {
   if (window.webContents.isLoadingMainFrame()) return;
   window.webContents.send("studio:scene3d-visibility", visible);
@@ -328,6 +334,7 @@ async function saveSceneEdit() {
   if (target !== scenePath || !spec || spec.format !== "DiagramEngineScene3D") return;
   const result = await sceneView.validate(spec);
   if (!result.ok) {
+    sceneFile("Edit not saved");
     window.webContents.send("studio:scene3d-alert", sceneAlert(result.errors?.[0], {
       code: "E_SCENE", message: "This 3D edit is not valid.",
       fix: "Undo the edit or correct the part fields.",
@@ -335,19 +342,22 @@ async function saveSceneEdit() {
     return;
   }
   const text = canonicalSpecJSON(spec);
-  if (target !== scenePath || text === sceneSelf) return;
+  if (target !== scenePath) return;
+  if (text === sceneSelf) return sceneFile("Saved automatically");
   const previous = sceneSelf;
   sceneSelf = text;
   sceneSaveDepth++;
   try { await atomicFile(target, text); }
   catch (error) { sceneSelf = previous; throw error; }
   finally { setTimeout(() => { sceneSaveDepth = Math.max(0, sceneSaveDepth - 1); }, 600); }
+  sceneFile("Saved automatically");
   if (!window.webContents.isLoadingMainFrame()) window.webContents.send("studio:scene3d-alert", null);
 }
 async function presentScene(target, spec) {
   await sceneView.show(spec, extname(target).toLowerCase() === ".json");
   watchScene(target);
   notifyScene(true);
+  sceneFile("Edits save automatically");
   window.webContents.send("studio:scene3d-alert", null);
   await atomicFile(recentPath(), JSON.stringify(rememberRecent(await recent(), target)));
 }
@@ -508,27 +518,41 @@ async function saveProject(forceDialog = false) {
   });
   return true;
 }
-async function exportSvg(path) {
+async function exportRendered(path,ext,codeMode) {
   const expected = effective(current.value);
   const {rendered,diagram} = await window.webContents.executeJavaScript(`(async () => {
     await document.fonts.ready;
     const component = document.getElementById("diagram")?.diagramEngine;
     if (!component) throw Error("Open a diagram before exporting SVG");
     const diagram = component.Save();
-    return {diagram,rendered:DiagramEngineRuntime.desktopPublicationSvg(diagram)};
+    const ext=${JSON.stringify(ext)};
+    const rendered = ext==="png" ? new Uint8Array(await (await DiagramEngineRuntime.desktopPublicationPng(diagram)).arrayBuffer())
+      : ext==="svg" ? DiagramEngineRuntime.desktopPublicationSvg(diagram)
+      : await component.Export(ext==="py"?"python":ext, "${codeMode==="complete"?"complete":"concise"}");
+    return {diagram,rendered};
   })()`);
   if (!isDeepStrictEqual(diagram,expected)) throw Error("The diagram changed during export. Try again.");
+  if (ext==="png") {
+    const bytes = Buffer.from(rendered);
+    if (bytes.readUInt32BE(0)!==0x89504e47) throw Error("Could not encode PNG. Try SVG.");
+    return atomicFile(path,bytes);
+  }
+  if (ext!=="svg") return atomicFile(path,rendered);
   if (typeof rendered !== "string" || !rendered.startsWith("<svg ") || rendered.length > 64 * 1024 * 1024)
     throw Error("Studio could not prepare a valid SVG export.");
-  await writeFile(path, rendered + "\n", {flag: "wx"});
+  await atomicFile(path, rendered + "\n");
 }
-async function exportDialog() {
-  const answer = await dialog.showSaveDialog(window, {defaultPath: "diagram.json",
-    filters: [{name: "Diagram JSON", extensions: ["json"]}, {name: "SVG graphic", extensions: ["svg"]},
+async function exportDialog(format,codeMode) {
+  const formats = [{name:"SVG graphic", extensions:["svg"]}, {name:"PNG image",extensions:["png"]},
+      {name: "Diagram JSON", extensions: ["json"]},
       {name: "PDF document", extensions: ["pdf"]}, {name: "Interactive HTML reader", extensions: ["html"]}, {name: "Python source", extensions: ["py"]},
       {name: "R source", extensions: ["r"]}, {name: "Mermaid", extensions: ["mmd"]},
       {name: "Graphviz", extensions: ["dot"]}, {name: "draw.io", extensions: ["drawio"]},
-      {name: "Editable PowerPoint", extensions: ["pptx"]}]});
+      {name: "Editable PowerPoint", extensions: ["pptx"]},{name:"BPMN",extensions:["bpmn"]}];
+  const preferred = format==="python"?"py":format==="mermaid"?"mmd":format;
+  const filters = preferred ? formats.filter(f=>f.extensions.includes(preferred)) : formats;
+  if(!filters.length) throw Error("Choose a supported export format.");
+  const answer = await dialog.showSaveDialog(window, {title:"Export diagram",defaultPath:"diagram."+filters[0].extensions[0],filters});
   if (!answer.canceled) {
     const ext = extname(answer.filePath).slice(1).toLowerCase();
     if (ext === "pptx") {
@@ -536,32 +560,18 @@ async function exportDialog() {
       let view = "single";
       if (source.nodes.length) {
         const section = publicationSection(source);
-        const kinds = {group: "grouped", workflow: "workflow", section: "connected"};
-        const options = [["Cancel export", null], ["Single diagram", "single"]];
-        if (section) options.push(["Overview and " + section + " details", "overview"]);
-        options.push(["Multi-scale publication", "multiscale"]);
-        options.push(["Source hierarchy publication", "source-hierarchy"]);
-        options.push(["Quality-reviewed publication", "source-delivery"]);
-        const {response} = await dialog.showMessageBox(window, {
-          type: "question", buttons: options.map(([label]) => label), defaultId: 1, cancelId: 0,
-          message: section ? "Choose the " + kinds[section] + " publication view" : "Choose the publication view",
-          detail: (section ? "Overview and details uses one level of sections. " : "") +
-            "Multi-scale publication organizes the diagram into linked levels of detail and relationship views. " +
-            "Source hierarchy publication evaluates subsystem boundaries and uses them when the native planner finds a useful split. " +
-            "Quality-reviewed publication renders alternatives, redesigns congested layouts when indicated, and includes a decision report. " +
-            "Multi-page exports include an HTML reader, native companions and the original diagram. Show all declared layers first.",
-        });
-        view = options[response]?.[1];
+        view = await window.webContents.executeJavaScript(
+          `window.chooseSlideLayout(${JSON.stringify(section ?? null)})`);
         if (!view) return false;
       }
       let objective = "balanced";
       if (view === "source-delivery") {
         const {response} = await dialog.showMessageBox(window, {
-          type: "question", buttons: ["Cancel", "Balanced", "Briefing", "Relationship tracing", "Dependency flow"],
-          defaultId: 1, cancelId: 0, message: "What should the publication emphasize?",
+          title:"Diagram Studio · PowerPoint", type: "question", buttons: ["Balanced", "Briefing", "Relationship tracing", "Dependency flow", "Cancel"],
+          defaultId: 0, cancelId: 4, message: "What matters most in the slides?",
           detail: "Briefing favors opening-page readability. Relationship tracing shortens navigation to editable details. Dependency flow explains declared direction between stages.",
         });
-        objective = [null, "balanced", "briefing", "trace", "flow"][response];
+        objective = ["balanced", "briefing", "trace", "flow", null][response];
         if (!objective) return false;
       }
       projectProgress(view === "source-delivery"
@@ -600,7 +610,7 @@ async function exportDialog() {
     }
     else {
       projectProgress("Exporting " + basename(answer.filePath) + " ...");
-      if (ext === "svg") await exportSvg(answer.filePath);
+      if (["svg","png","bpmn"].includes(ext) || (["r","py"].includes(ext) && codeMode)) await exportRendered(answer.filePath,ext,codeMode);
       else if (ext === "pdf") return exportPaper(effective(current.value), answer.filePath);
       else if (ext === "html") await exportReader(effective(current.value), answer.filePath);
       else await exportProject(current.value, answer.filePath, ext === "mmd" ? "mermaid" : ext === "py" ? "python" : ext);
@@ -892,7 +902,22 @@ app.whenReady().then(async () => {
   window.webContents.on("will-attach-webview", event => event.preventDefault());
   window.webContents.session.setPermissionCheckHandler(() => false);
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
-  sceneView = createScene3DView(window, () => { enqueue(() => saveSceneEdit()); });
+  sceneView = createScene3DView(window, () => {
+    const target = scenePath;
+    sceneFile("Saving…");
+    enqueue(async () => {
+      if (target !== scenePath) return;
+      try { await saveSceneEdit(); }
+      catch (error) {
+        sceneFile("Edit not saved");
+        window.webContents.send("studio:scene3d-alert", {message:error.message, fix:"Save a scene copy to a writable folder."});
+      }
+    });
+  }, () => {
+    stopSceneWatch();
+    notifyScene(false);
+    window.webContents.send("studio:scene3d-alert", {message:"The 3D view closed unexpectedly.",fix:"Reopen the last saved scene from File → Recent."});
+  });
   window.on("resize", () => {
     if (!scenePath || window.webContents.isLoadingMainFrame()) return;
     window.webContents.send("studio:scene3d-visibility", true);
@@ -1451,6 +1476,26 @@ app.whenReady().then(async () => {
   request("openRecent", async path => {
     if (!(await recent()).includes(path)) throw Error("Project is outside the recent list");
     return openPath(path);
+  });
+  request("showSceneFile", () => {
+    if (scenePath) shell.showItemInFolder(scenePath);
+  });
+  request("copyScene", async () => {
+    const source = scenePath;
+    if (!source || extname(source).toLowerCase() !== ".json") throw Error("Open an editable scene first.");
+    const answer = await dialog.showSaveDialog(window, {
+      title:"Save a copy of the 3D scene", defaultPath:"Scene copy.scene3d.json",
+      filters:[{name:"Editable 3D scene",extensions:["json"]}],
+    });
+    if (answer.canceled || !answer.filePath) return false;
+    const target = answer.filePath;
+    if (!/\.json$/i.test(target) || resolve(target).toLowerCase() === resolve(source).toLowerCase())
+      throw Error("Choose a different file ending in .scene3d.json.");
+    const spec = await sceneView.readSpec();
+    const result = await sceneView.validate(spec);
+    if (!result.ok) throw sceneFinding(result);
+    await atomicFile(target, canonicalSpecJSON(spec));
+    return basename(target);
   });
   request("sampleScene", async () => {
     const folder = join(app.getPath("userData"), "Examples");

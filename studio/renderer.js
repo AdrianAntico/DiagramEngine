@@ -91,9 +91,26 @@ new ResizeObserver(() => reportScene3DBounds()).observe(byId("visual-pane"));
 window.addEventListener("resize", reportScene3DBounds);
 window.studio.onScene3DVisibility(visible => {
   scene3dVisible = Boolean(visible);
+  byId("powerpoint").hidden = scene3dVisible;
   byId("closeScene3D").hidden = !scene3dVisible;
+  byId("scene-file").hidden = !scene3dVisible;
   if (scene3dVisible) reportScene3DBounds();
 });
+window.studio.onSceneFile(({name,path,editable,state})=>{
+  byId("scene-name").textContent=name;
+  byId("scene-name").title=path;
+  byId("scene-state").textContent=state;
+  byId("copyScene").hidden=!editable;
+});
+byId("showSceneFile").onclick=()=>window.studio.showSceneFile().catch(diagnostic);
+async function copyScene() {
+  if (byId("copyScene").hidden) return status("This HTML scene is read-only. Open its source JSON to edit.");
+  try {
+    const copy=await window.studio.copyScene();
+    if(copy) status("Saved "+copy+". Edits continue in the original scene.");
+  } catch(error) { diagnostic(error); }
+}
+byId("copyScene").onclick=copyScene;
 window.studio.onScene3DAlert(detail => {
   if (!detail) {
     byId("workspace-alert").textContent = "";
@@ -333,7 +350,18 @@ async function fitOpenedCanvas(starter = false, focus = null) {
     if (initial && fittingStarter === initial && !initial.viewport) fittingStarter = undefined;
   }
 }
+const slideChoice=byId("slide-choice");
+window.chooseSlideLayout=section=>new Promise(resolve=>{
+  const overview=slideChoice.querySelector('[value="overview"]');
+  overview.hidden=!section;
+  overview.querySelector("span").textContent="Add one detail level for each "+section+".";
+  slideChoice.returnValue="";
+  slideChoice.addEventListener("close",()=>resolve(slideChoice.returnValue),{once:true});
+  slideChoice.showModal();
+});
 async function projectAction(name, recentPath) {
+  if(name==="close" && slideChoice.open) { slideChoice.close(""); return; }
+  if (scene3dVisible && ["save","saveAs","export"].includes(name)) return copyScene();
   if (!["new", "newSample", "open", "close", "save", "saveAs", "export", "build", "review-build",
     "openRecent", "openRepository", "refreshManifest", "importDiagram"].includes(name)) return;
   if (projectActionPending || historyPending || document.querySelector("dialog[open]")) return;
@@ -374,7 +402,7 @@ async function projectAction(name, recentPath) {
       "Choose a project, diagram or technical manifest to open.");
     if (refreshing) status("Choose the updated manifest.");
     if (exporting) status("Choose where to export the diagram.");
-    const args = building ? [name === "review-build"] : name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
+    const args = exporting && recentPath?.type ? [recentPath.type,recentPath.codeMode] : building ? [name === "review-build"] : name === "close" ? [token] : name === "openRecent" ? [recentPath] : [];
     const done = await window.studio[building ? "build" : name](...args);
     if (opening && done === "scene3d") {
       status("3D scene open. The current diagram stays loaded.");
@@ -431,6 +459,7 @@ async function projectAction(name, recentPath) {
 for (const name of ["new", "newSample", "open", "save", "saveAs", "build", "review-build", "importDiagram",
   "openRepository", "refreshManifest"])
   byId(name).onclick = () => projectAction(name);
+byId("powerpoint").onclick = () => projectAction("export",{type:"pptx"});
 byId("export").onclick = () => projectAction("export");
 const shortcuts = byId("shortcuts-dialog");
 const showShortcuts = () => {
@@ -937,7 +966,7 @@ agentRun.onclick = async () => {
     } else {
       const last=result.receipt.trace.at(-1);
       const layoutStatus={
-        coverage_limit:"For this diagram, choose Multi-scale publication when exporting to editable PowerPoint.",
+        coverage_limit:"For this diagram, choose Linked slides with progressively more detail when exporting to editable PowerPoint.",
         motion_protected:"Animated objects keep their authored geometry.",
         incomplete_measurement:"Route or text coverage was incomplete. The current layout is retained.",
         no_safe_improvement:"No measured layout improved readability without a routing or text regression.",
@@ -1191,6 +1220,7 @@ function showCompare() {
   const compare = document.querySelector('button[data-mode="reference"]');
   if (compare.getAttribute("aria-pressed") !== "true") compare.click();
 }
+mount.addEventListener("diagramengine:export", event=>void projectAction("export",event.detail));
 mount.addEventListener("diagramengine:sample-scene", () => { void openScene3D(true); });
 mount.addEventListener("diagramengine:open-image-workspace", () => {
   showCompare();
@@ -2615,7 +2645,7 @@ function outputUnavailable() {
 }
 function refreshWorkspaceActions() {
   const reason = outputUnavailable();
-  for (const action of outputActions) {
+  for (const action of [...outputActions,"powerpoint"]) {
     const button = byId(action);
     button.disabled = Boolean(reason);
     if (reason) button.title = reason;

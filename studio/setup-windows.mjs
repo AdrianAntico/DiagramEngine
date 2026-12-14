@@ -2,12 +2,18 @@
 // uninstall can leave user-created files and the separate profile alone.
 import {execFileSync} from 'node:child_process';
 import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {resolve,join} from 'node:path';
 if(process.platform!=='win32'||!process.argv[3])throw Error('Use node studio/setup-windows.mjs PORTABLE NEW_SETUP_EXE');
 const source=resolve(process.argv[2]),out=resolve(process.argv[3]);
 const {version}=JSON.parse(readFileSync(join(source,'resources/app/package.json')));
-if(version!=='0.3.0'||readdirSync(join(source,'resources')).includes('runtime'))
-  throw Error('Expected the 0.3.0 Preview editor-only package.');
+const runtime=join(source,'resources','runtime');
+if(readdirSync(join(source,'resources')).includes('runtime')){
+  if(readdirSync(runtime).join(',')!=='python')throw Error('Only the isolated Python runtime is permitted.');
+  execFileSync(process.execPath,[fileURLToPath(new URL('./verify-runtime.mjs',import.meta.url)),runtime,join(source,'resources/app/dist/runtime.js')],{stdio:'inherit'});
+}
+if(version!=='0.3.0')
+  throw Error('Expected the 0.3.0 Preview package.');
 const label='Diagram Studio 0.3.0 Preview', key='Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\DiagramStudioPreview030';
 const safe=s=>{if(/["$\r\n]/.test(s))throw Error('Unsupported path: '+s);return s;};
 const add=[],remove=[];
@@ -27,7 +33,7 @@ function walk(rel){
 walk('');
 const script=out+'.nsi';
 const lines=[
-'Unicode true','RequestExecutionLevel user','SetCompressor /SOLID lzma',
+'Unicode true','RequestExecutionLevel user','SetCompressor /SOLID zlib',
 'Name "'+label+'"','OutFile "'+safe(out)+'"',
 'InstallDir "$LOCALAPPDATA\\Programs\\'+label+'"',
 'Page license','LicenseData "'+safe(join(source,'resources/app/LICENSE'))+'"',

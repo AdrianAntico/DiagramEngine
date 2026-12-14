@@ -47,7 +47,7 @@ if(!release||!evidence)throw Error("Use node studio/verify-connected.cjs PORTABL
   const start=performance.now();
   await button("Add node").click();
   await rendered("Initial source").click();
-  await rendered("New roundrect").click({modifiers:["Shift"]});
+  await rendered("New step").click({modifiers:["Shift"]});
   await button("Add connection").click();
   const connection=page.getByRole("dialog",{name:"Create connection"});
   await connection.getByRole("button",{name:"Create connection",exact:true}).click();

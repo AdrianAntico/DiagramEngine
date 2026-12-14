@@ -46,7 +46,7 @@ async function verify() {
       globalThis.checkedDialogs = [];
       dialog.showMessageBox = async (_, options) => {
         globalThis.checkedDialogs.push(options.message);
-        return {response:options.buttons.indexOf("Single diagram")};
+        return {response:options.buttons.indexOf("One editable slide")};
       };
     }, {content, files});
     const page = await app.firstWindow();
@@ -154,6 +154,7 @@ async function verify() {
     }, {svg:await readFile(files.svg, "utf8"), id:leaf.id});
     assert.equal(svgLabel, editedLabel);
     await button(page, "Export diagram").click();
+    await page.locator('#slide-choice[open] button[value="single"]').click();
     await page.getByText("Preparing editable PowerPoint ...", {exact:true}).waitFor();
     await page.getByText("Diagram exported.", {exact:true}).waitFor();
     const deck = unzipSync(await readFile(files.deck));

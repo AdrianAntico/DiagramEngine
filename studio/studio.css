@@ -20,6 +20,21 @@ button.accent { background: #075e65; color: #fff; border-color: #075e65; }
 button.accent:enabled:hover { background: #094951; }
 .project { justify-content: space-between; border-bottom: 1px solid #c8d8e4; background: #f8fbfd; }
 .project-identity { min-width:0; }
+#slide-choice { width:min(530px,94vw); max-height:90vh; padding:23px; border:1px solid var(--border); border-radius:16px; background:var(--panel); color:var(--ink); box-shadow:0 18px 70px #03142144 }
+#slide-choice::backdrop { background:#04152b88 }
+#slide-choice small { font:700 11px system-ui; letter-spacing:1.3px; color:var(--muted) }
+#slide-choice h2 { font-size:22px; margin:6px 0 16px }
+#slide-choice button:not([hidden]) { width:100%; height:auto; padding:10px 13px; display:block; text-align:left; white-space:normal; border:1px solid var(--border); border-radius:9px; margin:7px 0; color:var(--ink); background:var(--chrome) }
+#slide-choice span,#slide-choice p {display:block;font:13px/1.45 system-ui;color:var(--muted)}
+#slide-choice button:hover,#slide-choice button:focus-visible { outline:2px solid #1594ad;outline-offset:1px }
+#slide-choice button[value=single] {background:#006e7a;color:white}
+#slide-choice button[value=single] span {color:white}
+#slide-choice button[value=""] {text-align:center;margin-bottom:0}
+body:has(#scene-file:not([hidden])) :is(.project,#save,#saveAs,#new) { display:none }
+#scene-file:not([hidden]) { display:flex;align-items:center;gap:10px;padding:8px 16px;background:var(--panel);color:var(--ink) }
+#scene-file>div { min-width:0; flex:1 }
+#scene-file strong,#scene-file small { display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis }
+#scene-file button { flex:none }
 .project-file-state { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; }
 .project-file-state #path:empty,.project-file-state small[hidden] { display:none; }
 #draft-save-state { color:var(--muted); }

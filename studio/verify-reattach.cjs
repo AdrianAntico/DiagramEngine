@@ -64,7 +64,7 @@ async function main() {
         dialog.showOpenDialog = async () => ({canceled: false, filePaths: [opens.shift()]});
         dialog.showSaveDialog = async () => ({canceled: false, filePath: saves.shift()});
         dialog.showMessageBox = async (_window, {buttons}) =>
-          ({response: Math.max(0, buttons.findIndex(label => ["Single diagram", "Discard unsaved changes"].includes(label)))});
+          ({response: Math.max(0, buttons.findIndex(label => ["One editable slide", "Discard unsaved changes"].includes(label)))});
       }, {opens, saves});
       await ready();
       await size(1300, 900);
@@ -261,6 +261,7 @@ async function main() {
       await capture("candidate-rerouted");
       for (const path of paths) {
         await button("Export diagram").press("Enter");
+        if(path.endsWith(".pptx"))await page.locator('#slide-choice[open] button[value="single"]').click();
         await page.waitForFunction(() => !document.querySelector("#export").disabled);
         for (let retries = 0; retries < 30 && !(await stat(path).catch(() => null)); retries++)
           await new Promise(resolve => setTimeout(resolve, 100));

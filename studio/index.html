@@ -36,6 +36,11 @@
     <button id="commands" type="button" aria-keyshortcuts="Control+Shift+P" title="Find commands (Ctrl+Shift+P)">Commands</button>
   </nav>
 </header>
+<div id="scene-file" hidden>
+  <div><strong id="scene-name"></strong><small id="scene-state" role="status"></small></div>
+  <button id="showSceneFile">Show in folder</button>
+  <button id="copyScene" class="accent">Save scene copy</button>
+</div>
 <div class="project">
   <div class="project-identity">
     <strong id="title">Untitled project</strong>
@@ -60,6 +65,7 @@
       <button id="dependencies" data-studio-command="Diagram" aria-label="Analyze dependencies" type="button" popovertarget="workspace-tools" popovertargetaction="hide">Analyze dependencies</button>
       <button id="shortcuts" type="button" data-studio-command="Workspace" popovertarget="workspace-tools" popovertargetaction="hide" title="Keyboard shortcuts (F1)">Keyboard shortcuts</button>
     </div>
+    <button id="powerpoint" type="button" data-studio-command="Project" data-studio-command-aliases="editable PPTX slides presentation">PowerPoint</button>
     <button id="export" data-studio-command="Project" data-studio-command-aliases="publish print PDF HTML interactive reader editable PowerPoint PPTX SVG vector presentation">Export diagram</button>
   </div>
 </div>
@@ -337,6 +343,19 @@
   <p id="command-status" role="status"></p>
   <ul id="command-results" role="listbox" aria-label="Available commands"></ul>
   <form class="dialog-actions" method="dialog"><button>Close</button></form>
+</dialog>
+<dialog id="slide-choice" aria-labelledby="slide-heading">
+  <form method="dialog">
+    <small>POWERPOINT &nbsp; / &nbsp; EDITABLE SHAPES</small>
+    <h2 id="slide-heading">How should the diagram fit?</h2>
+    <button value="single" autofocus><b>One editable slide</b><span>Keep the current layout on one slide.</span></button>
+    <button value="overview"><b>Overview and details</b><span></span></button>
+    <button value="multiscale"><b>Linked slides</b><span>Zoom from the overview into connections and smaller sections.</span></button>
+    <button value="source-hierarchy"><b>Slides by subsystem</b><span>Use boundaries in the source where a useful split exists.</span></button>
+    <button value="source-delivery"><b>Review the layout</b><span>Compare alternatives and include a report. This takes longer.</span></button>
+    <p>Multi-slide decks include an HTML reader and editable source files. Show all layers before exporting.</p>
+    <button value="">Cancel export</button>
+  </form>
 </dialog>
 <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-heading">
   <h2 id="shortcuts-heading">Keyboard shortcuts</h2>

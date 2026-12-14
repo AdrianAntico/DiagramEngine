@@ -8,7 +8,7 @@ const [, ,dir,out]=process.argv;
  for(const name of ["Approval flow","Team map","Services","V8 in 3D"]){
   const start=Date.now(),profile=await mkdtemp(join(resolve(out),"fresh-"));
   const app=await _electron.launch({executablePath:resolve(dir,"DiagramEngine Studio.exe"),
-   cwd:profile,args:["--studio-background","--use-angle=swiftshader","--enable-unsafe-swiftshader"],
+   cwd:profile,args:["--studio-background",...(process.argv.includes("--hardware")?[]:["--use-angle=swiftshader","--enable-unsafe-swiftshader"])],
    env:{...process.env,DIAGRAMENGINE_STUDIO_PROFILE:profile}});
   try {
    const page=await app.firstWindow(),errors=[];

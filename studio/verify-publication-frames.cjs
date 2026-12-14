@@ -21,7 +21,7 @@ if(!release||!evidence||!fixture)throw Error('Use PORTABLE EXTERNAL_EVIDENCE NAT
   await page.evaluate(()=>{window.confirm=()=>true;});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.waitForFunction(()=>document.querySelector('#diagram')?.diagramEngine?.flow);
-  await app.evaluate(({BrowserWindow,dialog})=>{if(BrowserWindow.getAllWindows().some(w=>w.isVisible()))throw Error('Background verification opened a visible window');BrowserWindow.getAllWindows()[0].setContentSize(1300,900);dialog.showMessageBox=async(_window,options)=>({response:options.message==='Choose the grouped publication view'?1:2});});
+  await app.evaluate(({BrowserWindow,dialog})=>{if(BrowserWindow.getAllWindows().some(w=>w.isVisible()))throw Error('Background verification opened a visible window');BrowserWindow.getAllWindows()[0].setContentSize(1300,900);dialog.showMessageBox=async(_window,options)=>({response:options.message==='How should the diagram fit in PowerPoint?'?0:2});});
   const supplied=JSON.parse(await readFile(fixture,'utf8'));
   await page.evaluate(d=>{const {id,format,version,...fields}=d,api=document.querySelector('#diagram').diagramEngine;api.Update(fields);window.frameFlow=api.flow;},supplied);
   const save=()=>page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Save());

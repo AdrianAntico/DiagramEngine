@@ -39,7 +39,7 @@ const assets=resolve(release,"resources","app","dist");
      const saves=[paths.project,paths.deck];
      dialog.showSaveDialog=async()=>({canceled:false,filePath:saves.shift()});
      dialog.showOpenDialog=async()=>({canceled:false,filePaths:[paths.project]});
-     dialog.showMessageBox=async(_window,options)=>({response:options.buttons.includes("Single diagram")
+     dialog.showMessageBox=async(_window,options)=>({response:options.buttons.includes("One editable slide")
        ? options.defaultId : options.buttons.includes("Run source") ? 1 : 0});
    },{project,deck});
    const documentState=()=>page.evaluate(()=>document.querySelector("#diagram").diagramEngine.Save());
@@ -84,6 +84,12 @@ const assets=resolve(release,"resources","app","dist");
    await page.waitForFunction(()=>window.qualificationReopened);
    assert.deepEqual(await documentState(),before);
    await page.getByRole("button",{name:"Export diagram",exact:true}).click();
+   await page.locator('#slide-choice[open] button[value="single"]').waitFor();
+   assert.equal(await page.evaluate(()=>document.activeElement.value),"single");
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   const shot=await app.evaluate(async({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined,{stayHidden:true})).toPNG().toString("base64"));
+   await writeFile(join(dir,"slides.png"),Buffer.from(shot,"base64"));
+   await page.keyboard.press("Enter");
    await page.waitForFunction(()=>document.querySelector("#status").textContent==="Diagram exported.",null,{timeout:12000});
    assert.equal((await readFile(deck)).subarray(0,2).toString(),"PK");
    await readFile(deck.replace(/pptx$/,"slides.json"));await readFile(deck.replace(/pptx$/,"diagram.json"));

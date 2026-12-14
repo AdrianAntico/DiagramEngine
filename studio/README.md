@@ -8,13 +8,15 @@ Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shap
 
 Run **DiagramEngine Studio.exe** from the complete portable folder or use the per-user setup. The preview keeps its own profile, recent files and recovery under %APPDATA%/Diagram Studio Preview 0.3. It does not migrate older projects. Work on a copy if you need to keep the original. Uninstall leaves your profile intact.
 
-1. Choose **Approval flow**, **Team map** or **Services**. Edit a label, then save a project and reopen it with **Open project**. Use **Export diagram** for a shareable SVG.
+1. Choose **Approval flow**, **Team map** or **Services**. Edit a label, then save a project and reopen it with **Open project**. Choose **PowerPoint** for editable slides or **Export diagram** for a shareable SVG. In the Save dialog, change the file type to export a PNG, PDF, interactive reader or source file.
 2. For a long process, clear the selection and run **Arrange**, then **Fit**. Studio folds simple left-to-right paths and terminal branches when that improves fitted scale by more than 15%. Bends use editable ports. Undo reverses the arrangement. Select all first for ordinary layered layout. Groups, annotated links and manually routed diagrams keep the standard layout behavior.
 3. **V8 in 3D** creates a working copy in the profile's Examples folder. Edits save there. Return via **Close 3D view** and use recent files to reopen the copy.
 
-The standalone editor includes no interpreters. Source execution, visual reconstruction and PowerPoint require separately installed tools as described below. Night mode changes the workspace independently of the diagram's publication colors.
+The Windows standalone build includes an isolated Python runtime for source execution, reconstruction and PowerPoint. The editor-only build needs an external Python for those features. R source execution needs a separate R installation. Use **Save scene copy** to share editable 3D JSON. Edits continue in the original file. Compiled HTML is read-only. Night mode changes the workspace independently of the diagram's publication colors.
 
-To build the installer from a new editor-only portable folder, set `MAKENSIS` to the NSIS 3 compiler and run `node studio/setup-windows.mjs PORTABLE NEW_SETUP_EXE`. Interactive setup creates a separate Start menu shortcut. Silent setup only extracts the preview and uninstaller.
+For standalone Windows x64, use the embedded Python 3.12.10 distribution in RUNTIME/python with Lib/site-packages enabled in python312._pth. Install the freshly built DiagramEngine wheel and the packages in `studio/standalone-requirements.txt` there with pip --target and --no-compile. From the repository root run `npm --prefix studio run build`, then `node studio/package-windows.mjs PORTABLE RUNTIME --python-only`. Use new absolute paths.
+
+To build the installer from a new portable folder (editor-only or verified Python-only runtime), set `MAKENSIS` to the NSIS 3 compiler and run `node studio/setup-windows.mjs PORTABLE NEW_SETUP_EXE`. Interactive setup creates a separate Start menu shortcut. Silent setup only extracts the preview and uninstaller.
 
 ## Start from a Windows checkout
 
@@ -112,9 +114,9 @@ Use **Edit** beside a shape to open its regular properties. Edits apply to the s
 
 ## Publish a multi-page diagram
 
-Choose **Export diagram**, select **Editable PowerPoint**, and choose **Multi-scale publication** for linked levels of detail. The deck and HTML reader share the same native overview, component and relationship views, and exact original appendix. Search for original objects and trace their connections in the reader. This workflow uses the installed DiagramEngine Python package with its slides dependencies and the Node runtime embedded in Studio. [Multi-scale publication guide](../docs/MULTISCALE-PUBLICATION.md)
+Choose **Export diagram**, select **Editable PowerPoint**, and choose **Linked slides** for linked levels of detail. The deck and HTML reader share the same native overview, component and relationship views, and exact original appendix. Search for original objects and trace their connections in the reader. This workflow uses the installed DiagramEngine Python package with its slides dependencies and the Node runtime embedded in Studio. [Multi-scale publication guide](../docs/MULTISCALE-PUBLICATION.md)
 
-Choose **Quality-reviewed publication** to compare rendered source layouts before the same export. Choose **Briefing** to favor opening-page readability, **Relationship tracing** to favor fewer links to reach editable connectors, or **Balanced** for the default review. Keep the `.review.json` decision report with the deck and companions. The Python environment needs `diagramengine[slides,preview]` and installed Chrome, or Edge with `DIAGRAMENGINE_PREVIEW_CHANNEL=msedge`. [Quality-reviewed publication](../docs/SOURCE-HIERARCHY.md#select-a-quality-reviewed-publication)
+Choose **Review the layout** to compare rendered source layouts before the same export. Choose **Briefing** to favor opening-page readability, **Relationship tracing** to favor fewer links to reach editable connectors, or **Balanced** for the default review. Keep the `.review.json` decision report with the deck and companions. The Python environment needs `diagramengine[slides,preview]` and installed Chrome, or Edge with `DIAGRAMENGINE_PREVIEW_CHANNEL=msedge`. [Quality-reviewed publication](../docs/SOURCE-HIERARCHY.md#select-a-quality-reviewed-publication)
 
 ### Print a single diagram
 

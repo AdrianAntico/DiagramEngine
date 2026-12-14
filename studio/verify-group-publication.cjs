@@ -31,32 +31,33 @@ if(unsectioned&&!multiscale)throw Error('An unsectioned diagram requires the mul
   const save=()=>page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Save());
   const before=await save(),output=join(folder,'overview.pptx'),blocked=join(folder,'hidden.pptx');
   const pages=(workflowCount?Number(workflowCount):before.nodes.filter(node=>node.NodeParams.parent===null).length)+2;
-  const choiceMessage=unsectioned?'Choose the publication view':
-   workflowCount?`Choose the ${kind} publication view`:'Choose the grouped publication view';
+  let choices=0, buttons;
+  async function choose(value) {
+   const dialog=page.locator("#slide-choice[open]");
+   await dialog.waitFor();
+   assert.equal(await page.evaluate(()=>document.activeElement.value),"single");
+   buttons=await dialog.locator("button:visible").evaluateAll(items=>items.map(i=>i.querySelector("b")?.textContent||i.textContent));
+   assert.equal(await dialog.locator('[value="overview"]').isVisible(),!unsectioned);
+   choices++;
+   await dialog.locator('[value="'+value+'"]').click();
+  }
   const {stringifyData}=await import(pathToFileURL(resolve(release,'resources/app/dist/project.mjs')).href);
   const nativeSource=stringifyData(await page.evaluate(()=>document.querySelector('#diagram').diagramEngine.Export('json')));
-  await app.evaluate(({dialog},[path,message,useMultiscale])=>{
-   globalThis.publicationViewChoices=0;
+  await app.evaluate(({dialog},path)=>{
    dialog.showSaveDialog=async()=>({canceled:false,filePath:path});
-   dialog.showMessageBox=async(_window,options)=>{
-    if(options.message!==message)return {response:2};
-    globalThis.publicationViewChoices++;
-    globalThis.publicationButtons=options.buttons;
-    if(useMultiscale)return {response:options.buttons.indexOf('Multi-scale publication')};
-    return {response:options.buttons.findIndex(value=>value.startsWith('Overview and '))};
-   };
-  },[output,choiceMessage,multiscale]);
+   dialog.showMessageBox=async()=>({response:2});
+  },output);
   const exportButton=page.getByRole('button',{name:'Export diagram',exact:true});
   await exportButton.click();
+  await choose(multiscale?"multiscale":"overview");
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Diagram exported.'||
    document.querySelector('#workspace-alert').textContent.trim(),null,{timeout:30000});
   assert.equal(await page.locator('#workspace-alert').innerText(),'');
   const native=JSON.parse(await readFile(join(folder,'overview.diagram.json'),'utf8'));
   assert.equal(native.format,'DiagramEngineDocument');
-  const buttons=await app.evaluate(()=>globalThis.publicationButtons);
-  assert.equal(buttons[1],'Single diagram');
+  assert.equal(buttons[0],'One editable slide');assert.equal(buttons.at(-1),'Cancel export');
   assert.equal(buttons.some(label=>label.startsWith('Overview and ')),!unsectioned);
-  assert.ok(buttons.includes('Multi-scale publication'));
+  assert.ok(buttons.includes('Linked slides'));
   if(multiscale){
    const source=native.pages[0].metadata.publicationIndex;
    assert.equal(source.version,1);assert.equal(source.source,before.id);
@@ -79,6 +80,7 @@ if(unsectioned&&!multiscale)throw Error('An unsectioned diagram requires the mul
    if(suffix==='.html')assert.match(bytes.toString(),/<title>[^<]+/);
   }
   await exportButton.click();
+  await choose(multiscale?"multiscale":"overview");
   await page.waitForFunction(()=>document.querySelector('#workspace-alert').textContent.includes('already exists'));
   for(const suffix of suffixes){
    const bytes=await readFile(join(folder,'overview'+suffix));
@@ -91,19 +93,15 @@ if(unsectioned&&!multiscale)throw Error('An unsectioned diagram requires the mul
   });
   const hidden=await save();
   await exportButton.click();
+  await choose(multiscale?"multiscale":"overview");
   await page.waitForFunction(()=>document.querySelector('#workspace-alert').textContent.includes('Show every declared Studio layer'));
   for(const suffix of suffixes)await assert.rejects(stat(join(folder,'hidden'+suffix)),{code:'ENOENT'});
   assert.deepEqual(await save(),hidden);
   await page.evaluate(metadata=>document.querySelector('#diagram').diagramEngine.Update({metadata}),before.metadata);
   const chooseSingle=async (path, fallbackResponse, expectedStatus)=>{
-   await app.evaluate(({dialog},[path,message,fallbackResponse])=>{
+   await app.evaluate(({dialog},[path,fallbackResponse])=>{
     dialog.showSaveDialog=async()=>({canceled:false,filePath:path});
     dialog.showMessageBox=async(_window,options)=>{
-     if(options.message===message){
-      globalThis.publicationViewChoices++;
-      globalThis.publicationDefault=options.defaultId;
-      return {response:options.defaultId};
-     }
      if(options.message==='One PowerPoint slide cannot fit this diagram'){
       globalThis.publicationFallbacks=(globalThis.publicationFallbacks??0)+1;
       globalThis.fallbackButtons=options.buttons;
@@ -111,9 +109,10 @@ if(unsectioned&&!multiscale)throw Error('An unsectioned diagram requires the mul
      }
      throw Error('Unexpected publication dialog: '+options.message);
     };
-   },[path,choiceMessage,fallbackResponse]);
+   },[path,fallbackResponse]);
    await page.evaluate(()=>document.querySelector('#status').textContent='');
    await exportButton.click();
+   await choose('single');
    await page.waitForFunction(expected=>document.querySelector('#status').textContent===expected||
     document.querySelector('#workspace-alert').textContent.trim(),expectedStatus,{timeout:30000});
    assert.equal(await page.locator('#workspace-alert').innerText(),'');
@@ -136,9 +135,7 @@ if(unsectioned&&!multiscale)throw Error('An unsectioned diagram requires the mul
    assert.deepEqual(singleNative,before);
    await assert.rejects(stat(join(folder,'single.html')),{code:'ENOENT'});
   }
-  assert.equal(await app.evaluate(()=>globalThis.publicationDefault),1);
   assert.deepEqual(await save(),before);
-  const choices=await app.evaluate(()=>globalThis.publicationViewChoices);
   assert.equal(choices,unsectioned?5:4);assert.deepEqual(errors,[]);assert.ok(await isBackground());
   await writeFile(join(folder,'source.json'),nativeSource);
   const receipt={folder,publication,pages:native.pages.length,buttons,sourceAppendixExact:true,projectUnchanged:true,

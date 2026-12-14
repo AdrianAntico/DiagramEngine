@@ -58,7 +58,7 @@ function runInterpreter(language, args, options, executable = resolveInterpreter
   env.PYTHONNOUSERSITE = "1";
   if (process.versions.electron || process.env.ELECTRON_RUN_AS_NODE === "1")
     env.DIAGRAMENGINE_STUDIO_NODE = process.execPath;
-  const isolated = language === "python" ? (args[0] === "-I" ? args : ["-I", ...args]) :
+  const isolated = language === "python" ? ["-B", ...(args[0] === "-I" ? args : ["-I", ...args])] :
     args[0] === "--vanilla" ? args : ["--vanilla", ...args];
   return run(executable, isolated, {...options, env});
 }
@@ -697,6 +697,8 @@ export async function exportPowerPoint(value, output, interpreter, view = "singl
           /(?:^|\n)ValueError: DIAGRAMENGINE: PowerPoint canvas exceeds 56 inches including captions(?=;)/.test(diagnostic)) {
         throw new PowerPointCanvasLimit();
       }
+      if (/No module named ['"]pptx/.test(diagnostic)) throw Error("Multi-slide export needs python-pptx. Use the standalone Preview or install diagramengine[slides] in your selected Python.");
+      if (error.code==="ENOENT" || /No module named ['"]diagramengine/.test(diagnostic)) throw Error("PowerPoint requires DiagramEngine for Python. Use the standalone Preview or set DIAGRAMENGINE_PYTHON to a Python with diagramengine[slides].");
       throw Error("DiagramEngine PowerPoint export failed. " + diagnostic);
     }
     if (qualityReview) {

@@ -17,13 +17,14 @@ function place(document,source,node,side) {
  const horizontal=side==='left'||side==='right',positive=side==='right'||side==='bottom';
  const a=horizontal?'x':'y',b=horizontal?'y':'x',size=horizontal?'width':'height',cross=horizontal?'height':'width';
  const gap=Math.max(preferredGap,p.gap),grid=p.snap?p.grid:0;
- const nearest=value=>grid?Math.round(value/grid)*grid:value;
  const away=value=>grid?(positive?Math.ceil(value/grid):Math.floor(value/grid))*grid:value;
  const bounds=parent?{x:p.padding,y:p.header+p.padding,right:parent.width-p.padding,bottom:parent.height-p.padding}:
   {x:schema.params.NodeParams.x.min,y:schema.params.NodeParams.y.min,
    right:schema.params.NodeParams.x.max,bottom:schema.params.NodeParams.y.max};
  box.parent=anchor.parent;
- box[b]=nearest(anchor[b]+(anchor[cross]-box[cross])/2);
+ // Snapping the cross axis independently can turn an aligned edge into
+ // a dogleg when a template starts between grid lines.
+ box[b]=anchor[b]+(anchor[cross]-box[cross])/2;
  const crossEnd=horizontal?bounds.bottom:bounds.right;
  if(box[b]<bounds[b]||box[b]+box[cross]>crossEnd)fail('The new shape does not fit in this lane');
  const intervals=document.nodes.filter(item=>item.NodeParams.parent===anchor.parent)

@@ -81,7 +81,7 @@ function startSource(spec) {
   return `document.documentElement.dataset.theme=${JSON.stringify(theme)};window.__SCENE3D_START(${canonicalSpecJSON(spec)})`;
 }
 
-export function createScene3DView(parent, onEdit = () => {}) {
+export function createScene3DView(parent, onEdit = () => {}, onDetached = () => {}) {
   let view;
   let chain = Promise.resolve();
   let pendingSpec = null;
@@ -115,11 +115,22 @@ export function createScene3DView(parent, onEdit = () => {}) {
   }
   function ensure() {
     if (view && !view.webContents.isDestroyed()) return view;
+    // A recreated native child has no bounds until its own first layout.
+    // Reusing the previous child's rectangle starts the camera at 1px wide.
+    bounds = null;
     view = new WebContentsView({webPreferences: {
       sandbox: true, contextIsolation: true, nodeIntegration: false,
       nodeIntegrationInSubFrames: false, webviewTag: false, navigateOnDragDrop: false,
       partition: "diagramengine-scene3d",
     }});
+    const child = view;
+    child.webContents.once("destroyed", () => {
+      if (view !== child) return;
+      view = undefined;
+      viewShown = subscribed = pageReady = started = resumedPainting = false;
+      pendingSpec = null;
+      if (!parent.isDestroyed() && !parent.webContents?.isDestroyed()) onDetached();
+    });
     harden(view.webContents);
     view.webContents.on("console-message", (details, _level, message) => {
       const text = typeof message === "string" ? message.trim() : "";
@@ -159,7 +170,7 @@ export function createScene3DView(parent, onEdit = () => {}) {
     if (!view || view.webContents.isDestroyed() || !pendingSpec || started || !pageReady || !sized()) return;
     started = true;
     await view.webContents.executeJavaScript(startSource(pendingSpec));
-    if (editing) await view.webContents.executeJavaScript("window.DE3D&&window.DE3D.setEditable(true)");
+    if (editing) await view.webContents.executeJavaScript("document.getElementById('autosave-tip').hidden=false;window.DE3D&&window.DE3D.setEditable(true)");
   }
   async function show(spec, nextEditing = false) {
     editing = !!nextEditing;
