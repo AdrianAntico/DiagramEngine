@@ -1,0 +1,7 @@
+DiagramEngine
+Copyright 2026 Adrian Antico
+
+DiagramEngine includes third-party software. Its copyright and license
+notices are distributed in assets/THIRD-PARTY-NOTICES.txt in each installed
+package. Source copies are in inst/assets/ and python/diagramengine/assets/.
+Third-party materials retain their own terms.

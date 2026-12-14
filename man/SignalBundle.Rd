@@ -1,6 +1,7 @@
 \name{SignalBundle}
 \alias{SignalBundle}
 \title{Build editable signal routes}
+\description{Create parallel connections between two nodes along a supplied route.}
 \usage{SignalBundle(id, source, target, waypoints, colors = c('#50DEFF','#B587FF'),
   spacing = 6, width = 2, glow = 7, z_index = 0, node = 'node', timeout = 60)}
 \arguments{

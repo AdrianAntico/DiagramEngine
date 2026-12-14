@@ -28,6 +28,13 @@ def test_imported_workflow_reflow_respects_generated_captions_and_attachments(tm
     with pytest.raises(ValueError, match="requires orthogonal connections"):
         ArrangeForFrame(original)
 
+    gateways = {n["id"]: n for n in original["nodes"]}
+    for identity, sides in (("carrier", {"left", "top", "bottom"}),
+                            ("route-ready", {"right", "top", "bottom"})):
+        assert {(p["side"], p["offset"]) for p in gateways[identity]["ports"]} == {
+            (side, 0.5) for side in sides
+        }
+
     proposal = ArrangeForFrame(original, 794, 1123, reflow=True)
     assert original == snapshot
     assert any(a["NodeParams"] != b["NodeParams"] for a, b in zip(proposal["nodes"], original["nodes"]))

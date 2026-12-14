@@ -12,4 +12,20 @@
 ^tests/__pycache__$
 ^[.]gitattributes$
 ^[.]git$
-^docs/visual-references$
+^docs$
+^studio$
+^Start Diagram Studio[.]cmd$
+^AGENTS[.]md$
+^skills$
+^examples$
+^([.]github|[.]venv|[.]ruff_cache)$
+^tests/.*[.](mjs|js)$
+^(scene3d[.])?schema[.]json$
+^MANIFEST[.]in$
+^(NOTICE|LICENSE|CONTRIBUTING[.]md|SECURITY[.]md|CHANGELOG[.]md)$
+
+# Cross-host drivers consume files or arguments from tools/run_r_regressions.py.
+^tests/fixtures$
+^tests/.*_fixture[.]R$
+^tests/(bounded_alignment|compound_transfer|content6|deployment_stencils|export4|flowchart_stencils|lane_compaction|layout6|ports7|publication_origin|regional_layout|resize_room|revisions|scene3d|section_routes|serialization6)[.]R$
+^tests/(pptx_.*|process_.*|product_completion11|reader51|retained8|routes5|routes51|sections_professional10|section_completion11|slides_conformance)[.]R$

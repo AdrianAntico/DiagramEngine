@@ -1,0 +1,5 @@
+include python/README.md
+exclude README.md
+prune tests
+prune studio
+prune docs

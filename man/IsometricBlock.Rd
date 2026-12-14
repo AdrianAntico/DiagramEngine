@@ -1,6 +1,7 @@
 \name{IsometricBlock}
 \alias{IsometricBlock}
 \title{Build editable isometric equipment}
+\description{Create a block from separately editable faces in diagram coordinates.}
 \usage{IsometricBlock(id, x, y, width = 180, depth = 84, height = 64,
   label = '', top = '#416997', left = '#234469', right = '#172F52',
   border = '#7ACDFF', glow = 6, z_index = 0, slots = 0, detail = 'plain', tiers = 1, bevel = 0, grouped = FALSE, node = 'node', timeout = 60)}

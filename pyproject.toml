@@ -1,11 +1,30 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "diagramengine"
 version = "8.0.0"
-description = "Typed bidirectional diagram authoring and native visual editing"
+description = "Create editable diagrams in Python, refine them in the browser and export offline HTML or PowerPoint."
+readme = "python/README.md"
+authors = [{ name = "Adrian Antico", email = "adrianantico@gmail.com" }]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "python/diagramengine/assets/THIRD-PARTY-NOTICES.txt"]
+keywords = ["diagrams", "flowchart", "graph", "visualization", "powerpoint"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
 requires-python = ">=3.10"
+
+[project.urls]
+Homepage = "https://github.com/AdrianAntico/DiagramEngine"
+Source = "https://github.com/AdrianAntico/DiagramEngine"
+Issues = "https://github.com/AdrianAntico/DiagramEngine/issues"
+
 [project.optional-dependencies]
 tables = ["polars>=1"]
 agent = ["mcp>=2.3,<3", "jsonschema>=4.20,<5"]
@@ -23,3 +42,8 @@ javascript-source = ["tree-sitter>=0.25.2,<0.26", "tree-sitter-javascript>=0.25,
 package-dir = {"" = "python"}
 [tool.setuptools.package-data]
 diagramengine = ["assets/*", "assets/pptx/*"]
+
+[tool.setuptools.packages.find]
+where = ["python"]
+include = ["diagramengine", "diagramengine.*"]
+namespaces = true

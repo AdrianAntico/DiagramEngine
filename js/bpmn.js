@@ -122,7 +122,11 @@ function namedPort(node,world,at,role,id){
   const p=portPoint(node.NodeParams,side,offset);
   candidates.push({side,offset,distance:Math.hypot(dx-p.x,dy-p.y)});
  }
- const nearest=candidates.sort((a,b)=>a.distance-b.distance)[0];
+ // Diamond tips and ellipse extrema can match three sides exactly.
+ // Prefer the centered port so routing and generated captions use the
+ // actual side of the shape rather than the first side enumerated.
+ const nearest=candidates.sort((a,b)=>a.distance-b.distance||
+  Math.abs(a.offset-.5)-Math.abs(b.offset-.5))[0];
  // Snap the visual attachment near the native perimeter. The exact
  // foreign endpoint is retained independently in BPMN DI.
  if(!nearest||nearest.distance>1.5)return null;

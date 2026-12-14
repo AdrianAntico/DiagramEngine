@@ -1,10 +1,74 @@
 # DiagramEngine
 
-Build technical diagrams in **R or Python**, refine them in the native visual editor, and export readable source or editable PowerPoint. **Diagram Studio** is the standalone Windows editor for visual diagram authoring, R and Python source, and reference reconstruction.
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE) [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](pyproject.toml) [![R](https://img.shields.io/badge/R-DiagramEngine-276DC3)](DESCRIPTION)
 
-![Nested technical architecture rendered by the installed DiagramEngine reader](docs/images/architecture-80-reader.png)
+Build a diagram in **R or Python**, move the shapes in your browser, and take the edits back to code. Share a self-contained HTML reader or deliver editable PowerPoint shapes and connectors.
 
-The [bilingual gallery](#current-gallery) includes the source for this architecture and examples of flowcharts, compound layouts, and projected scenes. Shapes, groups, labels, and connectors remain native diagram objects.
+[Quick start](#quick-start) · [Gallery](docs/PROFESSIONAL-GALLERY.md) · [API reference](docs/API.md) · [PowerPoint](docs/POWERPOINT.md) · [Limits](#current-limits)
+
+[![Nested system architecture rendered by DiagramEngine](docs/images/architecture-80-reader.png)](examples/architecture-80.py)
+
+## Quick start
+
+From a checkout, run the commands for your language in the repository root.
+
+**Python 3.10 or later**
+
+```sh
+python -m pip install .
+```
+
+**R**
+
+```r
+install.packages(c("jsonlite", "htmltools"), repos = "https://cloud.r-project.org")
+install.packages(".", repos = NULL, type = "source")
+```
+
+The editor runs locally with bundled browser assets. For prepared tables, install `python -m pip install ".[tables]"` or `install.packages("data.table")`. Editable PowerPoint export requires `python -m pip install ".[slides]"`, including when called from R.
+
+<details open>
+<summary>Python: create two nodes, connect them, open the editor</summary>
+
+```python
+from diagramengine import Diagram, Node, Edge, Export, Render
+
+diagram = Diagram(
+    nodes=[Node("source", "Supplied observations"), Node("review", "Review")],
+    edges=[Edge("relationship", "source", "review", "declared")],
+    title="A review process",
+)
+Export(diagram, "diagram.html")
+Export(diagram, "reader.html", mode="reader")
+```
+
+Open `diagram.html` to author or `reader.html` to explore in a trusted browser. In a trusted notebook, `Render(diagram)` returns displayable HTML.
+
+</details>
+
+<details>
+<summary>R: the equivalent native authoring workflow</summary>
+
+```r
+library(DiagramEngine)
+
+diagram <- Diagram(
+  nodes = list(
+    Node("source", "Supplied observations"),
+    Node("review", "Review")
+  ),
+  edges = list(Edge("relationship", "source", "review", "declared")),
+  title = "A review process"
+)
+Export(diagram, "diagram.html")
+Export(diagram, "reader.html", mode = "reader")
+```
+
+`Render(diagram)` returns htmltools HTML for a trusted host or viewer. Both presentations run without a Shiny server.
+
+</details>
+
+## Diagram Studio for Windows
 
 The standalone Windows application is in maintenance-only status. DiagramEngine’s R and Python packages remain in active development. [Frozen Studio build, installation and resumption](docs/architecture/DIAGRAM-STUDIO-FROZEN-STATE.md)
 
@@ -213,51 +277,6 @@ Fit provides an overview; zoom, pan or Explore diagram content to read a dense g
 </details>
 
 [Previous 5.2 gallery and evidence](docs/history/5.2/README.md), [5.1](docs/history/5.1/README.md), [5.0](docs/history/5.0/README.md), [4.0](docs/history/4.0/README.md) and [3.0](docs/history/3.0/README.md) remain versioned.
-
-## Quick start
-
-Install the private source with `python -m pip install .` or `R CMD INSTALL .` from this repository. R requires jsonlite/htmltools; prepared tables optionally use Polars or data.table. Browser assets are bundled; consumers do not need Node.js, React, Shiny or an external asset server.
-
-<details open>
-<summary>Python: create two nodes, connect them, open the editor</summary>
-
-```python
-from diagramengine import Diagram, Node, Edge, Export
-
-diagram = Diagram(
-    nodes=[Node("source", "Supplied observations"), Node("review", "Review")],
-    edges=[Edge("relationship", "source", "review", "declared")],
-    title="A review process",
-)
-Export(diagram, "diagram.html")
-Export(diagram, "reader.html", mode="reader")
-```
-
-Open `diagram.html` to author or `reader.html` to explore in a trusted browser. In a trusted notebook, `Render(diagram)` returns displayable HTML.
-
-</details>
-
-<details>
-<summary>R: the equivalent native authoring workflow</summary>
-
-```r
-library(DiagramEngine)
-
-diagram <- Diagram(
-  nodes = list(
-    Node("source", "Supplied observations"),
-    Node("review", "Review")
-  ),
-  edges = list(Edge("relationship", "source", "review", "declared")),
-  title = "A review process"
-)
-Export(diagram, "diagram.html")
-Export(diagram, "reader.html", mode = "reader")
-```
-
-`Render(diagram)` returns htmltools HTML for a trusted host or viewer. Both presentations run without a Shiny server.
-
-</details>
 
 ## Start from a workflow template
 
@@ -557,4 +576,6 @@ Host compound layout/interchange needs Node.js 18+. Browser compound layout need
 
 `npm ci && npm run build` reproduces paired R/Python assets. Run `python -m unittest discover -s tests -v`, `Rscript tests/native.R` with the installed package and `DIAGRAMENGINE_EVIDENCE` set to an existing external output directory, and `node tests/model.mjs <architecture.json>`. Maintained Chrome drivers are in tests/browser_*.js; their fixture/output directory is external to source. Build/install identity and actual browser evidence are recorded with the qualification report.
 
-This repository is private. See [LICENSE](LICENSE); third-party software notices ship with both packages.
+## License
+
+DiagramEngine’s original code is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [bundled component licenses](inst/assets/THIRD-PARTY-NOTICES.txt). Third-party assets retain their own terms.

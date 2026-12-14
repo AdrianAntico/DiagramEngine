@@ -71,6 +71,16 @@ Scene3DView2D(id, title, view_box, elements, subtitle = NULL, camera = NULL,
 Scene3DCounterpartMap(entries)
 }
 \arguments{
+\item{id, title, subtitle, description}{Stable identifier, display title and optional descriptive text.}
+\item{units, theme, xray}{Scene length unit, display theme and X-ray setting.}
+\item{color, metal, gloss, spec}{Surface color, metallic appearance, gloss and specular settings.}
+\item{label, parent, material, geometry, kind}{Part name, containing assembly ID, material key, geometry record and optional part kind.}
+\item{specs, explode, explode_label, drill_down, ghost}{Part specifications, exploded-view displacement and caption, inspection settings and ghost display.}
+\item{translate, rotate_deg}{Translation vector and rotation in degrees about each axis.}
+\item{joints, rpm, rate, cycle_deg, playing, rpm_range, firing}{Joint definitions, speed in revolutions per minute, playback rate, cycle angle, initial playback flag, speed limits and firing schedule.}
+\item{az_deg, el_deg, fit, zoom, target, distance}{Camera azimuth and elevation in degrees, framing rule, magnification, aim point and viewing distance.}
+\item{view_box, elements, camera, callouts, title_block}{Sheet bounds, drawing elements, associated camera, annotations and title block.}
+\item{entries}{Links between 3D parts and their 2D counterparts.}
 \item{meta}{A \code{Scene3DMetaParams} value.}
 \item{materials}{A named list of \code{Scene3DMaterialParams}.}
 \item{assemblies}{A list of \code{Scene3DAssembly} values. The first may omit \code{parent}.}

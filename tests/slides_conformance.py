@@ -83,7 +83,7 @@ def _gap(shape, connector):
 
 def _soffice(src, outdir, target):
     profile = Path(tempfile.mkdtemp(prefix='lo-profile-'))
-    command = ['soffice', f'-env:UserInstallation=file://{profile}', '--headless', '--norestore', '--convert-to', target, '--outdir', str(outdir), str(src)]
+    command = ['soffice', f'-env:UserInstallation={profile.as_uri()}', '--headless', '--norestore', '--convert-to', target, '--outdir', str(outdir), str(src)]
     result = subprocess.run(command, capture_output=True, text=True, timeout=180)
     if result.returncode:
         raise AssertionError(result.stderr or result.stdout)
@@ -272,7 +272,7 @@ print("ok")
         after_gap = _gap(after_boxes[after_ids[1]]['box'], after_boxes[after_connector.find('.//p:cNvPr', NS).get('id')]['box'])
         uno = _uno_edit(folder, deck)
         report = {
-            'libreoffice': subprocess.run(['soffice', '--version'], capture_output=True, text=True).stdout.strip(),
+            'libreoffice': subprocess.run([shutil.which('soffice.com') or 'soffice', '--version'], capture_output=True, text=True, check=True, timeout=30).stdout.strip(),
             'round_trip_objects': len(original['objects']),
             'pdf': str(rendered),
             'python_pptx_edit': {'shape_id': target, 'connector_ids_before': before_ids, 'connector_ids_after': list(after_ids), 'endpoint_names': list(after_names), 'gap_before': before_gap, 'gap_after': after_gap, 'libreoffice_renumbers_shape_ids': list(before_ids) != list(after_ids)},
@@ -321,7 +321,7 @@ def _uno_edit(folder, deck):
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
     profile = Path(tempfile.mkdtemp(prefix='lo-uno-'))
-    process = subprocess.Popen(['soffice', f'-env:UserInstallation=file://{profile}', '--headless', '--norestore', '--accept=socket,host=127.0.0.1,port=%d;urp;StarOffice.ComponentContext' % port], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    process = subprocess.Popen(['soffice', f'-env:UserInstallation={profile.as_uri()}', '--headless', '--norestore', '--accept=socket,host=127.0.0.1,port=%d;urp;StarOffice.ComponentContext' % port], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(40):
             try:

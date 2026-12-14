@@ -182,6 +182,8 @@ _CAPTURE = """request => {
             window.studioVisualResult = {view_box: viewBox, document_view_box: documentViewBox, quality, diagnostics};
         } catch (error) {
             window.studioVisualResult = {error: String(error.message ?? error).slice(0, 350)};
+        } finally {
+            document.documentElement.setAttribute("data-de-capture-complete", "");
         }
     }, 0);
 }"""
@@ -260,7 +262,10 @@ def _wait_for_capture(page, remaining):
 
     while True:
         try:
-            page.wait_for_function("window.studioVisualResult", timeout=min(remaining(), 300))
+            # The offline document disallows eval. Wait for a DOM signal
+            # without relaxing its policy or losing cancellation checks.
+            page.locator("html[data-de-capture-complete]").wait_for(
+                state="attached", timeout=min(remaining(), 300))
             break
         except BrowserTimeout:
             continue

@@ -2,10 +2,12 @@ Package: DiagramEngine
 Type: Package
 Title: Bidirectional Diagram Authoring and Visual Editing
 Version: 8.0.0
-Authors@R: person("Adrian", "Antico", role = c("aut", "cre"), email = "adrian@example.invalid")
+Authors@R: person("Adrian", "Antico", role = c("aut", "cre"), email = "adrianantico@gmail.com")
 Description: Author structured diagrams with typed constructors and a bundled standalone React Flow editor. Preserve native identities and generate readable R and Python code from visual edits. Does not execute workflows or infer causality.
-License: file LICENSE
+License: Apache License (== 2.0)
+URL: https://github.com/AdrianAntico/DiagramEngine
+BugReports: https://github.com/AdrianAntico/DiagramEngine/issues
 Encoding: UTF-8
-Imports: jsonlite, htmltools
+Imports: jsonlite, htmltools, stats, utils
 Suggests: data.table, zip
 SystemRequirements: Python (>= 3.10) with diagramengine[slides] for PowerPoint slides

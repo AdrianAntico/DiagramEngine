@@ -1,0 +1,8 @@
+DiagramEngine
+Copyright 2026 Adrian Antico
+Licensed under the Apache License, Version 2.0.
+
+See assets/THIRD-PARTY-NOTICES.txt for the bundled libraries, versions,
+copyrights and license terms. The source repository records package names,
+archive URLs and integrity digests in package-lock.json. Rebuild the assets
+from a checkout with npm ci and npm run build.

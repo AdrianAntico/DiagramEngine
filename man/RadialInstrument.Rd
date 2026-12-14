@@ -4,6 +4,7 @@
 \alias{PolarReadingParams}
 \alias{PolarPlacement}
 \title{Build editable radial instruments}
+\description{Construct a radial display as editable diagram elements.}
 \usage{RadialInstrument(id, x, y, diameter = 360, segments = 24, rings = 3,
   gap = 2, start = 0, inner = 0.35, colors = c('#3D897F','#72BBA9','#ADDCC9'),
   border = '#427970', glow = 0, z_index = 0, node = 'node', timeout = 60,
