@@ -2,7 +2,7 @@
 
 Build diagrams with Python, edit them in the browser and share an offline HTML reader. Save the editable graph as JSON and generate Python or R source from your edits.
 
-![System architecture rendered by DiagramEngine](https://raw.githubusercontent.com/AdrianAntico/DiagramEngine/main/docs/images/architecture-80-reader.png)
+![V8 cutaway rendered by DiagramEngine](https://raw.githubusercontent.com/AdrianAntico/DiagramEngine/main/docs/images/atlas/ls1.png)
 
 ## Install from a checkout
 
@@ -18,8 +18,8 @@ python -m pip install .
 from diagramengine import Diagram, Node, Edge, Export
 
 diagram = Diagram(
-    nodes=[Node("source", "Supplied observations"), Node("review", "Review")],
-    edges=[Edge("relationship", "source", "review", "declared")],
+    nodes=[Node("source", "Draft"), Node("review", "Review")],
+    edges=[Edge("handoff", "source", "review", "Submit")],
     title="A review process",
 )
 Export(diagram, "diagram.html")
@@ -30,4 +30,4 @@ Open `diagram.html` to move a node or change a label. Open `reader.html` to insp
 
 For Polars input, install `python -m pip install ".[tables]"`. For editable PowerPoint export, use `python -m pip install ".[slides]"`. Host-side compound layout and format interchange require Node.js 18 or later.
 
-[Examples](https://github.com/AdrianAntico/DiagramEngine/blob/main/docs/PROFESSIONAL-GALLERY.md) · [Source](https://github.com/AdrianAntico/DiagramEngine) · [Apache-2.0](https://github.com/AdrianAntico/DiagramEngine/blob/main/LICENSE)
+[Examples](https://github.com/AdrianAntico/DiagramEngine/blob/main/docs/GALLERY.md) · [Source](https://github.com/AdrianAntico/DiagramEngine) · [Apache-2.0](https://github.com/AdrianAntico/DiagramEngine/blob/main/LICENSE)

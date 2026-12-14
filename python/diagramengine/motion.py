@@ -187,14 +187,14 @@ def EvaluateMotion(document, time: float, parameters: dict[str, float] | None = 
                         signals={} if signals is None else signals), node, timeout)
 
 
-def SampleMotionSignal(name: str, times, function, interpolation: Literal["linear", "step"] = "linear"):
+def SampleMotionSignal(name: str, times, signal_function, interpolation: Literal["linear", "step"] = "linear"):
     """Evaluate caller-owned code now and retain only the resulting sampled values."""
-    if not callable(function):
+    if not callable(signal_function):
         _fail("SampleMotionSignal requires a callable")
     samples = tuple(islice(times, 4097))
     if not 1 <= len(samples) <= 4096:
         _fail("SampleMotionSignal accepts one to 4096 timestamps")
-    return MotionSignal(name, tuple(MotionKeyframe(time, function(time)) for time in samples), interpolation)
+    return MotionSignal(name, tuple(MotionKeyframe(time, signal_function(time)) for time in samples), interpolation)
 
 
 _SNAPSHOT = """({time, parameters, signals, width, height}) => {

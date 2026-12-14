@@ -84,10 +84,10 @@ EvaluateMotion <- function(document, time, parameters = NULL, signals = NULL, no
                   signals = signals), node, timeout)
 }
 
-SampleMotionSignal <- function(name, times, fun, interpolation = "linear") {
-  if (!is.function(fun)) .de_fail("SampleMotionSignal requires a function")
+SampleMotionSignal <- function(name, times, signal_function, interpolation = "linear") {
+  if (!is.function(signal_function)) .de_fail("SampleMotionSignal requires a function")
   if (length(times) < 1L || length(times) > 4096L) .de_fail("SampleMotionSignal accepts one to 4096 timestamps")
-  MotionSignal(name, lapply(times, function(time) MotionKeyframe(time, fun(time))), interpolation)
+  MotionSignal(name, lapply(times, function(time) MotionKeyframe(time, signal_function(time))), interpolation)
 }
 
 MotionPlaybackSegment <- function(seconds, rate = 1, parameters = NULL) {

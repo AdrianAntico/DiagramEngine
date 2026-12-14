@@ -8,6 +8,8 @@ License: Apache License (== 2.0)
 URL: https://github.com/AdrianAntico/DiagramEngine
 BugReports: https://github.com/AdrianAntico/DiagramEngine/issues
 Encoding: UTF-8
+Depends: R (>= 4.1.0)
 Imports: jsonlite, htmltools, stats, utils
 Suggests: data.table, zip
-SystemRequirements: Python (>= 3.10) with diagramengine[slides] for PowerPoint slides
+SystemRequirements: Node.js (>= 18) for layout and 3D compilation,
+    Python (>= 3.10) with diagramengine[slides] for PowerPoint slides and the corresponding Python extras for source import and preview operations

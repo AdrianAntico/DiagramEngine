@@ -1,24 +1,16 @@
+[![Explore the cutaway V8. Select a piston to inspect its assembly.](docs/images/atlas/ls1.png)](examples/scene3d-ls1.py)
+
 # DiagramEngine
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE) [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](pyproject.toml) [![R](https://img.shields.io/badge/R-DiagramEngine-276DC3)](DESCRIPTION)
+**Draw in R or Python. Edit in your browser. Bring the changes back to code.**
 
-Build a diagram in **R or Python**, move the shapes in your browser, and take the edits back to code. Share a self-contained HTML reader or deliver editable PowerPoint shapes and connectors.
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE) [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](pyproject.toml) [![R](https://img.shields.io/badge/R-4.1%2B-276DC3)](DESCRIPTION)
 
-[Quick start](#quick-start) · [Gallery](docs/PROFESSIONAL-GALLERY.md) · [API reference](docs/API.md) · [PowerPoint](#editable-powerpoint) · [Limits](#current-limits)
-
-[![Nested system architecture rendered by DiagramEngine](docs/images/architecture-80-reader.png)](examples/architecture-80.py)
-
-## What you can build
-
-| [Approval workflow](examples/professional-gallery.py) | [Order data model](examples/professional-gallery.R) |
-|---|---|
-| ![A purchase moves between departments](docs/images/professional-gallery/cross-functional-bpmn.png) | ![Orders, lines and products with their keys](docs/images/professional-gallery/database-erd.png) |
-
-Start with one of the [eight editable examples](docs/PROFESSIONAL-GALLERY.md). Follow an order across departments or follow the keys between tables. Each example gives you the diagram source, an editor, a reader and a PowerPoint deck.
+[Quick start](#quick-start) · [Gallery](#gallery) · [API](docs/API.md) · [3D](docs/SCENE3D.md) · [Changelog](CHANGELOG.md)
 
 ## Quick start
 
-From a checkout, run the commands for your language in the repository root.
+Build a review workflow in **60 seconds**. Start in the source folder. Choose one language. The two examples write the same filenames, so use separate folders to keep both copies.
 
 **Python 3.10 or later**
 
@@ -29,8 +21,8 @@ python -m pip install .
 **R**
 
 ```r
-install.packages(c("jsonlite", "htmltools"), repos = "https://cloud.r-project.org")
-install.packages(".", repos = NULL, type = "source")
+install.packages("remotes", repos = "https://cloud.r-project.org")
+remotes::install_local(".", upgrade = "never", force = TRUE)
 ```
 
 The editor runs locally with bundled browser assets. For prepared tables, install `python -m pip install ".[tables]"` or `install.packages("data.table")`. Editable PowerPoint export requires `python -m pip install ".[slides]"`, including when called from R.
@@ -39,22 +31,22 @@ The editor runs locally with bundled browser assets. For prepared tables, instal
 <summary>Python: create two nodes, connect them, open the editor</summary>
 
 ```python
-from diagramengine import Diagram, Node, Edge, Export, Render
+from diagramengine import Diagram, Node, Edge, Export
 
 diagram = Diagram(
-    nodes=[Node("source", "Supplied observations"), Node("review", "Review")],
-    edges=[Edge("relationship", "source", "review", "declared")],
+    nodes=[Node("source", "Draft"), Node("review", "Review")],
+    edges=[Edge("handoff", "source", "review", "Submit")],
     title="A review process",
 )
 Export(diagram, "diagram.html")
 Export(diagram, "reader.html", mode="reader")
 ```
 
-Open `diagram.html` to author or `reader.html` to explore in a trusted browser. In a trusted notebook, `Render(diagram)` returns displayable HTML.
+Open `diagram.html` to author or `reader.html` to explore in a trusted browser. In a trusted notebook, `diagramengine.Render(diagram)` returns displayable HTML after `import diagramengine`.
 
 </details>
 
-<details>
+<details open>
 <summary>R: the equivalent native authoring workflow</summary>
 
 ```r
@@ -62,10 +54,10 @@ library(DiagramEngine)
 
 diagram <- Diagram(
   nodes = list(
-    Node("source", "Supplied observations"),
+    Node("source", "Draft"),
     Node("review", "Review")
   ),
-  edges = list(Edge("relationship", "source", "review", "declared")),
+  edges = list(Edge("handoff", "source", "review", "Submit")),
   title = "A review process"
 )
 Export(diagram, "diagram.html")
@@ -76,9 +68,31 @@ Export(diagram, "reader.html", mode = "reader")
 
 </details>
 
+## Gallery
+
+| [Inspect a production cell](examples/inspection-cell-motion.py) | [Follow a pump handover](examples/pump-transfer-motion.py) |
+|---|---|
+| ![Inspection cell](docs/images/atlas/inspection-cell.png) | ![Pump handover](docs/images/atlas/pump-transfer.png) |
+| [Trace network redundancy](examples/fieldwork.py) | [Read an approval process](examples/professional-gallery.R) |
+| ![Network](docs/images/atlas/backbone.png) | ![Approval workflow](docs/images/atlas/cross-functional-bpmn.png) |
+| [Inspect a linkage](examples/scene3d-fourbar.py) | [Explore a cylinder](examples/scene3d-single.py) |
+| ![Four-bar linkage](docs/images/atlas/fourbar.png) | ![Cylinder in section](docs/images/atlas/single.png) |
+
+[All 25 examples with source and commands](docs/GALLERY.md) · [Build the interactive site](CONTRIBUTING.md#preview-the-documentation)
+
+## Why DiagramEngine?
+
+- **Keep edits when you switch languages.** [Save and reopen a diagram](#from-an-edit-to-a-reusable-diagram) with stable identities and regenerate native constructors.
+- **Give stakeholders a map they can explore.** The [offline reader](docs/READER-MODE.md) keeps navigation and selection available without editing controls.
+- **Deliver shapes your audience can revise.** [Export editable slides](docs/SLIDES.md) with connectors attached to nodes.
+- **Show what moves.** [Drive a mechanism](examples/rack-drive-motion.py) with a motion signal or [open a 3D cutaway](examples/scene3d-ls1.R).
+- **Work across levels of detail.** [Group an architecture](examples/architecture-80.py) or [trace a typed connection](docs/API.md#port).
+
+[![Nested architecture](docs/images/architecture-80-reader.png)](examples/architecture-80.py)
+
 ## From an edit to a reusable diagram
 
-1. Open `diagram.html`, select **Review**, and change its label.
+1. Open `diagram.html`, select **Review**, change its label to **Peer review**, then click **Apply properties**. Check that the node on the canvas has changed.
 2. Save the edited diagram as JSON from the editor. Keep it alongside your code.
 3. Open that JSON with `Open("reviewed.json")` in either language. Use `Export` to create a new reader or `Code` to generate constructors for the edited diagram.
 
@@ -86,7 +100,7 @@ Export(diagram, "reader.html", mode = "reader")
 
 ## Editable PowerPoint
 
-With Node.js 18 or later and the Python `slides` extra installed, start from an editable template.
+Install Node.js 18+ and run `python -m pip install ".[slides]"` from the checkout. In R, set `DIAGRAMENGINE_PYTHON` to the full path of that environment’s Python executable.
 
 ```python
 from diagramengine import Export, Save, Template, ThemeParams

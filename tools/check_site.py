@@ -27,6 +27,23 @@ for name, count in {"index":1, "gallery":8, "scene":1, "slides":0, "reader":0, "
     frames = {frame["src"] for frame in doc.select("iframe[title]")}
     if len(frames) != count or any((root / src).stat().st_size < 10000 for src in frames):
         errors.append((name, frames))
+gallery = pages[root / "gallery.html"]
+cards = gallery.select(".tiles a[href]")
+if len(cards) != 25 or len({card["href"] for card in cards}) != 25:
+    errors.append("Expected 25 different gallery examples")
+for card in cards:
+    page = pages.get(root / card["href"])
+    if not card.img or not page or not page.select_one("a[href$='.py']"):
+        errors.append(("Missing preview or source",card["href"]))
+        continue
+    frame = page.select_one("iframe[title][src]")
+    if not frame or (root/frame["src"]).stat().st_size < 10000:
+        errors.append(("Missing interactive reader",card["href"]))
+for key in ("python", "r"):
+    reference = pages[root/(key+".html")]
+    if len(reference.select("main h2")) != 194:
+        errors.append(("Incomplete API", key))
+embeds = sum(len(doc.select("iframe[title]")) for doc in pages.values())
 if errors:
     raise SystemExit(str(errors))
-print(f"{len(pages)} pages, {checked} local references, 10 live embeds, no broken targets")
+print(f"{len(pages)} pages, {checked} local references, {embeds} live embeds, no broken targets")

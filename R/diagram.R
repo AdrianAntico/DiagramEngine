@@ -121,7 +121,7 @@
 Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NULL,NodeContentParams=NULL,ports=list(),metadata=NULL,BpmnParams=NULL) {
  .de_id(id)
  metadata <- .de_bpmn_metadata(metadata,BpmnParams,"node")
- if(!is.character(label)||length(label)!=1L||is.na(label)||is.object(label)).de_fail("Node label must be text")
+ if(!is.character(label)||length(label)!=1L||is.na(label)||is.object(label)).de_fail("Node label must be text. Supply a single string such as Review")
  if(is.null(NodeParams)&&!is.null(NodeContentParams)){
   content <- .de_config(NodeContentParams,"NodeContentParams");kind <- content$kind
   if(kind!="plain"){
@@ -213,7 +213,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  index <- new.env(hash=TRUE,parent=emptyenv())
  for(n in d$nodes) {
   if(!.de_fields(n,node_fields)).de_fail("Invalid native node")
-  .de_id(n$id);key <- .de_key(n$id);if(!is.null(index[[key]])).de_fail("Duplicate node identity")
+  .de_id(n$id);key <- .de_key(n$id);if(!is.null(index[[key]])).de_fail(sprintf("Duplicate node identity %s. Give each node a unique id.",as.character(n$id)))
   index[[key]] <- n
   if(!is.character(n$label)||length(n$label)!=1L||!is.list(n$ports)||(!is.list(n$metadata)||is.null(names(n$metadata)))).de_fail("Invalid node label/ports/metadata")
   for(name in c("NodeParams","NodeStyleParams","ImageParams","NodeContentParams")) .de_record(n[[name]],name)
@@ -233,7 +233,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
  for(edge in d$edges) {
   if(!.de_fields(edge,edge_fields)).de_fail("Invalid native edge")
   .de_id(edge$id)
-  key <- .de_key(edge$id);if(exists(key,envir=seen,inherits=FALSE)).de_fail("Duplicate edge identity");seen[[key]] <- TRUE
+  key <- .de_key(edge$id);if(exists(key,envir=seen,inherits=FALSE)).de_fail(sprintf("Duplicate edge identity %s. Give each edge a unique id.",as.character(edge$id)));seen[[key]] <- TRUE
   if(!is.character(edge$label)||length(edge$label)!=1L||(!is.list(edge$metadata)||is.null(names(edge$metadata)))).de_fail("Invalid edge label/metadata")
   for(name in c("EdgeParams","EdgeStyleParams")) .de_record(edge[[name]],name)
   for(role in c("source","target")) {
@@ -243,7 +243,7 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
    if(is.null(node)) {
     .de_id(endpoint)
     identity_text <- function(id) if(is.character(id)) encodeString(id, quote='"') else format(id, scientific=FALSE, trim=TRUE, digits=22)
-    .de_fail(sprintf("Dangling edge endpoint: edge %s %s %s does not identify a node",identity_text(edge$id),role,identity_text(edge[[role]])))
+    .de_fail(sprintf("Dangling edge endpoint: edge %s %s %s does not identify a node. Add that node or use an existing id with the same type.",identity_text(edge$id),role,identity_text(edge[[role]])))
    }
    port <- edge$EdgeParams[[paste0(role,"_port")]]
    if(!is.null(port)) {p <- Filter(function(p)identical(p$id,port),node$ports);if(!length(p)||p[[1]]$direction==if(role=="source")"input" else "output").de_fail("Unknown or incompatible endpoint port")}
@@ -454,7 +454,14 @@ Rename <- function(document,target,new_id,kind="node") {
 
  encode(d)
 }
-Save <- function(document,path){writeLines(enc2utf8(.de_json(Open(document))),path,useBytes=TRUE);invisible(path)}
+Save <- function(document,path){
+ value <- Open(document)
+ text <- enc2utf8(.de_json(value))
+ # Scene archives use the original fixture terminator on every host.
+ if(identical(value$format,"DiagramEngineScene3D")) writeBin(charToRaw(paste0(text,"\r\n")),path)
+ else writeLines(text,path,useBytes=TRUE)
+ invisible(path)
+}
 .de_upgrade <- function(d){
  if(is.list(d)&&identical(d$format,"DiagramEngine")&&is.numeric(d$version)&&length(d$version)==1L&&d$version==1){
   additions <- list(NodeStyleParams=c("radius"),ThemeParams=c("node_background","selection_color"),LayoutParams=c("fit_groups","padding","header"),EditorParams=c("palette","grid_visible","guides"))
@@ -699,10 +706,10 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
  if(format %in% c("r","py","python"))raw <- Code(d,if(format=="r")"r" else "python")
  else if(format=="html")raw <- paste0('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>',htmltools::htmlEscape(d$title),'</title><body style="margin:0">',.de_render_native(d,TRUE,mode,standalone=TRUE),'</body></html>')
  else if(format=="svg").de_fail("SVG is a browser export: Render, then Export > svg or component.Export('svg')")
- else .de_fail("Export format is json, html, pptx, svg, python or r; PNG is a browser operation")
+ else .de_fail("Export format is json, html, pptx, svg, python, r, mermaid, dot, drawio or bpmn. Use a file extension such as .html. PNG is a browser operation")
  writeLines(enc2utf8(raw),path,useBytes=TRUE);invisible(path)
 }
-Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","ComponentParams","SelectionBinding","CompositionParams","Composition","UpdateComponent","PreparePublication","ChartSeries","ChartSlideParams","TableSlideParams","TextSlideParams","ExportCompositionSlides","TypographyParams","DesignSpacingParams","DesignParams","Restyle","PublicationParams","PublicationEditorialParams","ComposePublication","RefreshPublication","ExportPublicationReview","SourceIndex","SourceDecompositionParams","DecomposeSource","SourceWorkspace","ComposeSourcePublication","SourceDeliveryParams","SelectSourcePublication","Update","Rename","RenamePort","Inspect","CompareRevisions","ReconcileRevisions","Save","Open","Code","Render","Assets","Export","Group","Ungroup","Align","Arrange","ArrangeForFrame","FitLabels","FitContainers","ReviewRoutes","SeparateCaptions","SeparateChannels","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","RadialInstrument","PolarPlacement","PolarReadingParams","PolarScaleParams","IsometricBlock","ProjectScene","ProjectionEmitterParams","ProjectionLightParams","ProjectionMaterialParams","ProjectionShadowParams","ProjectionParams","SpatialPart","SurfaceParams","EquipmentParams","CircuitParams","InstrumentParams","SurfacePort","SurfaceWaypoint","ProjectedRoute","SignalBundle","CopySection","PasteSection","RemoveStep","AddToSlide","Import","AssetParts","ValidateAppearance","ValidateBpmn","BpmnDecision","BpmnTaskTime","TraceBpmn","AnalyzeDependencies","DependencyView",.de_motion_names,.de_scene3d_names);if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
+Discover <- function(operation=NULL) {n <- c(names(.de_schema()$params),"PptxFrameParams","SlideExportParams","SlideTargetParams","Node","Edge","Diagram","DiagramDocument","ComponentParams","SelectionBinding","CompositionParams","Composition","UpdateComponent","PreparePublication","ChartSeries","ChartSlideParams","TableSlideParams","TextSlideParams","ExportCompositionSlides","TypographyParams","DesignSpacingParams","DesignParams","Restyle","PublicationParams","PublicationEditorialParams","ComposePublication","RefreshPublication","ExportPublicationReview","SourceIndex","SourceDecompositionParams","DecomposeSource","SourceWorkspace","ComposeSourcePublication","SourceDeliveryParams","SelectSourcePublication","Update","Rename","RenamePort","Inspect","CompareRevisions","ReconcileRevisions","Save","Open","Code","Render","Assets","Export","Group","Ungroup","Align","Arrange","ArrangeForFrame","FitLabels","FitContainers","ReviewRoutes","SeparateCaptions","SeparateChannels","InsertStep","ResizeNode","ReplaceShape","ReorderStep","MoveStep","MoveSection","Template","RadialInstrument","PolarPlacement","PolarReadingParams","PolarScaleParams","IsometricBlock","ProjectScene","ProjectionEmitterParams","ProjectionLightParams","ProjectionMaterialParams","ProjectionShadowParams","ProjectionParams","SpatialPart","SurfaceParams","EquipmentParams","CircuitParams","InstrumentParams","SurfacePort","SurfaceWaypoint","ProjectedRoute","SignalBundle","CopySection","PasteSection","RemoveStep","AddToSlide","Import","PublishSource","RenderPreview","ComparePreviews","ExploreLayouts","InspectPreview","ExportReviewedDiagram","ImportKubernetes","ImportGitHubWorkflow","ImportPythonSource","ImportJavaScriptSource","ImportPythonProject","ImportRPackageSource","ImportPDFNavigation","ImportOpenAPI","ImportSQLiteSchema","ImportCompose","ImportNpmLock","ImportGoModule","ReconstructRaster","AssetParts","ValidateAppearance","ValidateBpmn","BpmnDecision","BpmnTaskTime","TraceBpmn","AnalyzeDependencies","DependencyView",.de_motion_names,.de_scene3d_names);if(!is.null(operation)&&!operation %in% n).de_fail("Unknown public operation");out <- lapply(n,function(x)formals(getExportedValue("DiagramEngine",x)));names(out) <- n;if(is.null(operation))out else out[operation]}
 
 # One compiler for host layout and external formats; no second model or shell evaluation.
 .de_kernel <- function(request,node="node",timeout=60) {

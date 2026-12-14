@@ -23,8 +23,9 @@ def workspace_path(root, path, *, allow_root=False):
     root=Path(root).resolve(strict=True)
     if not root.is_dir():raise ValueError('DIAGRAMENGINE: workspace must be a directory')
     if not isinstance(path,str) or not path or '\x00' in path:raise ValueError('DIAGRAMENGINE: path must be a relative workspace path')
-    value=Path(path)
-    if value.is_absolute() or value.drive:raise ValueError('DIAGRAMENGINE: absolute file paths are not accepted by the agent adapter')
+    from pathlib import PureWindowsPath
+    value=Path(path.replace(chr(92), "/"))
+    if value.is_absolute() or PureWindowsPath(path).anchor:raise ValueError('DIAGRAMENGINE: absolute file paths are not accepted by the agent adapter')
     target=(root/value).resolve()
     if target==root and allow_root:return target
     if root not in target.parents:raise ValueError('DIAGRAMENGINE: file path escapes the selected workspace')

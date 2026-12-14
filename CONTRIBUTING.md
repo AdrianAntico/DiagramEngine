@@ -31,7 +31,7 @@ The archive check compares both hosts’ shipped assets and notices to the check
 
 ## Preview the documentation
 
-Use Node.js 18+ and an installed wheel with the slides extra. Run the following from the checkout, with a new output directory. The build executes the example scripts and embeds their actual readers. Open `index.html` in the result.
+Use Node.js 18+ and matching installed Python and R packages. Run the following from the checkout, with a new output directory. The build executes the example scripts and embeds their actual readers. Open `index.html` in the result.
 
 ```sh
 python -m pip install -r tools/requirements-docs.txt
@@ -40,4 +40,4 @@ python tools/build_site.py "$OUT/site"
 python tools/check_site.py "$OUT/site"
 ```
 
-The manual verification workflow builds both packages and the documentation. It does not publish artifacts or run on a push.
+Verification runs on code changes to main, pull requests and manual dispatch. The separate Python release workflow requires a version-matched tag and a configured trusted publisher. The static site is ready to serve from a project subdirectory. No deployment is required for local use.

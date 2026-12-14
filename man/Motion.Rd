@@ -46,7 +46,7 @@ MotionTimeline(duration, tracks = list(), parameters = list(), signals = list(),
 WithMotion(document, MotionTimeline, node = "node", timeout = 60)
 EvaluateMotion(document, time, parameters = NULL, signals = NULL,
                node = "node", timeout = 60)
-SampleMotionSignal(name, times, fun, interpolation = "linear")
+SampleMotionSignal(name, times, signal_function, interpolation = "linear")
 ExportMotion(document, path, format = NULL, start = 0, stop = NULL, fps = NULL,
              width = 1280L, height = 720L, parameters = NULL, signals = NULL,
              channel = NULL, ffmpeg = NULL, timeout = 60, playback = NULL,
@@ -92,7 +92,7 @@ ExportMotion(document, path, format = NULL, start = 0, stop = NULL, fps = NULL,
  \item{document}{One editable native diagram page.}
  \item{MotionTimeline}{A named timeline, or \code{NULL} to remove the timeline.}
  \item{node, timeout}{Node.js executable and operation time budget in seconds.}
- \item{fun}{Caller-owned R function sampled before saving. Only the samples are retained.}
+ \item{signal_function}{Caller-owned R function sampled before saving. Only the samples are retained.}
  \item{path, format}{Output file and optional format. Motion frames use SVG, PNG or PDF. Motion clips use MP4.}
  \item{width, height}{Output dimensions in pixels.}
  \item{channel}{Optional installed Chrome or Edge channel for headless export.}

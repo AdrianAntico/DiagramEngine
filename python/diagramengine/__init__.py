@@ -143,7 +143,7 @@ def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeC
     """A stable typed node; omitted coordinates receive a starting grid in Diagram."""
     _id(id)
     metadata=_bpmn_metadata(metadata,BpmnParams,'node')
-    if type(label) is not str:_fail('Node label must be text')
+    if type(label) is not str:_fail('Node label must be text. Supply a single string such as Review')
     if NodeParams is None and NodeContentParams is not None:
         c=_config(NodeContentParams,'NodeContentParams');shape={'bpmn-start':'ellipse','bpmn-end':'ellipse','bpmn-timer-catch':'ellipse','bpmn-gateway':'diamond','bpmn-parallel-gateway':'diamond','bpmn-inclusive-gateway':'diamond'}.get(c['kind'],'rectangle' if c['kind'] in ('uml-class','uml-component','erd-entity') else 'roundrect')
         if c['kind']!='plain':
@@ -266,7 +266,7 @@ def _validate_and_measure(d,detach=False):
     for n in d['nodes']:
         if not isinstance(n,dict) or set(n)!={'id','label','NodeParams','NodeStyleParams','ImageParams','NodeContentParams','ports','metadata'}:_fail('Invalid native node')
         _id(n['id']);k=_key(n['id'])
-        if k in index:_fail('Duplicate node identity')
+        if k in index:_fail(f"Duplicate node identity {json.dumps(n['id'])}. Give each node a unique id.")
         index[k]=n
         if not isinstance(n['label'],str) or not isinstance(n['metadata'],dict) or not isinstance(n['ports'],list):_fail('Invalid node label, ports or metadata')
         for name in ['NodeParams','NodeStyleParams','ImageParams','NodeContentParams']:check_record(n[name],name)
@@ -289,13 +289,13 @@ def _validate_and_measure(d,detach=False):
         if not isinstance(edge,dict) or set(edge)!={'id','source','target','label','EdgeParams','EdgeStyleParams','metadata'}:_fail('Invalid native edge')
         for x in ['id','source','target']:_id(edge[x])
         k=_key(edge['id'])
-        if k in edges:_fail('Duplicate edge identity')
+        if k in edges:_fail(f"Duplicate edge identity {json.dumps(edge['id'])}. Give each edge a unique id.")
         edges.add(k)
         if not isinstance(edge['label'],str) or not isinstance(edge['metadata'],dict):_fail('Invalid edge label or metadata')
         for name in ['EdgeParams','EdgeStyleParams']:check_record(edge[name],name)
         for role in ['source','target']:
             if _key(edge[role]) not in index:
-                _fail(f"Dangling edge endpoint: edge {json.dumps(edge['id'])} {role} {json.dumps(edge[role])} does not identify a node")
+                _fail(f"Dangling edge endpoint: edge {json.dumps(edge['id'])} {role} {json.dumps(edge[role])} does not identify a node. Add that node or use an existing id with the same type.")
             port=edge['EdgeParams'][role+'_port']
             if port is not None:
                 p=next((p for p in index[_key(edge[role])]['ports'] if p['id']==port),None)
@@ -453,15 +453,19 @@ def _same_native_value(value, snapshot):
 
 def Save(document,path):
     global _last_save
+    scene = False
     previous = _last_save
     if previous is not None and type(document) is dict and id(document) == previous[0] and _same_native_value(document, previous[1]):
         wire = previous[2]
     else:
         validated = Open(document)
+        scene = validated.get("format") == "DiagramEngineScene3D"
         wire = _native_json(validated)
         if type(document) is dict and validated.get('format') == 'DiagramEngine' and len(wire) <= _SAVE_CACHE_LIMIT:
             _last_save = (id(document), json.loads(wire), wire)
-    Path(path).write_text(wire, encoding='utf8')
+    # Preserve the canonical fixture terminator independently of the OS.
+    newline = '\r\n' if scene else None
+    Path(path).write_text(wire, encoding='utf8', newline=newline)
     return str(path)
 
 def _upgrade(d):
@@ -618,14 +622,41 @@ class ComponentHTML:
     def __str__(self):return self.html
     def _repr_html_(self):return self.html
 
-def Assets():
+def ValidateAppearance(ThemeParams, node_styles=(), edge_styles=()):
+    """Validate typed settings or complete records without rendering."""
+    def check(value, name):
+        if isinstance(value, dict):
+            _data(value)
+            _record(value, name)
+        else:
+            _config(value, name)
+    check(ThemeParams, 'ThemeParams')
+    for records, name in ((node_styles, 'NodeStyleParams'), (edge_styles, 'EdgeStyleParams')):
+        if not isinstance(records, (list, tuple)):
+            _fail('Supply a list of '+name+' records')
+        for item in records:
+            check(item, name)
+    return True
+
+
+def AssetParts():
+    """Return the separate style, script and HTML attributes for embedding."""
     asset=files(__package__).joinpath('assets')
     script=asset.joinpath('runtime.js').read_text(encoding='utf8')
     script=script.replace('</script','<'+chr(92)+'/script')
     # Keep the embedded HTML template's delimiters inside the JS literal.
     script=script.replace('</style><script','<'+chr(92)+'/style><script')
-    return ComponentHTML('<style data-diagramengine-assets="style">'+asset.joinpath('style.css').read_text(encoding='utf8')
-                         +'</style><script data-diagramengine-assets="runtime">'+script+'</script>')
+    return dict(style=asset.joinpath('style.css').read_text(encoding='utf8'),
+                script=script, style_attr=' data-diagramengine-assets="style"',
+                script_attr=' data-diagramengine-assets="runtime"')
+
+
+def Assets():
+    parts = AssetParts()
+    return ComponentHTML('<style'+parts['style_attr']+'>'+parts['style']+
+                         '</style><script'+parts['script_attr']+'>'+parts['script']+'</script>')
+
+
 def _render_native(document,assets,mode,standalone=False,review=None):
     book=document['format']=='DiagramEngineDocument'
     raw=json.dumps(document,ensure_ascii=True,allow_nan=False,separators=(',',':') if standalone else None)
@@ -676,7 +707,7 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFr
     A Scene3D record also exports svg, pdf, and editable pptx of its 2D sheets.
     """
     if mode not in ('author','reader'):_fail('mode must be author or reader')
-    d=Open(document);fmt=format or Path(path).suffix.lower().lstrip('.')
+    d=Open(document);fmt=Path(path).suffix.lower().lstrip('.') if format is None else format
     if mode!='author' and fmt!='html':_fail('mode applies only to HTML presentation; native/code exports preserve the canonical document')
     if fmt=='json':return Save(d,path)
     if d.get('format')=='DiagramEngineScene3D':
@@ -730,7 +761,7 @@ def Export(document,path,format=None,mode="author",node="node",timeout=60,PptxFr
     if fmt in ('python','py','r'):raw=Code(d,'python' if fmt in ('python','py') else 'r')
     elif fmt=='html':raw='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+html.escape(d['title'])+'</title><body style="margin:0">'+str(_render_native(d,True,mode,standalone=True))+'</body></html>'
     elif fmt=='svg':_fail('SVG is a browser export: Render, then Export > svg or component.Export(\'svg\')')
-    else:_fail('Export format is json, html, pptx, svg, python or r; PNG is a browser operation')
+    else:_fail('Export format is json, html, pptx, svg, python, r, mermaid, dot, drawio or bpmn. Use a file extension such as .html. PNG is a browser operation')
     Path(path).write_text(raw,encoding='utf8');return str(path)
 def _kernel(request, node="node", timeout=60):
     import os, subprocess, shutil
@@ -1123,12 +1154,12 @@ def Discover(operation=None):
     if 'AddToSlide' not in globals():
         from .slides import AddToSlide
         globals()['AddToSlide'] = AddToSlide
-    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','PublicationEditorialParams','ComposePublication','RefreshPublication','ExportPublicationReview','SourceIndex','SourceDecompositionParams','DecomposeSource','SourceWorkspace','ComposeSourcePublication','SourceDeliveryParams','SelectSourcePublication','PublishSource','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','RenderPreview','ComparePreviews','ExploreLayouts','InspectPreview','ExportReviewedDiagram','Assets','Export','Group','Ungroup','Align','Arrange','ArrangeForFrame','FitLabels','FitContainers','ReviewRoutes','SeparateCaptions','SeparateChannels','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies','DependencyView','ImportPythonSource','ImportJavaScriptSource','ImportPythonProject','ImportRPackageSource','ImportPDFNavigation','ImportOpenAPI','ImportSQLiteSchema','ImportCompose','ImportKubernetes','ImportGitHubWorkflow','ImportNpmLock','ImportGoModule','ReconstructRaster']
+    names=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','PublicationEditorialParams','ComposePublication','RefreshPublication','ExportPublicationReview','SourceIndex','SourceDecompositionParams','DecomposeSource','SourceWorkspace','ComposeSourcePublication','SourceDeliveryParams','SelectSourcePublication','PublishSource','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','RenderPreview','ComparePreviews','ExploreLayouts','InspectPreview','ExportReviewedDiagram','Assets','Export','Group','Ungroup','Align','Arrange','ArrangeForFrame','FitLabels','FitContainers','ReviewRoutes','SeparateCaptions','SeparateChannels','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies','DependencyView','ImportPythonSource','ImportJavaScriptSource','ImportPythonProject','ImportRPackageSource','ImportPDFNavigation','ImportOpenAPI','ImportSQLiteSchema','ImportCompose','ImportKubernetes','ImportGitHubWorkflow','ImportNpmLock','ImportGoModule','ReconstructRaster','AssetParts','ValidateAppearance']
     names.extend(motion_exports)
     names.extend(SCENE3D_NAMES)
     if operation is not None and operation not in names:_fail('Unknown public operation')
     return {n:str(inspect.signature(globals()[n])) for n in names if operation is None or n==operation}
-__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','PublicationEditorialParams','ComposePublication','RefreshPublication','ExportPublicationReview','SourceIndex','SourceDecompositionParams','DecomposeSource','SourceWorkspace','ComposeSourcePublication','SourceDeliveryParams','SelectSourcePublication','PublishSource','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','RenderPreview','ComparePreviews','ExploreLayouts','InspectPreview','ExportReviewedDiagram','Assets','Export','Group','Ungroup','Align','Arrange','ArrangeForFrame','FitLabels','FitContainers','ReviewRoutes','SeparateCaptions','SeparateChannels','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies','DependencyView','ImportPythonSource','ImportJavaScriptSource','ImportPythonProject','ImportRPackageSource','ImportPDFNavigation','ImportOpenAPI','ImportSQLiteSchema','ImportCompose','ImportKubernetes','ImportGitHubWorkflow','ImportNpmLock','ImportGoModule','ReconstructRaster','Discover']
+__all__=[*list(_PARAMS),'PptxFrameParams','SlideExportParams','SlideTargetParams','Node','Edge','Diagram','DiagramDocument','ComponentParams','SelectionBinding','CompositionParams','Composition','UpdateComponent','PreparePublication','ChartSeries','ChartSlideParams','TableSlideParams','TextSlideParams','ExportCompositionSlides','TypographyParams','DesignSpacingParams','DesignParams','Restyle','PublicationParams','PublicationEditorialParams','ComposePublication','RefreshPublication','ExportPublicationReview','SourceIndex','SourceDecompositionParams','DecomposeSource','SourceWorkspace','ComposeSourcePublication','SourceDeliveryParams','SelectSourcePublication','PublishSource','Update','Rename','RenamePort','Inspect','CompareRevisions','ReconcileRevisions','Save','Open','Code','Render','RenderPreview','ComparePreviews','ExploreLayouts','InspectPreview','ExportReviewedDiagram','Assets','Export','Group','Ungroup','Align','Arrange','ArrangeForFrame','FitLabels','FitContainers','ReviewRoutes','SeparateCaptions','SeparateChannels','InsertStep','ResizeNode','ReplaceShape','ReorderStep','MoveStep','MoveSection','Template','RadialInstrument','PolarPlacement','PolarReadingParams','PolarScaleParams','IsometricBlock','ProjectScene','ProjectionEmitterParams','ProjectionLightParams','ProjectionMaterialParams','ProjectionShadowParams','ProjectionParams','SpatialPart','SurfaceParams','EquipmentParams','CircuitParams','InstrumentParams','SurfacePort','SurfaceWaypoint','ProjectedRoute','SignalBundle','CopySection','PasteSection','RemoveStep','AddToSlide','Import','ValidateBpmn','BpmnDecision','BpmnTaskTime','TraceBpmn','AnalyzeDependencies','DependencyView','ImportPythonSource','ImportJavaScriptSource','ImportPythonProject','ImportRPackageSource','ImportPDFNavigation','ImportOpenAPI','ImportSQLiteSchema','ImportCompose','ImportKubernetes','ImportGitHubWorkflow','ImportNpmLock','ImportGoModule','ReconstructRaster','AssetParts','ValidateAppearance','Discover']
 
 __all__.extend(motion_exports)
 __all__.extend(SCENE3D_NAMES)

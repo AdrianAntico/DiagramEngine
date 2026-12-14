@@ -28,11 +28,11 @@
  if(!is.null(options)) args <- c(args, "--options", .de_slides_options(options))
  .de_slides_run(args)
 }
-AddToSlide <- function(document, slide, PptxFrameParams, SlideExportParams=DiagramEngine::SlideExportParams()) {
+AddToSlide <- function(component, slide, PptxFrameParams, SlideExportParams=DiagramEngine::SlideExportParams()) {
  if(!inherits(slide, "SlideTargetParams")) stop("SLIDES_TARGET: R slide must be a SlideTargetParams", call.=FALSE)
  if(!inherits(PptxFrameParams, "PptxFrameParams")) stop("SLIDES_FRAME: use PptxFrameParams(left, top, width, height)", call.=FALSE)
  if(!inherits(SlideExportParams, "SlideExportParams")) stop("SLIDES_UNSUPPORTED: use SlideExportParams(...)", call.=FALSE)
- d <- Open(document)
+ d <- Open(component)
  component <- tempfile(fileext=".json"); on.exit(unlink(component), add=TRUE); Save(d, component)
  .de_slides_run(c("-m", "diagramengine.slides", "add", "--component", component, "--target", slide$path, "--index", format(slide$index, scientific=FALSE, trim=TRUE), "--frame", .de_slides_json(list(left=PptxFrameParams$left, top=PptxFrameParams$top, width=PptxFrameParams$width, height=PptxFrameParams$height)), "--options", .de_slides_options(SlideExportParams)))
 }

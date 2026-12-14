@@ -1,5 +1,5 @@
 from pathlib import Path
-import sys
+import argparse
 
 from diagramengine import Export, Save, Template, ThemeParams
 
@@ -13,11 +13,16 @@ gallery = {
     "scientific-relationships": ("causal-hypothesis", "#3d5e48"),
     "strategy-map": ("strategy-map", "#814b26"),
 }
-output = Path(sys.argv[1] if len(sys.argv) > 1 else "diagramengine-gallery")
+parser = argparse.ArgumentParser()
+parser.add_argument("output", type=Path, nargs="?", default=Path("diagramengine-gallery"))
+parser.add_argument("--reader-only", action="store_true")
+args = parser.parse_args()
+output = args.output
 output.mkdir(parents=True, exist_ok=True)
 for name, (starter, accent) in gallery.items():
     diagram = Template(starter, ThemeParams=ThemeParams(accent=accent), id=name)
     Save(diagram, output / f"{name}.diagram.json")
-    Export(diagram, output / f"{name}.html")
     Export(diagram, output / f"{name}-reader.html", mode="reader")
-    Export(diagram, output / f"{name}.pptx")
+    if not args.reader_only:
+        Export(diagram, output / f"{name}.html")
+        Export(diagram, output / f"{name}.pptx")

@@ -1,12 +1,18 @@
 name: Verify release candidate
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/README.md', 'README.md', '**/*.png', '**/*.jpg', '**/*.webp']
+  pull_request:
+    paths-ignore: ['docs/**', '**/README.md', 'README.md', '**/*.png', '**/*.jpg', '**/*.webp']
 permissions:
   contents: read
 concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  installed:
+  python:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -14,12 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          use-public-rspm: true
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Verify shared assets
         run: |
           npm ci
@@ -32,10 +38,38 @@ jobs:
           python -m build --outdir "$RUNNER_TEMP/dist"
           python -m twine check --strict "$RUNNER_TEMP"/dist/*
           python -m pip install "$RUNNER_TEMP"/dist/*.whl
-          python -m pytest tests/test_native.py tests/test_bpmn.py
+          python -m pytest tests/test_native.py tests/test_bpmn.py tests/test_first_diagram.py
+  r:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          needs: check
+          extra-packages: |
+            any::zip
+            any::data.table
+      - name: Install companion for cross-language checks
+        run: |
+          python -m pip install build python-pptx polars -r tools/requirements-docs.txt
+          python -m build --outdir "$RUNNER_TEMP/dist"
+          python -m pip install "$RUNNER_TEMP"/dist/*.whl
       - name: Build and check R
         run: |
-          Rscript -e 'install.packages(c("jsonlite","htmltools","data.table","zip"))'
+          R CMD INSTALL .
           export DIAGRAMENGINE_PYTHON="$(which python)"
           cd "$RUNNER_TEMP"
           R CMD build --no-manual "$GITHUB_WORKSPACE"
@@ -45,6 +79,7 @@ jobs:
           python tools/check_distribution.py "$RUNNER_TEMP"/dist/*.whl "$RUNNER_TEMP"/dist/*.tar.gz "$RUNNER_TEMP"/DiagramEngine_*.tar.gz
       - name: Build and check documentation
         run: |
+          python tools/check_api.py
           python tools/verify_docs.py
           python tools/build_site.py "$RUNNER_TEMP/site"
           python tools/check_site.py "$RUNNER_TEMP/site"

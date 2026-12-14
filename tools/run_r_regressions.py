@@ -14,7 +14,7 @@ TESTS = ROOT / "tests"
 
 # A producer may also assert Python behavior before writing a cross-host witness.
 SELF_PREPARED = {
-    "analytical_composition", "authoring2", "bpmn_timer", "bpmn_trace", "codegen3", "codegen8",
+    "first_diagram", "analytical_composition", "authoring2", "bpmn_timer", "bpmn_trace", "codegen3", "codegen8",
     "dependencies", "design-system", "export4", "multiscale", "named_components", "native",
     "performance_pptx", "ports7", "radial_layout", "reader51", "retained8",
     "revisions", "routes5", "routes51", "serialization6", "source-hierarchy", "typography-system", "waypoints",
