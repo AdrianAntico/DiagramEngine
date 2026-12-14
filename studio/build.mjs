@@ -22,7 +22,7 @@ await build({
   platform: "browser", format: "esm", bundle: true,
 });
 await Promise.all([
-  ...["local_study.py","study_cloud.py","study_index.py"].map(name=>cp(name,"dist/"+name)),
+  ...["local_study.py","study_cloud.py","study_index.py","study_parts.py"].map(name=>cp(name,"dist/"+name)),
   cp("../tests/fixtures/scene3d/ls1.scene3d.json", "dist/v8.scene3d.json"),
   cp("../examples/overview-detail-publication.py", "dist/publication-views.py"),
   ...["index.html", "paper.html", "scene3d.html", "studio.css", "live-client.cjs", "preload.cjs", "appearance-init.js"].map(async name =>

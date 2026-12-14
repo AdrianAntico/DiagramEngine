@@ -267,7 +267,7 @@ def choose(data, image, folder, mode, cloud=None, labels_only=False, desktop=Non
     return recipe
 
 
-def study(session, folder, mode="standard", cloud=None, labels_only=False, desktop=None):
+def study(session, folder, mode="standard", cloud=None, labels_only=False, desktop=None, parts=False):
     from playwright.sync_api import sync_playwright
     cv2.ocl.setUseOpenCL(False)
     folder.mkdir(parents=True, exist_ok=True)
@@ -284,7 +284,15 @@ def study(session, folder, mode="standard", cloud=None, labels_only=False, deskt
         raise ValueError("Use an aspect ratio between 1:10 and 10:1.")
     image = cv2.resize(source, None, fx=480/max(source.shape), fy=480/max(source.shape),
                        interpolation=cv2.INTER_AREA)[:,:,::-1]
+    if parts and mode != "standard":
+        raise ValueError("Component recognition uses Standard mode only.")
+    if parts and max(source.shape)>2048:
+        raise ValueError("Resize the longest side to 2048 pixels or less for component recognition.")
     recipe = choose(data, image, folder, mode, cloud, labels_only, desktop)
+    if parts:
+        from study_parts import compose
+        background, foreground, objects, field = compose(source[:,:,::-1], image, recipe)
+        (folder/"objects.json").write_text(json.dumps(objects,indent=2))
     regions = [dict(region=i+1, suggested_name=recipe.get("names", [None]*9)[i],
                     extra_detail=i in recipe["priority"], paths=[]) for i in range(9)]
     result = {}
@@ -293,13 +301,22 @@ def study(session, folder, mode="standard", cloud=None, labels_only=False, deskt
         expected = state["expected"]
         previous, total = None, 0
         for name in ("base", "refined"):
-            nodes = actions(image, recipe, previous, total)
+            if parts:
+                nodes = background if previous is None else actions(field,recipe,previous,total)
+                if previous is not None:
+                    for node in nodes:
+                        node["z_index"] -= 900
+            else:
+                nodes = actions(image, recipe, previous, total)
             for node in nodes:
                 if node["shape"] == "path":
                     regions[int(node["id"].split("-")[1])-1]["paths"].append(node["id"])
             total += len(nodes)
             print(name, total, len(json.dumps(nodes)), flush=True)
             expected = apply(session, nodes, expected)
+            if parts and name=="refined":
+                expected = apply(session,foreground,expected)
+                total = len(send(session,"inspect")["nodes"])
             previous = render(session, folder, name, image, browser)
             result[name] = dict(nodes=total, error=float(np.abs(image.astype(float)-previous).mean()))
             print(result[name], flush=True)
@@ -309,7 +326,7 @@ def study(session, folder, mode="standard", cloud=None, labels_only=False, deskt
                                                       regions=regions), indent=2))
     (folder/"scores.json").write_text(json.dumps(result, indent=2))
     from study_index import write_index
-    write_index(folder, regions)
+    write_index(folder, regions, objects if parts else None)
 
 
 if __name__ == "__main__":
@@ -320,6 +337,7 @@ if __name__ == "__main__":
     parser.add_argument("session", type=Path)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--parts", action="store_true", help="Extract editable groups, captions and line candidates")
     parser.add_argument("--mode", choices=["standard", "ollama", "cloud"], default="standard")
     parser.add_argument("--profile", type=Path, help="Cloud JSON profile, no credentials")
     parser.add_argument("--labels-only", action="store_true", help="Keep CPU geometry with AI region descriptions")
@@ -333,6 +351,6 @@ if __name__ == "__main__":
             if args.mode == "cloud":
                 config = request["cloud"]
                 desktop.update(key=config.pop("key"), consent=config.pop("consent"))
-        study(args.session, args.folder, args.mode, config, args.labels_only, desktop)
+        study(args.session, args.folder, args.mode, config, args.labels_only, desktop, args.parts)
     except (ValueError, OSError, KeyError) as exc:
         parser.error(str(exc))

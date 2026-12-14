@@ -33,6 +33,7 @@ await p.selectOption('#trace-mode','standard');
 await p.locator('#trace-cloud').waitFor({state:'hidden'});
 await p.waitForTimeout(1400);await shot('standard');
 if(process.argv[4]==='--ollama'){await p.selectOption('#trace-mode','ollama');await p.locator('#trace-labels').check();}
+if(process.argv[4]==='--parts')await p.locator('#trace-parts').check();
 await click('Choose folder and trace');
 await p.waitForFunction(()=>/ready|Stopped|cancelled/.test(document.getElementById('live-state').textContent),null,{timeout:240000});
 console.log(await p.locator('#live-state').textContent(),await p.locator('#status').textContent(),await p.locator('#workspace-alert').textContent());
@@ -48,6 +49,14 @@ await p.locator('.react-flow__node').first().waitFor();
 await click('Live agent');await click('Allow live edits');await p.locator('#live-toggle').waitFor();
 const after=await send('inspect');assert.deepEqual(after.nodes,before.nodes);
 const norm=s=>s.replace(/de-svg-[a-f0-9-]{36}/g,'de-svg-namespace');assert.ok(norm((await send('render')).content)===norm(svg));assert.deepEqual(errors,[]);
+if(process.argv[4]==='--parts'){
+ const results=path.join(dir,fs.readdirSync(dir).find(n=>n.startsWith('Studio-')));
+ const objects=JSON.parse(fs.readFileSync(path.join(results,'objects.json')));
+ const dial=objects.parts.find(n=>n.kind==='disc'&&n.box[2]>300);
+ assert.ok(dial.children.length>1);
+ assert.deepEqual(after.nodes.filter(n=>n.parent===dial.id).map(n=>n.id).sort(),dial.children.sort());
+ assert.ok(fs.readFileSync(path.join(results,'index.html'),'utf8').includes(dial.id));
+}
 console.log('PASS saved, reopened and matched SVG',after.counts);
 }finally{await close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

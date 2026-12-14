@@ -6,14 +6,20 @@ Start the Windows app using [the checkout launcher](README.md#start-from-a-windo
 
 Standard is offline. Local AI requires both models below. Cloud AI uses the endpoint, model, estimated price and one-time key you enter in the dialog. The key goes to the client through a process pipe. The provider sees the entire shared image after confirmation. Only simulated cloud responses have been tested. The standalone Assistant is separate.
 
+## Movable parts
+
+In Standard mode, check **Detect movable groups, text and straight links** or add `--parts` to the command below. Use images up to 2048 pixels on the longest side. Open the results folder's `index.html` to find group IDs, text and proposed connections. Select a group by ID in Studio to move it as one object. Individual paths inside it remain editable. Select a word node to change its label. Move a connected junction to see the line follow it.
+
+This experimental pass uses edges, geometric repetition and Windows font outlines. It looks for boxed panels, projected blocks, discs and bright junctions. It promotes isolated high-contrast words and short straight connections only. Check spelling and endpoints before relying on them. A line can be decoration. No direction is inferred. Occluded artwork cannot be recovered, so moving a group can expose a flat patch. Use ordinary Standard mode when preserving the illustration matters more.
+
 ## Command line
 
-This optional Windows client uses Studio's live editing interface. It draws editable color contours, not a diagram of inferred relationships. A server or a dial can span many paths. Lettering becomes outlines. Use the original as a reference for any labels you need to retype.
+This optional Windows client uses Studio's live editing interface. By default it draws editable color contours. A server or a dial can span many paths. Lettering becomes outlines. Use the original as a reference for any labels you need to retype.
 
 Use a Python 3.12 environment with Edge installed. Run these commands from the repository root. Standard mode uses the CPU with no model server or account.
 
 ```powershell
-python -m pip install numpy opencv-python playwright
+python -m pip install numpy opencv-python playwright pillow
 python studio/verify-local-study.py
 python studio/verify-study-modes.py
 ```

@@ -89,6 +89,7 @@ function traceSettings(){
     cloud:'The provider receives the full file and a planning prompt. Do not send confidential images.'
   }[mode];
   byId('trace-labels-row').hidden=mode==='standard';
+  byId('trace-parts-row').hidden=mode!=='standard';
   byId('trace-cloud').hidden=byId('trace-cloud').disabled=mode!=='cloud';
   byId('trace-consent').checked=false;
   byId('trace-key').value='';
@@ -117,7 +118,7 @@ traceDialog.onclose=async()=>{
     const cloud=mode==='cloud'?{endpoint:byId('trace-url').value,model:byId('trace-model').value,
       estimated_usd:byId('trace-cost').valueAsNumber,consent:byId('trace-consent').checked,key}:null;
     notice('Tracing · keep the canvas idle');
-    const folder=await window.studio.traceImage({mode,digest,cloud,labelsOnly:mode!=='standard'&&byId('trace-labels').checked});
+    const folder=await window.studio.traceImage({mode,digest,cloud,parts:mode==='standard'&&byId('trace-parts').checked,labelsOnly:mode!=='standard'&&byId('trace-labels').checked});
     if(target===live){
       notice(folder?'Drawing ready · save project':'Tracing cancelled');
       if(folder)status('Path index and renders saved in '+folder);

@@ -9,6 +9,7 @@ export function launchStudy(python, directory, profile, folder, options, signal)
     throw Error('Confirm image sharing and supply the endpoint and key.');
   const args=[join(directory,'local_study.py'),join(profile,'live-session.json'),folder,'--mode',mode,'--desktop'];
   if(labelsOnly)args.push('--labels-only');
+  if(options.parts)args.push('--parts');
   return new Promise((resolve,reject)=>{
     const child=spawn(python,args,{windowsHide:true,signal,stdio:['pipe','ignore','pipe']});
     let errors='';

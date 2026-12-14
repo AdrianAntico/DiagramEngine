@@ -3,7 +3,7 @@ import base64
 from html import escape
 
 
-def write_index(folder, regions):
+def write_index(folder, regions, objects=None):
     image = base64.b64encode((folder / "refined.png").read_bytes()).decode()
     links, entries = [], []
     for r in regions:
@@ -27,4 +27,14 @@ b{color:#77efd5}section:target{outline:2px solid #77efd5}code{display:inline-blo
     page += image+'"><nav>'+"".join(links)+'</nav></figure>'
     page += """<p>Select a region and copy a path ID to locate it in Studio. Names are unverified suggestions.
     A path collects contours of one color. It may cover parts of several objects.</p></aside><div>"""
+    if objects is not None:
+        page += '<section><b>Recognized objects</b><p>Find the group ID to move all its paths together. Verify labels and connections against the original.</p>'
+        for part in objects["parts"]:
+            count = len(part["children"])
+            page += f'<div><code>{escape(part["id"])}</code> '+(f'{count} paths' if count else 'junction')+'</div>'
+        for word in objects["words"]:
+            page += f'<div><code>{escape(word["id"])}</code> {escape(word["label"])}</div>'
+        for edge in objects["links"]:
+            page += f'<div><code>{escape(edge["id"])}</code> {escape(edge["source"])} &mdash; {escape(edge["target"])}</div>'
+        page += '</section>'
     (folder/"index.html").write_text(page+"".join(entries)+"</div></main>", encoding="utf8")
