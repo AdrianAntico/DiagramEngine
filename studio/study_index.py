@@ -35,6 +35,7 @@ b{color:#77efd5}section:target{outline:2px solid #77efd5}code{display:inline-blo
         for word in objects["words"]:
             page += f'<div><code>{escape(word["id"])}</code> {escape(word["label"])}</div>'
         for edge in objects["links"]:
-            page += f'<div><code>{escape(edge["id"])}</code> {escape(edge["source"])} &mdash; {escape(edge["target"])}</div>'
+            symbol = '&rarr;' if edge.get('direction')=='directed' else '&mdash;'
+            page += f'<div><code>{escape(edge["id"])}</code> {escape(edge["source"])} {symbol} {escape(edge["target"])}</div>'
         page += '</section>'
     (folder/"index.html").write_text(page+"".join(entries)+"</div></main>", encoding="utf8")

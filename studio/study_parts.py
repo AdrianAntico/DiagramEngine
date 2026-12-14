@@ -132,6 +132,8 @@ def compose(rgb, image, recipe, vision=None):
         panels=[p for p in shapes(255-rgb) if p[0]=='panel']
         if len(panels)>=2 and not any(p[1][2]>w*.4 for p in parts):
             parts=panels[:18]
+    from study_routes import panels, routes, erase_routes
+    panels(rgb,parts)
     lines=links(rgb,parts)
     text=words(rgb)
     from study_repair import restore, extra_strokes
@@ -154,6 +156,10 @@ def compose(rgb, image, recipe, vision=None):
     cut=np.zeros((h,w),np.uint8)
     for _,(x,y,a,b),mask in parts:
         cut[y:y+b,x:x+a]|=mask
+    traced=routes(rgb,parts,cut)
+    erase_routes(rgb,traced,cut)
+    pairs={frozenset(r[:2]) for r in traced}
+    lines=[r for r in lines if frozenset(r[:2]) not in pairs]
     for i,j,vertical,start,end,mid in lines:
         target=cut.T if vertical else cut
         target[mid-2:mid+3,start:end]=1
@@ -232,7 +238,10 @@ def compose(rgb, image, recipe, vision=None):
                 roots.append(sub)
             record['leaves']=ids
             record['children']=ids=roots
-        front.append(dict(action_type='group',ids=ids,id=name,label=''))
+        bounds={}
+        if any(index in route[:2] for route in traced):
+            bounds['bounds']=dict(x=x*scale,y=y*scale,width=a*scale,height=b*scale)
+        front.append(dict(action_type='group',ids=ids,id=name,label='',**bounds))
         front.append(dict(action_type='set_style',kind='node',ids=[name],
                           style=dict(fill_opacity=0,border_width=0,shadow=False)))
     for item in labels:
@@ -248,6 +257,15 @@ def compose(rgb, image, recipe, vision=None):
         edges.append(edge)
         front.append(dict(action_type='add_connection',**edge,routing='straight',direction='undirected'))
         front.append(dict(action_type='set_style',kind='edge',ids=[edge['id']],style=dict(color=stroke,width=min(8,max(1,scale)))))
+    for i,j,src,dst,directed,curve,path,stroke,_ in traced:
+        edge=dict(id=f'link-{len(edges)+1}',source=records[i]['id'],target=records[j]['id'],
+                  direction='directed' if directed else 'undirected',
+                  source_anchor=src,target_anchor=dst,routing='curve' if curve else 'straight',
+                  waypoints=(path[1:-1]*scale).tolist())
+        edges.append(edge)
+        front.append(dict(action_type='add_connection',**edge))
+        front.append(dict(action_type='set_style',kind='edge',ids=[edge['id']],
+                          style=dict(color=color(stroke),width=min(8,max(1,scale*2)))))
     return background,front,dict(parts=records,words=labels,links=edges),back
 
 

@@ -1,4 +1,4 @@
-import {align, arrange, clone, connectionContext, editSelection, equalNative, fail, fitLabels, group,
+import {defaults,align, arrange, clone, connectionContext, editSelection, equalNative, fail, fitLabels, group,
  immutableSnapshot, key, newEdge, newNode, schema, stringifyData, update} from './model';
 import {assertLayerEdit, layerView} from './desktop-layers';
 import {moveSection} from './process-edit';
@@ -21,7 +21,7 @@ const operations={
 };
 const actions={
  add_node:{required:['id','label','x','y'],optional:['shape','width','height','parent','z_index','path','vertices','sector_start','sector_sweep','sector_inner','style']},
- add_connection:{required:['id','source','target'],optional:['label','source_port','target_port','routing','direction']},
+ add_connection:{required:['id','source','target'],optional:['label','source_port','target_port','routing','direction','source_anchor','target_anchor','waypoints']},
  set_label:{required:['kind','id','label'],optional:[]},
  set_style:{required:['kind','ids','style'],optional:[]},
  set_geometry:{required:['id','geometry'],optional:[]},
@@ -29,7 +29,7 @@ const actions={
  fit_labels:{required:['ids'],optional:[]},
  align:{required:['ids','mode'],optional:[]},
  move_section:{required:['ids','parent','x','y'],optional:[]},
- group:{required:['ids','id','label'],optional:[]},
+ group:{required:['ids','id','label'],optional:['bounds']},
  arrange:{required:['ids'],optional:['fixed']}
 };
 
@@ -137,9 +137,26 @@ function edit(doc,action,desktopWorkspace) {
    if([source,target].some(id=>layers?.nodes.get(key(id))?.editable===false))
     fail('Show and unlock both endpoint layers before connecting');
   }
-  const error=connectionContext(doc).error(source,target,source_port,target_port);
+  const ports={source:source_port,target:target_port};
+  for(const role of ['source','target']){
+   const anchor=action[role+'_anchor'];
+   if(anchor===undefined)continue;
+   checkFields(anchor,['side','offset'],[]);
+   if(ports[role]!==null)fail('Choose an existing port or a measured anchor per endpoint');
+   const node=doc.nodes.find(n=>Object.is(n.id,action[role]));
+   if(!node)fail('Unknown anchor endpoint');
+   const matches=node.ports.filter(p=>p.side===anchor.side&&p.offset===anchor.offset);
+   if(matches.length>1)fail('Ambiguous anchor. Supply an explicit port.');
+   if(matches.length){ports[role]=matches[0].id;continue;}
+   const port={...defaults('Port'),...anchor,id:'trace-'+typeof id+'-'+id+'-'+role,direction:'both'};
+   const nodes=doc.nodes.map(n=>n===node?{...n,ports:[...n.ports,port]}:n);
+   doc=immutableSnapshot({...doc,nodes},doc);
+   ports[role]=port.id;
+  }
+  const error=connectionContext(doc).error(source,target,ports.source,ports.target);
   if(error)fail(error);
-  const edge=newEdge(identity(id),source,target,source_port,target_port);
+  const edge=newEdge(identity(id),source,target,ports.source,ports.target);
+  if(action.waypoints!==undefined)edge.EdgeParams.waypoints=clone(action.waypoints);
   edge.label=labelText(label);
   if(routing!==undefined)edge.EdgeParams.routing=routing;
   if(direction!==undefined)edge.EdgeParams.direction=direction;
@@ -162,7 +179,20 @@ function edit(doc,action,desktopWorkspace) {
  const ids=typedIds(action.ids);
  if(name==='fit_labels')return fitLabels(doc,ids,{expandContainers:false});
  if(name==='align')return align(doc,ids,action.mode);
- if(name==='group')return group(doc,ids,identity(action.id),labelText(action.label));
+ if(name==='group'){
+  const result=group(doc,ids,identity(action.id),labelText(action.label));
+  if(action.bounds===undefined)return result;
+  checkFields(action.bounds,['x','y','width','height'],[]);
+  const container=result.nodes[0].NodeParams;
+  if(container.parent!==null)fail('Explicit bounds require a top-level group');
+  const {x,y}=action.bounds;
+  for(const n of result.nodes)if(Object.is(n.NodeParams.parent,action.id)){
+   n.NodeParams.x+=container.x-x;
+   n.NodeParams.y+=container.y-y;
+  }
+  Object.assign(container,action.bounds);
+  return result;
+ }
  if(name==='move_section') {
   if(!Number.isFinite(action.x)||!Number.isFinite(action.y))fail('Supply both finite section coordinates');
   if(action.parent!==null&&desktopWorkspace&&layerView(doc)?.nodes.get(key(identity(action.parent)))?.editable===false)
