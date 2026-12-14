@@ -22,7 +22,7 @@ for page, doc in pages.items():
             errors.append((page.name, str(dest)))
         elif url.fragment and dest in pages and not pages[dest].find(id=unquote(url.fragment)):
             errors.append((page.name, url.fragment))
-for name, count in {"index":1, "gallery":8, "scene":1, "slides":0, "reader":0, "api":0, "license":0}.items():
+for name, count in {"index":1, "playground":1, "gallery":8, "scene":1, "slides":0, "reader":0, "api":0, "license":0}.items():
     doc = pages[root / (name + ".html")]
     frames = {frame["src"] for frame in doc.select("iframe[title]")}
     if len(frames) != count or any((root / src).stat().st_size < 10000 for src in frames):
@@ -36,6 +36,11 @@ for card in cards:
     if not card.img or not page or not page.select_one("a[href$='.py']"):
         errors.append(("Missing preview or source",card["href"]))
         continue
+    if not page.select_one(".inventory tbody tr") or len(page.select(".tabbed-set[data-tabs='1:3'] .tabbed-block pre code")) != 2:
+        errors.append(("Incomplete Atlas inventory or source tabs", card["href"]))
+    for suffix in (".R", ".py", ".json"):
+        if not page.select_one(f'a[href$="{suffix}"]'):
+            errors.append(("Missing model download", card["href"], suffix))
     frame = page.select_one("iframe[title][src]")
     if not frame or (root/frame["src"]).stat().st_size < 10000:
         errors.append(("Missing interactive reader",card["href"]))

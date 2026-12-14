@@ -1,4 +1,4 @@
-[![Explore the cutaway V8. Select a piston to inspect its assembly.](docs/images/atlas/ls1.png)](examples/scene3d-ls1.py)
+[![Explore the cutaway V8. Select a piston to inspect its assembly.](docs/images/atlas/ls1.png)](https://adrianantico.github.io/DiagramEngine/ls1.html)
 
 # DiagramEngine
 
@@ -6,26 +6,26 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE) [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](pyproject.toml) [![R](https://img.shields.io/badge/R-4.1%2B-276DC3)](DESCRIPTION)
 
-[Quick start](#quick-start) · [Gallery](#gallery) · [API](docs/API.md) · [3D](docs/SCENE3D.md) · [Changelog](CHANGELOG.md)
+[Live Atlas](https://adrianantico.github.io/DiagramEngine/gallery.html) · [Playground](https://adrianantico.github.io/DiagramEngine/playground.html) · [Documentation](https://adrianantico.github.io/DiagramEngine/) · [Quick start](#quick-start) · [Gallery](#gallery) · [API](docs/API.md) · [3D](docs/SCENE3D.md) · [Changelog](CHANGELOG.md)
 
 ## Quick start
 
-Build a review workflow in **60 seconds**. Start in the source folder. Choose one language. The two examples write the same filenames, so use separate folders to keep both copies.
+Build a review workflow in **60 seconds**. Start in a writable folder. Choose one language. The two examples write the same filenames, so use separate folders to keep both copies.
 
 **Python 3.10 or later**
 
 ```sh
-python -m pip install .
+python -m pip install diagramengine
 ```
 
 **R**
 
 ```r
 install.packages("remotes", repos = "https://cloud.r-project.org")
-remotes::install_local(".", upgrade = "never", force = TRUE)
+remotes::install_github("AdrianAntico/DiagramEngine")
 ```
 
-The editor runs locally with bundled browser assets. For prepared tables, install `python -m pip install ".[tables]"` or `install.packages("data.table")`. Editable PowerPoint export requires `python -m pip install ".[slides]"`, including when called from R.
+The editor runs locally with bundled browser assets. For prepared tables, install `python -m pip install "diagramengine[tables]"` or `install.packages("data.table")`. Editable PowerPoint export requires `python -m pip install "diagramengine[slides]"`, including when called from R.
 
 <details open>
 <summary>Python: create two nodes, connect them, open the editor</summary>
@@ -78,7 +78,7 @@ Export(diagram, "reader.html", mode = "reader")
 | [Inspect a linkage](examples/scene3d-fourbar.py) | [Explore a cylinder](examples/scene3d-single.py) |
 | ![Four-bar linkage](docs/images/atlas/fourbar.png) | ![Cylinder in section](docs/images/atlas/single.png) |
 
-[All 25 examples with source and commands](docs/GALLERY.md) · [Build the interactive site](CONTRIBUTING.md#preview-the-documentation)
+[All 25 examples with source and commands](docs/GALLERY.md) · [Explore the interactive Atlas](https://adrianantico.github.io/DiagramEngine/gallery.html)
 
 ## Why DiagramEngine?
 
@@ -100,7 +100,7 @@ Export(diagram, "reader.html", mode = "reader")
 
 ## Editable PowerPoint
 
-Install Node.js 18+ and run `python -m pip install ".[slides]"` from the checkout. In R, set `DIAGRAMENGINE_PYTHON` to the full path of that environment’s Python executable.
+Install Node.js 18+ and run `python -m pip install "diagramengine[slides]"`. In R, set `DIAGRAMENGINE_PYTHON` to the full path of that environment’s Python executable.
 
 ```python
 from diagramengine import Export, Save, Template, ThemeParams

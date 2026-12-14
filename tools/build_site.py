@@ -8,10 +8,12 @@ import shutil
 import subprocess
 import sys
 
+from atlas import inspect_model, playground
+
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = {"Home":"index", "Getting Started":"start",
-         "User Guide":[{"Design and edit":"guide"},{"Reader":"reader"},{"Slides":"slides"},{"Install extras":"extras"}],
-         "Gallery":"gallery","3D":"scene","API":[{"Python":"python"},{"R":"r"},{"Settings":"api"}],
+         "User Guide":[{"Design and edit":"guide"},{"Reader":"reader"},{"Themes and export":"delivery"},{"Slides":"slides"},{"Install extras":"extras"}],
+         "Atlas":"gallery","Playground":"playground","3D":"scene","API":[{"Python":"python"},{"R":"r"},{"Settings":"api"}],
          "Changelog":"changes","License":"license"}
 
 
@@ -47,10 +49,8 @@ def build(dest):
         for name in ("fourbar","single"):
             subprocess.run([sys.executable,str(docs/("scene3d-"+name+".py")),
                             str(live/(name+".scene3d.json")),"--compile"],check=True,cwd=base)
-        for page in (base / "gallery").glob("*-reader.html"):
-            # Fit after the embedded canvas has a size. Only the examples
-            # request this view, preserving the author's saved viewport.
-            setup = """<style>.de-app{height:100vh!important}</style>
+        # Fit gallery readers and the playground only after mounting.
+        setup = """<style>.de-app{height:100vh!important}</style>
 <script>
 window.addEventListener("load", () => {
   const mount = document.querySelector("[data-de-mount]");
@@ -65,6 +65,7 @@ window.addEventListener("load", () => {
   requestAnimationFrame(start);
 }, {once: true});
 </script>"""
+        for page in work.glob("*-reader.html"):
             page_html = page.read_text("utf8")
             split = page_html.rindex("</body>")
             (live / page.name).write_text(page_html[:split] + setup + page_html[split:], encoding="utf8")
@@ -77,7 +78,7 @@ window.addEventListener("load", () => {
             shutil.copy(ROOT / name, docs)
         shutil.copy(live/"engine.html",live/"ls1.html")
         def save(key, text):
-            front = "---\nhide: [navigation, toc]\n---\n" if key in ("index", "gallery", "scene") or (docs/"images"/(key+".png")).exists() else ""
+            front = "---\nhide: [navigation, toc]\n---\n" if key in ("index", "gallery", "scene", "playground") or (docs/"images"/(key+".png")).exists() else ""
             (docs / (key + ".md")).write_text(front + text.strip() + "\n", encoding="utf8")
 
         def frame(key, label):
@@ -89,21 +90,41 @@ window.addEventListener("load", () => {
         intro = readme.split("## Quick start\n")[1].split("## Gallery")[0]
         intro = re.sub(r"</?details[^>]*>", "", intro)
         intro = re.sub(r"<summary>(.*?)</summary>", r"## \1", intro)
+        save("playground", playground(docs, work, setup))
+        save("delivery", """# Themes and export
+
+## Pick a design
+
+[Backbone](backbone.md) uses neon accents to separate routes on a dark canvas. [The release workflow](executive-process.md) uses a lighter background for reviewers. Set the theme when you create the diagram. Try changing `ink` to `neon` in the [pipeline example](guide.md#keep-the-layout-deliberate).
+
+## Choose what the recipient can change
+
+| Deliverable | How to create it |
+| --- | --- |
+| Editable diagram | Save the JSON or use `Export` with an HTML filename. |
+| Interactive reader | Use `mode="reader"`. The recipient can inspect the model offline. |
+| Static document | Choose **Print / PDF** in the editor and select Save as PDF. |
+| [Editable presentation](slides.md) | Export to a PowerPoint filename. Keep the JSON for later edits. |
+| [3D inspection](scene.md) | Compile a scene to HTML. The original scene file retains the geometry. |
+
+## Build your first slide
+
+Install Node.js 18+ and `python -m pip install "diagramengine[slides]"`. For R, set `DIAGRAMENGINE_PYTHON` to the Python executable in that environment.
+
+""" + readme.split("## Editable PowerPoint", 1)[1].split("![", 1)[0].split("\n\n", 2)[-1])
         save("index", """# DiagramEngine
 
-<div class="lead">Draw once. Keep every connection.</div>
+<div class="lead">From code to a working model</div>
 
-Build in R or Python. Edit in your browser. Reopen the diagram in either language or share an offline reader.
+Build in R or Python. Edit in your browser. Share an interactive diagram that works offline.
 
-[Make a diagram](start.md){ .md-button .md-button--primary }
-[Browse 25 examples](gallery.md){ .md-button }
-[Explore 3D](scene.md){ .md-button }
+[Open the Atlas](gallery.md){ .md-button .md-button--primary }
+[Try the editor](playground.md){ .md-button }
+[First diagram](start.md){ .md-button }
 
-## Can the release go ahead?
+**LS1 V8 · 37 parts** &nbsp; Drag to orbit, select **Piston 1** or change the RPM. [See how it’s built](ls1.md#inside-the-model).
 
-Select **Run integration checks**, then **Focus selection** to trace the decision.
-
-""" + frame("executive-process-reader", "release workflow") + """
+""" + frame("engine", "V8 assembly") + """
 
 ## Go deeper
 
@@ -182,7 +203,7 @@ Name the saved file `workflow.diagram.json` so `PublishSource` can identify it. 
 
 ## Optional tools
 
-The basic editor needs only the installed package. Install Node.js 18+ for templates, layout, interchange and 3D compilation. In the checkout run `python -m pip install ".[slides]"` for slides or `python -m pip install ".[preview]"` and `python -m playwright install chromium` for previews.
+The basic editor needs only the installed package. Install Node.js 18+ for templates, layout, interchange and 3D compilation. Run `python -m pip install "diagramengine[slides]"` for slides or `python -m pip install "diagramengine[preview]"` and `python -m playwright install chromium` for previews.
 
 R uses the installed Python worker for slides, source publication, visual review, raster reconstruction and the source imports listed in the [R reference](r.md). Set `DIAGRAMENGINE_PYTHON` to the executable inside that environment. Install the matching source extra for [specialized inputs](extras.md). The reader embeds diagram data. Share it only with people who can see that data.
 
@@ -213,7 +234,7 @@ R uses the installed Python worker for slides, source publication, visual review
             save(lang, ref)
         save("extras", """# Match the input to the installation
 
-Install the extra from the checkout, for example `python -m pip install ".[pdf]"`. R callers install it in the worker environment.
+For PDF support run `python -m pip install "diagramengine[pdf]"`. R callers install it in the worker environment.
 
 | Operation | Extra |
 | --- | --- |
@@ -230,7 +251,7 @@ Install the extra from the checkout, for example `python -m pip install ".[pdf]"
 """)
         save("changes", (ROOT/"CHANGELOG.md").read_text("utf8"))
         shutil.copytree(ROOT/"docs/images/atlas",docs/"images")
-        index = "# Gallery\n\nChoose a diagram to open the interactive reader and download its program. All 25 examples use illustrative data.\n\n"
+        index = "# Atlas\n\nExplore 25 interactive diagrams. Open a card to inspect the underlying records and run the R or Python code. Examples use illustrative data.\n\n<input type=\"search\" id=\"atlas-query\" placeholder=\"Find a diagram or topic\" aria-label=\"Search the Atlas\"><output id=\"atlas-count\" aria-live=\"polite\"></output>\n\n"
         group = ""
         for part in re.split(r"(?m)(?=^## )", (ROOT/"docs/GALLERY.md").read_text("utf8"))[1:]:
             group = part.splitlines()[0]
@@ -242,7 +263,7 @@ Install the extra from the checkout, for example `python -m pip install ".[pdf]"
                 view = key if script.startswith("scene3d-") else key+"-reader"
                 index += f'[![{title}](images/{key}.png) **{title}**]({key}.md)\n\n'
                 body = card[len(title):].split(")\n\n",1)[1].replace("../examples/","")
-                save(key, "# "+title+"\n\n"+frame(view,title)+"\n\n## Recreate it\n\nRun from the checkout with Node.js 18+ and DiagramEngine installed. Download the source or use the copy in `examples/`.\n\n"+body+"\n[Back to the gallery](gallery.md)")
+                save(key, "# "+title+"\n\n"+frame(view,title)+"\n\n"+inspect_model(docs,work,key,script.startswith("scene3d-"))+"\n\n## Recreate it\n\nRun from the checkout with Node.js 18+ and DiagramEngine installed. Download the source or use the copy in `examples/`.\n\n"+body+"\n[Back to the gallery](gallery.md)")
             index += "</div>\n\n"
         gallery = index + "## Eight live starters\n\nUse the full-screen link to inspect a dense example.\n\n"
 
@@ -287,14 +308,17 @@ Read the [attribution notice](NOTICE) and [bundled licenses](THIRD-PARTY-NOTICES
 .md-typeset iframe{box-shadow:0 8px 32px #112a450f}
 .md-typeset pre>code{white-space:pre-wrap;overflow-wrap:anywhere}
 """)
+        with (docs/"style.css").open("a", encoding="utf8") as css:
+            css.write((ROOT/"tools/site.css").read_text("utf8"))
         (docs/"find.js").touch()
         def nav(item):
             return item+".md" if isinstance(item,str) else [{k:nav(v) for k,v in d.items()} for d in item]
-        config = {"site_name": "DiagramEngine", "site_dir": str(dest), "use_directory_urls": False,
-                  "theme": {"name": "material", "font": False, "features": ["navigation.tabs", "content.code.copy"],
+        config = {"site_name": "DiagramEngine", "repo_url":"https://github.com/AdrianAntico/DiagramEngine", "edit_uri":"", "site_dir": str(dest), "use_directory_urls": False,
+                  "theme": {"name": "material", "font": False, "features": ["navigation.tabs", "navigation.top", "content.code.copy"],
                             "palette": [{"scheme":"default","primary":"custom","accent":"teal","toggle":{"icon":"material/weather-night","name":"Dark mode"}},{"scheme":"slate","primary":"custom","accent":"teal","toggle":{"icon":"material/weather-sunny","name":"Light mode"}}]},
                   "nav": [{label: nav(key)} for label, key in PAGES.items()],
                   "extra_css": ["style.css"], "plugins": [], "extra_javascript": ["find.js"], "markdown_extensions": ["attr_list","tables","md_in_html","pymdownx.superfences",{"pymdownx.tabbed":{"alternate_style":True}}]}
+        config["theme"]["palette"].reverse()
         (base / "mkdocs.yml").write_text(json.dumps(config), encoding="utf8")
         subprocess.run([sys.executable, "-m", "mkdocs", "build", "--strict"], cwd=base, check=True)
 
@@ -341,7 +365,7 @@ box.onkeydown = event => {
   if (event.key === "Escape") {field.focus(); results.hidden = true}
 };
 box.onfocusout = event => {if (!box.contains(event.relatedTarget)) results.hidden = true};
-})();""",encoding="utf8")
+})();""" + (ROOT/"tools/site.js").read_text("utf8"),encoding="utf8")
 
 
 if __name__ == "__main__":
