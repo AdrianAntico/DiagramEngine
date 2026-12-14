@@ -5,7 +5,7 @@ import {moveSection} from './process-edit';
 
 const version='1.0.0', maxActions=20, maxIds=50, maxFind=100, maxRequest=65536;
 const targetKinds=['node','edge'];
-const baseShapes=['rectangle','roundrect','ellipse','diamond','document','database','note'];
+const baseShapes=['rectangle','roundrect','ellipse','diamond','document','database','note','path','polygon','sector'];
 const layoutAlgorithms=schema.params.LayoutParams.algorithm.choices.filter(value=>!value.startsWith('elk-'));
 const operations={
  discover:{execution_class:'read',required:[],optional:[],purpose:'List operations and action fields'},
@@ -20,7 +20,7 @@ const operations={
  export:{execution_class:'read',required:['format'],optional:[],purpose:'Return the requested native export content'}
 };
 const actions={
- add_node:{required:['id','label','x','y'],optional:['shape','width','height','parent']},
+ add_node:{required:['id','label','x','y'],optional:['shape','width','height','parent','z_index','path','vertices','sector_start','sector_sweep','sector_inner','style']},
  add_connection:{required:['id','source','target'],optional:['label','source_port','target_port','routing','direction']},
  set_label:{required:['kind','id','label'],optional:[]},
  set_style:{required:['kind','ids','style'],optional:[]},
@@ -108,6 +108,16 @@ function edit(doc,action,desktopWorkspace) {
   if(!Number.isFinite(x)||!Number.isFinite(y))fail('Supply both finite node coordinates');
   if(!baseShapes.includes(shape))fail('Choose a built-in operator shape');
   const node=newNode(identity(id),labelText(label),x,y,shape);
+  for(const field of ['path','vertices','sector_start','sector_sweep','sector_inner','z_index']){
+   if(!Object.hasOwn(action,field))continue;
+   if(field!=='z_index'&&shape!==(field==='path'?'path':field==='vertices'?'polygon':'sector'))
+    fail(field+' requires the matching shape');
+   node.NodeParams[field]=clone(action[field]);
+  }
+  if(Object.hasOwn(action,'style')){
+   checkFields(action.style,[],Object.keys(schema.params.NodeStyleParams));
+   node.NodeStyleParams={...node.NodeStyleParams,...clone(action.style)};
+  }
   if(width!==undefined)node.NodeParams.width=width;
   if(height!==undefined)node.NodeParams.height=height;
   if(parent!==null) {
@@ -269,7 +279,7 @@ export function createOperator(store,{engineId,desktopWorkspace,commit,history,e
   checkFields(request,['operation',...spec.required],spec.optional);
   const doc=store.get(),state=store.snapshot();
   if(operation==='discover')return response('ok',clone({operations,actions,limits:{maxActions,maxIds,maxFind,maxRequest},
-   types:{kinds:targetKinds,identity:'ASCII identifier string or safe integer; preserve type',shapes:baseShapes,
+   types:{kinds:targetKinds,identity:'ASCII identifier string or safe integer; preserve type',shapes:baseShapes,geometry:schema.params.NodeParams,
     layoutAlgorithms,routing:schema.params.EdgeParams.routing.choices,direction:schema.params.EdgeParams.direction.choices,
     style:{node:schema.params.NodeStyleParams,edge:schema.params.EdgeStyleParams},
     exportFormats:['svg','python','r']}}));

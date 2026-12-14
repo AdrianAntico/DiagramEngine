@@ -74,7 +74,18 @@ async function disconnectLive(){
   await window.studio.liveAccess(false);
   byId('live-start').hidden=false;
 }
-byId('live-start').onclick=()=>{liveDialog.returnValue='';liveDialog.showModal();};
+function selectedImage(){
+  return references.find(ref=>ref.id===referenceList.value&&['image/png','image/jpeg','image/webp'].includes(ref.type));
+}
+let offeredImage;
+byId('live-start').onclick=()=>{
+  offeredImage=selectedImage();
+  byId('live-share').disabled=!offeredImage;
+  byId('live-share').checked=false;
+  byId('live-image').textContent=offeredImage?.name||'Use File → Import reference before connecting to share an image.';
+  liveDialog.returnValue='';
+  liveDialog.showModal();
+};
 byId('live-end').onclick=()=>disconnectLive().catch(diagnostic);
 byId('live-path').onclick=()=>window.studio.copyLivePath().then(()=>status('Session path copied.')).catch(diagnostic);
 byId('live-toggle').onclick=()=>live.status().paused?live.resume():live.pause();
@@ -84,7 +95,12 @@ liveDialog.onclose=async()=>{
   try{
     const {sessionFile,generation}=await window.studio.liveAccess(true);
     liveGeneration=generation;
-    live=liveEditor({getApi:()=>mount.diagramEngine,notice,fit:()=>mount.diagramEngine.Fit(),
+    const shared=byId('live-share').checked?offeredImage:null;
+    offeredImage=null;
+    live=liveEditor({reference:()=>{
+      const current=selectedImage();
+      return shared&&shared.id===current?.id&&shared.content===current.content?current:null;
+    },getApi:()=>mount.diagramEngine,notice,fit:()=>mount.diagramEngine.Fit(),
       settle:()=>visualCommit,blocked:()=>applying||projectActionPending||historyPending||importingDiagram||scene3dVisible||inDraft()||operatorPending||
       document.querySelector('dialog[open]')||mount.diagramEngine._layoutRunning()||
       document.activeElement?.matches('textarea,input,[contenteditable=true]')});

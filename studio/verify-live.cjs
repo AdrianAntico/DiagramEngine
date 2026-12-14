@@ -25,7 +25,21 @@ const release=resolve(process.argv[2]), client=require(join(release,'resources/a
   const click=name=>p.getByRole('button',{name,exact:true}).click();
   const inspect=()=>send('inspect');
   await assert.rejects(readFile(file),{code:'ENOENT'});
-  await click('Live agent');await click('Allow live edits');await click('Pause agent');
+  await p.waitForSelector('#live-start:enabled');
+  const reference=resolve(__dirname,'../docs/visual-references/hud.png');
+  await app.evaluate(({dialog},filePath)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[filePath]});},reference);
+  await click('File');await click('Import reference');
+  await p.locator('#reference-preview img').waitFor({state:'attached'});
+  await click('Diagram');
+  await click('Live agent');await click('Allow live edits');await p.locator('#live-toggle').waitFor();
+  assert.match((await send('reference')).error,/Import/);
+  await click('Stop');
+  await click('Live agent');await p.locator('#live-share').check();await click('Allow live edits');
+  await p.locator('#live-toggle').waitFor();
+  const shared=await send('reference');
+  assert.deepEqual(Buffer.from(shared.content,'base64'),await readFile(reference));
+  await click('Pause agent');
+  assert.match((await send('reference')).error,/Paused/);
   assert.match((await inspect()).error,/Paused/);
   assert.match((await send('resume')).error,/Paused/);
   await click('Resume agent');
@@ -38,6 +52,24 @@ const release=resolve(process.argv[2]), client=require(join(release,'resources/a
   };
   const node=(id,label,x)=>({action_type:'add_node',id,label,x,y:100,width:180,height:76});
   const edge=(id,source,target)=>({action_type:'add_connection',id,source,target});
+  const bad=await send('preview',{expected:(await inspect()).expected,actions:[
+    {...node('invalid','',5),shape:'path',path:'M 0 0 L 300 500'}]});
+  assert.ok(bad.error);
+  const vectors=await preview([
+    {...node('arc','',40),shape:'sector',sector_inner:.6,sector_start:15,sector_sweep:210,style:{fill:'#229988'}},
+    {...node('trace','',250),shape:'path',path:'M 0 0 L 1 1',z_index:3},
+    {...node('plate','',460),shape:'polygon',vertices:[[0,0],[1,0],[1,1]]}
+  ]);
+  assert.equal((await send('apply',vectors)).batches,1);
+  const rendered=await send('render');
+  assert.match(rendered.content,/#229988/i);
+  const withoutScope=svg=>svg.replace(/de-svg-[a-f0-9-]{36}/g,'de-svg-scope');
+  assert.ok(withoutScope((await send('render')).content)===withoutScope(rendered.content));
+  assert.doesNotMatch(rendered.content,/<image|data:image/i);
+  await p.locator('#project-undo').click();
+  await p.waitForFunction(()=>document.querySelector('#diagram').diagramEngine.Save().nodes.length===0);
+  await click('Stop');await click('Live agent');await click('Allow live edits');await p.locator('#live-toggle').waitFor();
+  assert.ok((await send('reference')).error);
   const first=await preview([node('start','Request',50),node('end','Review',340),edge('link','start','end')]);
   assert.equal((await send('apply',first)).batches,1);
   await send('fit');

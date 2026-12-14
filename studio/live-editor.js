@@ -1,5 +1,5 @@
 // A lease belongs to one operator preview in one uninterrupted turn.
-export function liveEditor({getApi,blocked,settle,fit,notice}) {
+export function liveEditor({getApi,blocked,settle,fit,notice,reference}) {
   let paused=false, turn=0, inspected=null, draft=null, count=0;
   const pause=()=>{paused=true;turn++;inspected=draft=null;notice('Your turn');};
   const resume=()=>{paused=false;turn++;inspected=draft=null;notice('Agent · inspect again');};
@@ -11,10 +11,17 @@ export function liveEditor({getApi,blocked,settle,fit,notice}) {
     if(paused)throw Error('Paused. Only the person at Studio can resume.');
     if(blocked()||Date.now()>expires)throw Error('Editor busy. Finish the current edit and inspect again.');
     const api=getApi(),call=q=>api.Operator(q);
+    if(op==='reference'){
+      const selected=reference();
+      if(!selected)throw Error('Import and select an image, then connect with image sharing enabled.');
+      const {id,name,type,content}=selected;
+      return {id,name,type,content};
+    }
+    if(op==='render')return call({operation:'export',format:'svg'}).result;
     if(op==='discover'){
       const {actions,limits,types}=call({operation:'discover'}).result;
-      return {operations:['status','discover','inspect','inspect_selection','find','preview','apply','fit','pause'],actions,limits,types:{...types,exportFormats:[]},
-        usage:'Inspect, then preview with expected = inspect.expected and actions (each with action_type). Apply with expected and preview_id. After pause wait for user resume, inspect and replan. Fit adjusts the camera.'};
+      return {operations:['status','discover','reference','render','inspect','inspect_selection','find','preview','apply','fit','pause'],actions,limits,types:{...types,exportFormats:['svg']},
+        usage:'Inspect, then preview with expected = inspect.expected and actions (each with action_type). Apply with expected and preview_id. After pause wait for user resume, inspect and replan. Fit adjusts the camera. reference reads the explicitly shared image as base64. render returns diagram-only SVG. Paths use space-separated M L C Z with coordinates from 0 to 1. Sectors use clockwise degrees from right.'};
     }
     if(op==='inspect_selection'||op==='find'||(op==='inspect'&&request.kind))return call(request);
     const {context,result}=call({operation:'inspect'});

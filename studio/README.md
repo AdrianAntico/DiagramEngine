@@ -22,6 +22,17 @@ To build the installer from a new portable folder (editor-only or verified Pytho
 
 Open a 2D project and select **Live agent → Allow live edits**. Choose **Copy session path** and give that path to a trusted local client. Studio does not start a model or send the diagram to a hosted service. The session file contains a private credential. Never paste its contents into a prompt or commit it.
 
+### Work from an image
+
+1. Open a blank project and use **File → Import reference**. Select a PNG, JPEG or WebP. With multiple files, choose the image under **Reference files**.
+2. Choose **Live agent**, confirm the filename, check **Share the selected image with the agent**, and allow edits. Sharing starts off for every connection. The credential lets the client read the approved image even after you return to Diagram view. Only share with clients you trust.
+3. Ask your agent to read `reference`, then inspect the diagram, preview and apply small batches and compare `render` with the original. The first operation returns the image as base64. The second returns a diagram-only SVG. The original stays in the project as a reference. Stop the connection to revoke further reads. This cannot recall a copy already received.
+4. Use **Fit** to view the drawing and **Save project** to keep it editable. To share only the drawing use **Export diagram**.
+
+For gauges and fine details, `add_node` accepts `shape: "sector"` with clockwise `sector_start` and `sector_sweep` in degrees and `sector_inner` as a radius fraction. For `shape: "path"`, use space-separated M, L, C and Z commands with coordinates normalized to 0–1 inside the shape. Use `vertices` for polygons, `z_index` for stacking and `style` for native paint settings. A drawn path is artwork. Use `add_connection` when a line needs to follow a moved endpoint. The agent supplies the visual interpretation.
+
+### Connect a client
+
 In PowerShell, from the portable folder, use the clipboard path to inspect the canvas.
 
 ```powershell
