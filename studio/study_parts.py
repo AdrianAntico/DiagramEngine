@@ -34,7 +34,7 @@ def outline(x,y,w,h,cap):
                      [x+w/2,y+h],[x,y+h-cap/2],[x,y+cap/2]],int)
 
 
-def shapes(rgb):
+def shapes(rgb, explore=False):
     h,w=rgb.shape[:2]
     gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY)
     edges=cv2.Canny(gray,40,95)
@@ -45,7 +45,7 @@ def shapes(rgb):
         votes=sum(k==kind and abs(u-x)+abs(v-y)+abs(i-a)+abs(j-b)<12 for k,u,v,i,j in candidates)
         if kind=='panel':
             if votes>=3:picks.append((3+min(votes,12)*.01,kind,(x,y,a,b),None))
-        elif a>=24 and votes>=3:
+        elif a>=24 and votes>=(1 if explore else 3):
             # Score a V-shaped base and two vertical sides below each diamond.
             xx=np.arange(a)
             v=np.round(np.minimum(xx,a-1-xx)*b/a).astype(int)
@@ -108,24 +108,30 @@ def shapes(rgb):
         if np.any(mask & patch):continue
         patch |= mask
         result.append((kind,box,mask))
-        if len(result)>=32:break
+        if len(result)>=(64 if explore else 32):break
     return result
 
 
-def compose(rgb, image, recipe):
-    """Separate supported foreground before tracing the remaining artwork."""
-    from local_study import actions, color, layers
-    h,w=rgb.shape[:2]
-    scale=3400/max(h,w)
+def initial(rgb):
     parts=shapes(rgb)
-    # Prefer repeated solids over incidental highlights on their faces.
     if sum(k=='prism' for k,_,_ in parts)>=3:
         parts=[p for p in parts if p[0]=='prism']
     if any(k=='panel' for k,_,_ in parts):
         parts=[p for p in parts if p[0]=='panel'][:18]
-    parts=parts[:20]
+    return parts[:20]
+
+
+def compose(rgb, image, recipe, vision=None):
+    """Separate supported foreground before tracing the remaining artwork."""
+    from local_study import actions, color, layers
+    h,w=rgb.shape[:2]
+    scale=3400/max(h,w)
+    parts=initial(rgb)
     lines=links(rgb,parts)
     text=words(rgb)
+    if vision is not None:
+        from study_vision import supplement
+        supplement(rgb,parts,lines,text,vision)
     cut=np.zeros((h,w),np.uint8)
     for _,(x,y,a,b),mask in parts:
         cut[y:y+b,x:x+a]|=mask
@@ -160,8 +166,9 @@ def compose(rgb, image, recipe):
         name=f'{kind}-{index+1}'
         pixels=rgb[y:y+b,x:x+a]
         local_scale=scale
-        if max(a,b)>290:
-            ratio=290/max(a,b)
+        limit=305 if recipe.get("palette_scale",1)>1 else 290
+        if max(a,b)>limit:
+            ratio=limit/max(a,b)
             pixels=cv2.resize(pixels,None,fx=ratio,fy=ratio,interpolation=cv2.INTER_AREA)
             mask=cv2.resize(mask,pixels.shape[1::-1],interpolation=cv2.INTER_NEAREST)
             local_scale=scale/ratio
@@ -175,12 +182,15 @@ def compose(rgb, image, recipe):
             continue
         cv2.setRNGSeed(42)
         k=14 if a*b>5000 else 7
+        if recipe.get('palette_scale',1)>1 and max(a,b)<=290:
+            k=min(20,k*2)
         _,ix,palette=cv2.kmeans(pixels[mask>0].astype('float32'),k,None,
             (cv2.TERM_CRITERIA_EPS|cv2.TERM_CRITERIA_MAX_ITER,15,.3),1,cv2.KMEANS_PP_CENTERS)
         zones=np.full(mask.shape,-1)
         zones[mask>0]=ix.ravel()
         for j in np.argsort(-np.bincount(ix.ravel(),minlength=k)):
-            for obj in layers(zones==j,np.array([x,y])*scale/local_scale,local_scale,color(palette[j]),.55):
+            epsilon=.25 if recipe.get("palette_scale",1)>1 and max(a,b)<=290 else .55
+            for obj in layers(zones==j,np.array([x,y])*scale/local_scale,local_scale,color(palette[j]),epsilon):
                 child=f'{name}-ink-{len(record["children"])}'
                 record['children'].append(child)
                 front.append(dict(action_type='add_node',id=child,label='',z_index=100+len(record['children']),**obj))
@@ -205,7 +215,7 @@ def compose(rgb, image, recipe):
     return background,front,dict(parts=records,words=labels,links=edges),back
 
 
-def links(rgb, parts):
+def links(rgb, parts, relaxed=False):
     """Only promote short, straight strokes between distinct aligned boundaries."""
     gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY).astype(float)
     h,w=gray.shape
@@ -229,7 +239,7 @@ def links(rgb, parts):
                 patch=field[mid-5:mid+6,start:end]
                 contrast=patch-np.median(patch[[0,1,-2,-1]],axis=0)
                 strength=np.max(np.mean(contrast[3:8]>17,axis=1))
-                if strength>=.78:
+                if strength>=(.60 if relaxed else .78):
                     lines.append((i,j,vertical,start,end,mid))
     return lines
 

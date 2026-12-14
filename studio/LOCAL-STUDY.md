@@ -12,6 +12,12 @@ In Standard mode, check **Detect movable groups, text and straight links** or ad
 
 This experimental pass uses edges, geometric repetition and Windows font outlines. It looks for boxed panels, projected blocks, discs and bright junctions. It promotes isolated high-contrast words and short straight connections only. Check spelling and endpoints before relying on them. A line can be decoration. No direction is inferred. Occluded artwork cannot be recovered, so moving a group can expose a flat patch. Use ordinary Standard mode when preserving the illustration matters more.
 
+### Local object recognition
+
+Choose **Local object recognition · Ollama** or run the command below with `--mode vision`. Start Ollama with `llava:latest` installed locally. This option keeps the CPU groups and examines additional component crops, up to 32 lettering crops and short horizontal strokes. It uses only the loopback Ollama service. The results folder contains local crops and responses under `cache/`. Treat them as private. Use a new output folder after changing models.
+
+Find an ID in the results index, click the diagram canvas, press Ctrl+F and select the exact group ID. A result ending in `-ink-0` is just one of its paths. Select a word node to edit a label. Check the original spelling even when a label looks plausible. A connection is a proposed undirected line, never evidence of process flow. Straight links can miss the original stroke because Studio uses default ports. Compare the saved render with the original before accepting changes.
+
 ## Command line
 
 This optional Windows client uses Studio's live editing interface. By default it draws editable color contours. A server or a dial can span many paths. Lettering becomes outlines. Use the original as a reference for any labels you need to retype.

@@ -3,7 +3,7 @@ import {join} from 'node:path';
 
 export function launchStudy(python, directory, profile, folder, options, signal) {
   const {mode, labelsOnly, digest, cloud} = options;
-  if(!['standard','ollama','cloud'].includes(mode)||!/^[a-f0-9]{64}$/.test(digest))
+  if(!['standard','ollama','cloud','vision'].includes(mode)||!/^[a-f0-9]{64}$/.test(digest))
     throw Error('Invalid reconstruction request.');
   if(mode==='cloud' && (cloud?.consent!==true || !cloud.key || !cloud.endpoint))
     throw Error('Confirm image sharing and supply the endpoint and key.');

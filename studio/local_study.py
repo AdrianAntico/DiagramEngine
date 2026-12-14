@@ -94,14 +94,15 @@ def trace(image, recipe, previous=None):
         pixels = tile[use].astype("float32")
         if not len(pixels):
             continue
-        k = min(len(pixels), 8 if repair else (16 if priority else 12))
+        k = min(len(pixels), 8 if repair else (16 if priority else 12) * recipe.get("palette_scale",1))
         cv2.setRNGSeed(42)
         _, labels, palette = cv2.kmeans(pixels.reshape(-1,3), k, None,
             (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 15, .3), 1, cv2.KMEANS_PP_CENTERS)
         mask = np.full(use.shape, -1)
         mask[use] = labels.ravel()
         for j in np.argsort(-np.bincount(labels.ravel(), minlength=k)):
-            for node in layers(mask==j, origin, scale, color(palette[j].round()), .31 if repair else .55):
+            precision=.22 if recipe.get("palette_scale",1)>1 else (.31 if repair else .55)
+            for node in layers(mask==j, origin, scale, color(palette[j].round()), precision):
                 yield f"{'detail' if repair else 'area'}-{i+1}", node
 
 
@@ -284,14 +285,18 @@ def study(session, folder, mode="standard", cloud=None, labels_only=False, deskt
         raise ValueError("Use an aspect ratio between 1:10 and 10:1.")
     image = cv2.resize(source, None, fx=480/max(source.shape), fy=480/max(source.shape),
                        interpolation=cv2.INTER_AREA)[:,:,::-1]
-    if parts and mode != "standard":
-        raise ValueError("Component recognition uses Standard mode only.")
+    if mode=="vision" and (labels_only or cloud):
+        raise ValueError("Local component recognition does not accept cloud or region settings.")
+    parts=parts or mode=="vision"
+    if parts and mode not in ("standard","vision"):
+        raise ValueError("Select Standard or local component recognition.")
     if parts and max(source.shape)>2048:
         raise ValueError("Resize the longest side to 2048 pixels or less for component recognition.")
-    recipe = choose(data, image, folder, mode, cloud, labels_only, desktop)
+    recipe = choose(data, image, folder, "standard" if mode=="vision" else mode, cloud, labels_only, desktop)
     if parts:
+        recipe["palette_scale"]=2
         from study_parts import compose
-        background, foreground, objects, field = compose(source[:,:,::-1], image, recipe)
+        background, foreground, objects, field = compose(source[:,:,::-1], image, recipe,folder/"cache" if mode=="vision" else None)
         (folder/"objects.json").write_text(json.dumps(objects,indent=2))
     regions = [dict(region=i+1, suggested_name=recipe.get("names", [None]*9)[i],
                     extra_detail=i in recipe["priority"], paths=[]) for i in range(9)]
@@ -338,7 +343,7 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--parts", action="store_true", help="Extract editable groups, captions and line candidates")
-    parser.add_argument("--mode", choices=["standard", "ollama", "cloud"], default="standard")
+    parser.add_argument("--mode", choices=["standard", "ollama", "cloud", "vision"], default="standard")
     parser.add_argument("--profile", type=Path, help="Cloud JSON profile, no credentials")
     parser.add_argument("--labels-only", action="store_true", help="Keep CPU geometry with AI region descriptions")
     args = parser.parse_args()

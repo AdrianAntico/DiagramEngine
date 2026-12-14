@@ -84,11 +84,12 @@ const traceDialog=byId('trace-dialog'),traceMode=byId('trace-mode');
 function traceSettings(){
   const mode=traceMode.value;
   byId('trace-hint').textContent={
+    vision:'Local LLaVA checks extra components, text and line candidates. Experimental. Up to 2048 px. Review all edits.',
     standard:'Trace color boundaries offline. No model, API key or GPU required.',
     ollama:'Local LLaVA and Qwen 2.5 Coder 14B suggest region names and extra detail.',
     cloud:'The provider receives the full file and a planning prompt. Do not send confidential images.'
   }[mode];
-  byId('trace-labels-row').hidden=mode==='standard';
+  byId('trace-labels-row').hidden=['standard','vision'].includes(mode);
   byId('trace-parts-row').hidden=mode!=='standard';
   byId('trace-cloud').hidden=byId('trace-cloud').disabled=mode!=='cloud';
   byId('trace-consent').checked=false;
@@ -118,7 +119,7 @@ traceDialog.onclose=async()=>{
     const cloud=mode==='cloud'?{endpoint:byId('trace-url').value,model:byId('trace-model').value,
       estimated_usd:byId('trace-cost').valueAsNumber,consent:byId('trace-consent').checked,key}:null;
     notice('Tracing · keep the canvas idle');
-    const folder=await window.studio.traceImage({mode,digest,cloud,parts:mode==='standard'&&byId('trace-parts').checked,labelsOnly:mode!=='standard'&&byId('trace-labels').checked});
+    const folder=await window.studio.traceImage({mode,digest,cloud,parts:mode==='standard'&&byId('trace-parts').checked,labelsOnly:['ollama','cloud'].includes(mode)&&byId('trace-labels').checked});
     if(target===live){
       notice(folder?'Drawing ready · save project':'Tracing cancelled');
       if(folder)status('Path index and renders saved in '+folder);
