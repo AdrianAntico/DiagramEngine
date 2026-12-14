@@ -1,6 +1,6 @@
 # Original visual references
 
-For the four style studies, the board was supplied by the user with the DiagramEngine visual-fidelity brief. The individual files are lossless crops of the board. No isolated source images or original creator attribution were supplied. These files are comparison inputs only.
+Adrian Antico generated the [reference board](reference-board.png) with ChatGPT for DiagramEngine’s four visual style studies. The four images below are lossless crops of that board. They serve as design targets. The [gallery](../GALLERY.md) shows diagrams rendered by DiagramEngine itself.
 
 Board SHA-256: `9494efb104f9fdee694148e781a120671778d2433ed5aa4bf3b036afa98e7578`
 
@@ -15,4 +15,6 @@ Board SHA-256: `9494efb104f9fdee694148e781a120671778d2433ed5aa4bf3b036afa98e7578
 
 ## Enterprise AI reconstruction reference
 
-The user separately supplied the [Enterprise AI Platform Architecture image](enterprise-ai-reference.png), described as a ChatGPT diagram. The file is retained unchanged, SHA-256 `99018ad889c127815f4acbbd7ec1c0cdd1b1e520b90c481ea7be73ba8197c4e4`. No independent original-creator attribution was supplied. It is a reconstruction target, not a claim that DiagramEngine produced the raster or measured its illustrative KPI values.
+Adrian Antico also generated the [Enterprise AI Platform Architecture image](enterprise-ai-reference.png) with ChatGPT. DiagramEngine uses this image to test reconstruction. The KPI values in the image are illustrative.
+
+Original image SHA-256: `99018ad889c127815f4acbbd7ec1c0cdd1b1e520b90c481ea7be73ba8197c4e4`
