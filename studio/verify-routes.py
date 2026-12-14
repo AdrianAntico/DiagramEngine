@@ -98,3 +98,23 @@ cv2.rectangle(rgb,(320,40),(419,99),ink,2)
 parts[1]=('panel',(297,39,124,63),np.ones((63,124),np.uint8))
 panels(rgb,parts)
 assert abs(parts[1][1][0]-320)<5
+
+# A soft rim belongs to the moving panel, not to the paper. Exercise
+# an actual composition so relative port bounds and child paths agree.
+from study_parts import compose
+from local_study import standard
+rgb=np.full((300,900,3),12,np.uint8)
+for x in (90,560):
+    cv2.rectangle(rgb,(x-5,95),(x+205,185),(40,55,68),-1)
+    cv2.rectangle(rgb,(x,100),(x+200,180),(20,33,60),-1)
+    cv2.rectangle(rgb,(x,100),(x+200,180),(160,220,240),2)
+cv2.arrowedLine(rgb,(292,140),(559,140),(180,230,255),2,tipLength=.05)
+small=cv2.resize(rgb,(480,160))
+base,ops,objects,paper=compose(rgb,small,dict(standard(small),palette_scale=2))
+assert len(objects['links'])==1 and paper.shape==rgb.shape
+assert np.max(paper[96:99,110:270])<25
+for part in objects['parts']:
+    group=next(op for op in ops if op.get('id')==part['id'] and op['action_type']=='group')
+    assert group['bounds']['width']==part['box'][2]*(3400/900)
+    assert min(op['y'] for op in ops if op.get('id') in group['ids'])<group['bounds']['y']
+print('PASS native paper, movable glow and unchanged ports')

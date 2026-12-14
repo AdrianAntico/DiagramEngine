@@ -178,7 +178,13 @@ def compose(rgb, image, recipe, vision=None):
                            owner=owner,color=color(foreground)))
     cleared=restore(rgb,ink)
     clean=clear_halos(cleared,cut,parts,restore)
-    back=cv2.resize(clean,image.shape[1::-1],interpolation=cv2.INTER_AREA)
+    # Use a native-resolution vector pass for sparse paper: captions and
+    # lane dividers can be thinner than a single preview pixel.
+    sparse=bool(traced) and max(rgb.shape)<=1600 and (np.abs(clean-np.median(clean[::6,::6],axis=(0,1))).max(2)<25).mean()>.90
+    if sparse:
+        back=clean
+    else:
+        back=cv2.resize(clean,image.shape[1::-1],interpolation=cv2.INTER_AREA)
     background=actions(back,recipe)
     for n in background:n['z_index']-=900
     front=[]
@@ -191,9 +197,34 @@ def compose(rgb, image, recipe, vision=None):
     records=[]
     for index,(kind,(x,y,a,b),mask) in enumerate(parts):
         name=f'{kind}-{index+1}'
-        pixels=cleared[y:y+b,x:x+a]
+        left,top=x,y
+        if sparse and kind=='panel' and max(a,b)<=360:
+            # Carry the outline and soft falloff with the group. Keep the
+            # original measured bounds for ports, excluding the outer glow.
+            pad=min(11,max(4,round(min(a,b)*.13)))
+            left,top=max(0,x-pad),max(0,y-pad)
+            right,bottom=min(w,x+a+pad),min(h,y+b+pad)
+            region=np.s_[top:bottom,left:right]
+            mask=(np.abs(cleared[region].astype('int16')-clean[region]).max(2)>4).astype('uint8')
+            mask[y-top:y+b-top,x-left:x+a-left]=1
+            for route in traced:
+                if index not in route[:2]:continue
+                src=index==route[0]
+                anchor=route[2 if src else 3]
+                side=anchor['side']
+                horizontal=side in ('left','right')
+                at=round(anchor['offset']*(b if horizontal else a))
+                extent=5 if src else 13
+                block=mask if horizontal else mask.T
+                origin=y-top if horizontal else x-left
+                edge=x-left if horizontal else y-top
+                row=slice(max(0,origin+at-extent),origin+at+extent+1)
+                if side in ('left','top'):block[row,:edge]=0
+                else:block[row,edge+(a if horizontal else b):]=0
+        pixels=cleared[top:top+mask.shape[0],left:left+mask.shape[1]]
         local_scale=scale
         limit=305 if recipe.get("palette_scale",1)>1 else 290
+        if sparse:limit=390
         if max(a,b)>limit:
             ratio=limit/max(a,b)
             pixels=cv2.resize(pixels,None,fx=ratio,fy=ratio,interpolation=cv2.INTER_AREA)
@@ -216,8 +247,8 @@ def compose(rgb, image, recipe, vision=None):
         zones=np.full(mask.shape,-1)
         zones[mask>0]=ix.ravel()
         for j in np.argsort(-np.bincount(ix.ravel(),minlength=k)):
-            epsilon=.25 if recipe.get("palette_scale",1)>1 and max(a,b)<=290 else .55
-            for obj in layers(zones==j,np.array([x,y])*scale/local_scale,local_scale,color(palette[j]),epsilon):
+            epsilon=.18 if sparse else .25 if recipe.get("palette_scale",1)>1 and max(a,b)<=290 else .55
+            for obj in layers(zones==j,np.array([left,top])*scale/local_scale,local_scale,color(palette[j]),epsilon):
                 child=f'{name}-ink-{len(record["children"])}'
                 record['children'].append(child)
                 front.append(dict(action_type='add_node',id=child,label='',z_index=100+len(record['children']),**obj))

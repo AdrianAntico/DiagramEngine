@@ -316,7 +316,12 @@ def clear_halos(rgb,cut,parts,restore):
     paper=near & (delta<75)
     for size in ((60,1),(1,60)):
         frame=cv2.morphologyEx((delta>38).astype('uint8'),cv2.MORPH_OPEN,np.ones(size,np.uint8))
-        paper[frame>0]=False
+        # A long edge parallel to a removed box may itself be its halo.
+        # Preserve only rules which continue beyond the removal area.
+        border=np.zeros_like(cut)
+        for _,(x,y,a,b),_ in parts:
+            cv2.rectangle(border,(x,y),(x+a-1,y+b-1),1,16)
+        paper[(frame>0)&(border==0)]=False
     repair=erased|paper
     if bg.mean()>128:
         valid=((delta<25)&~repair).astype('float32')

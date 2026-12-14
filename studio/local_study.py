@@ -305,6 +305,8 @@ def study(session, folder, mode="standard", cloud=None, labels_only=False, deskt
         from study_parts import compose
         background, foreground, objects, field = compose(source[:,:,::-1], image, recipe,folder/"cache" if mode=="vision" else None)
         (folder/"objects.json").write_text(json.dumps(objects,indent=2))
+        if field.shape!=image.shape:
+            image=source[:,:,::-1]
     regions = [dict(region=i+1, suggested_name=recipe.get("names", [None]*9)[i],
                     extra_detail=i in recipe["priority"], paths=[]) for i in range(9)]
     result = {}
