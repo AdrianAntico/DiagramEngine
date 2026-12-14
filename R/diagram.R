@@ -671,7 +671,7 @@ Export <- function(document,path,format=NULL,mode="author",node="node",timeout=6
    .de_fail("Scene3D sheet export fits each view to the page. Slide frame options apply to native diagrams")
   if(format=="html"){
    raw <- .de_kernel(list(operation="compileScene3D",scene=d),node,timeout)
-   writeLines(enc2utf8(raw),path,useBytes=TRUE)
+   writeBin(charToRaw(enc2utf8(raw)),path)
    return(invisible(path))
   }
   if(!format %in% c("svg","pdf","pptx")).de_fail("Scene3D exports html, svg, pdf or pptx")

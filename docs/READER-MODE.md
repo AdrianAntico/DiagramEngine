@@ -1,4 +1,4 @@
-# Reader mode ? public DiagramEngine 5.1 contract
+# Reader mode
 
 Python and R use the same explicit configuration:
 
@@ -31,9 +31,3 @@ Reader supports zoom, pan, Fit/Home, typed selection, literal label tooltips and
 Explicit host `Update(patch, expectedRevision)`, `Open(value)` and `Select(nodes, edges)` remain available in reader mode for report bindings/restoration. Update preserves instances and unaffected records; stale revisions refuse. Theme changes use existing ThemeParams and explicit per-object styling keeps priority. Reader rejects Layout, FitLabels, FitContainers, SeparateCaptions, Rename, Paste, Group, Ungroup, Align, Undo and Redo until the host explicitly chooses author mode.
 
 Mode is neither authentication nor a security sandbox. The embedding application owns authorization and access to the component handle. A user with trusted script access can invoke host APIs or switch modes. Untrusted executable HTML/JavaScript must not be accepted as data. No automatic author-switch button is exposed in reader UI.
-
-## ReportIntelligence integration guidance
-
-The host adapter should pass `{mode:"reader"}` as the third mount argument and call `component.Mode(...)` when its authorized report presentation changes. No DiagramEngine DOM selectors, CSS rewriting, full remount, or mutation of EditorParams is required. Keep report design mapping, targeted diagram_label bindings and native print export through their existing public interfaces. `component.Export("svg")` remains the native static print route and uses per-export identifier scopes. `component.Export("html")` preserves the current mode. Native JSON/code exports preserve model state only.
-
-Latest accessible ReportIntelligence is tested separately in the 5.1 qualification report. Its current adapter may still default to author mode until its owner adopts this contract; successful public seam testing must not be presented as a shipped host-side mode integration. ReportIntelligence production code is not modified in this milestone.

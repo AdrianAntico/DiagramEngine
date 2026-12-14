@@ -23,12 +23,12 @@ if (!nzchar(rscript_bin)) {
   if (!file.exists(rscript_bin)) rscript_bin <- file.path(R.home("bin"), "Rscript")
 }
 run_py <- function(script_path, dest) {
-  if (nzchar(py)) status <- system2(py, c(shQuote(script_path), shQuote(dest)))
-  else status <- system2("py", c("-3", shQuote(script_path), shQuote(dest)))
+  if (nzchar(py)) status <- system2(py, c(shQuote(script_path), shQuote(dest), "--compile"))
+  else status <- system2("py", c("-3", shQuote(script_path), shQuote(dest), "--compile"))
   if (!identical(as.integer(status), 0L)) stop(paste("Python example failed:", script_path), call. = FALSE)
 }
 run_r <- function(script_path, dest) {
-  status <- system2(rscript_bin, c("--vanilla", shQuote(script_path), shQuote(dest)))
+  status <- system2(rscript_bin, c("--vanilla", shQuote(script_path), shQuote(dest), "--compile"))
   if (!identical(as.integer(status), 0L)) stop(paste("R example failed:", script_path), call. = FALSE)
 }
 
@@ -38,6 +38,9 @@ for (name in c("fourbar", "single", "ls1")) {
   fix <- file.path(root, "tests", "fixtures", "scene3d", paste0(name, ".scene3d.json"))
   run_py(file.path(root, "examples", paste0("scene3d-", name, ".py")), py_out)
   run_r(file.path(root, "examples", paste0("scene3d-", name, ".R")), r_out)
+  html <- function(path) sub("[.]scene3d[.]json$", ".html", path)
+  if (!same_bytes(html(py_out), html(r_out)))
+    stop(paste(name, "compiled R and Python HTML differ"), call. = FALSE)
   if (!same_bytes(py_out, r_out) || !same_bytes(py_out, fix))
     stop(paste(name, "R and Python Save are not byte-identical to the fixture"), call. = FALSE)
   cat("PASS", name, "R and Python Save match the fixture\n")

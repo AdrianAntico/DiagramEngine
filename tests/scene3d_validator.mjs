@@ -82,7 +82,6 @@ export async function launchChromium(options = {}) {
   const candidates = [
     process.env.DIAGRAMENGINE_PLAYWRIGHT,
     'playwright',
-    'C:\\Users\\Bizon\\AppData\\Roaming\\Python\\Python312\\site-packages\\playwright\\driver\\package',
   ].filter(Boolean);
   let playwright;
   let last;

@@ -1,0 +1,50 @@
+name: Verify release candidate
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  installed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: Verify shared assets
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code -- inst/assets python/diagramengine/assets
+          node tests/scene3d_validator.mjs
+      - name: Build and install Python
+        run: |
+          python -m pip install build twine pytest python-pptx polars -r tools/requirements-docs.txt
+          python -m build --outdir "$RUNNER_TEMP/dist"
+          python -m twine check --strict "$RUNNER_TEMP"/dist/*
+          python -m pip install "$RUNNER_TEMP"/dist/*.whl
+          python -m pytest tests/test_native.py tests/test_bpmn.py
+      - name: Build and check R
+        run: |
+          Rscript -e 'install.packages(c("jsonlite","htmltools","data.table","zip"))'
+          export DIAGRAMENGINE_PYTHON="$(which python)"
+          cd "$RUNNER_TEMP"
+          R CMD build --no-manual "$GITHUB_WORKSPACE"
+          R CMD check --no-manual DiagramEngine_*.tar.gz
+          grep -Fx 'Status: OK' DiagramEngine.Rcheck/00check.log
+          cd "$GITHUB_WORKSPACE"
+          python tools/check_distribution.py "$RUNNER_TEMP"/dist/*.whl "$RUNNER_TEMP"/dist/*.tar.gz "$RUNNER_TEMP"/DiagramEngine_*.tar.gz
+      - name: Build and check documentation
+        run: |
+          python tools/verify_docs.py
+          python tools/build_site.py "$RUNNER_TEMP/site"
+          python tools/check_site.py "$RUNNER_TEMP/site"

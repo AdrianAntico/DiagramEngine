@@ -28,3 +28,16 @@ python tools/check_distribution.py "$OUT"/*.whl "$OUT"/diagramengine-*.tar.gz "$
 ```
 
 The archive check compares both hosts’ shipped assets and notices to the checkout. Use the same revision for all three archives. Keep test assertions intact and include a regression test for any behavior change.
+
+## Preview the documentation
+
+Use Node.js 18+ and an installed wheel with the slides extra. Run the following from the checkout, with a new output directory. The build executes the example scripts and embeds their actual readers. Open `index.html` in the result.
+
+```sh
+python -m pip install -r tools/requirements-docs.txt
+python tools/verify_docs.py
+python tools/build_site.py "$OUT/site"
+python tools/check_site.py "$OUT/site"
+```
+
+The manual verification workflow builds both packages and the documentation. It does not publish artifacts or run on a push.

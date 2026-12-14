@@ -1,0 +1,32 @@
+"""Verify the local site, including links to scripts and every live reader."""
+from pathlib import Path
+import sys
+from urllib.parse import unquote, urlsplit
+from bs4 import BeautifulSoup
+
+root = Path(sys.argv[1]).resolve(strict=True)
+pages = {file: BeautifulSoup(file.read_text("utf8"), "html.parser")
+         for file in root.glob("*.html") if file.name != "404.html"}
+errors = []
+checked = 0
+for page, doc in pages.items():
+    for tag in doc.select("[href], [src]"):
+        url = urlsplit(tag.get("href") or tag.get("src") or "")
+        if url.scheme or url.netloc:
+            continue
+        dest = (page.parent / unquote(url.path)).resolve() if url.path else page
+        if dest.is_dir():
+            dest /= "index.html"
+        checked += 1
+        if not dest.is_relative_to(root) or not dest.is_file():
+            errors.append((page.name, str(dest)))
+        elif url.fragment and dest in pages and not pages[dest].find(id=unquote(url.fragment)):
+            errors.append((page.name, url.fragment))
+for name, count in {"index":1, "gallery":8, "scene":1, "slides":0, "reader":0, "api":0, "license":0}.items():
+    doc = pages[root / (name + ".html")]
+    frames = {frame["src"] for frame in doc.select("iframe[title]")}
+    if len(frames) != count or any((root / src).stat().st_size < 10000 for src in frames):
+        errors.append((name, frames))
+if errors:
+    raise SystemExit(str(errors))
+print(f"{len(pages)} pages, {checked} local references, 10 live embeds, no broken targets")

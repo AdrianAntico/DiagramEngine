@@ -1,10 +1,7 @@
-"""Single-cylinder four-stroke, built with the Python constructors (exercises the constructors fourbar does not).
-python3 examples/single.py <out.json>   (examples/single.R must write byte-identical JSON)"""
+"""Build a Scene3D record. Run python examples/scene3d-single.py single.scene3d.json --compile."""
 import sys
 from pathlib import Path
 from diagramengine import *
-ROOT = Path(__file__).resolve().parents[1]
-DEST = ROOT / "tests" / "fixtures" / "scene3d" / "single.scene3d.json"
 
 up = Scene3DTransformParams(rotate_deg=[-90, 0, 0])
 parts = [
@@ -52,8 +49,15 @@ scene = Scene3D(
     floor=Scene3DFloor(grid=20))
 
 if __name__ == "__main__":
-    DEST.parent.mkdir(parents=True, exist_ok=True)
-    target = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else DEST
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", nargs="?", type=Path, default=Path("single.scene3d.json"))
+    parser.add_argument("--compile", action="store_true", help="Write an offline HTML view beside the JSON")
+    args = parser.parse_args()
+    target = args.output
+    if target.suffix.lower() != ".json":
+        parser.error("Use a JSON output path, for example engine.scene3d.json")
+    target.parent.mkdir(parents=True, exist_ok=True)
     Save(scene, target)
-    if "--compile" in sys.argv:
-        Export(scene, Path(str(target).replace(".scene3d.json", ".html")))
+    if args.compile:
+        Export(scene, target.with_name(target.stem.removesuffix(".scene3d") + ".html"))

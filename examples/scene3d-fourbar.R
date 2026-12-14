@@ -1,9 +1,8 @@
-# fourbar scene3d example. Save writes tests/fixtures/scene3d/fourbar.scene3d.json.
+# Write to the current directory or specify an output JSON path.
 args <- commandArgs(trailingOnly = TRUE)
-cmd <- commandArgs(trailingOnly = FALSE)
-script <- sub("^--file=", "", cmd[grep("^--file=", cmd)])
-root <- normalizePath(file.path(dirname(script), ".."))
-dest <- if (length(args)) args[[1]] else file.path(root, "tests", "fixtures", "scene3d", "fourbar.scene3d.json")
+paths <- args[args != "--compile"]
+dest <- if (length(paths)) paths[[1]] else "fourbar.scene3d.json"
+if (length(paths) > 1L || !grepl("[.]json$", dest, ignore.case = TRUE)) stop("Supply one JSON output path, for example engine.scene3d.json")
 library(DiagramEngine)
 
 ss <- list(Scene3DDrillSection("schematic"))
@@ -56,3 +55,4 @@ scene <- Scene3D(
   floor = Scene3DFloor(show = TRUE))
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
 Save(scene, dest)
+if ("--compile" %in% args) Export(scene, sub("([.]scene3d)?[.]json$", ".html", dest, ignore.case = TRUE))
