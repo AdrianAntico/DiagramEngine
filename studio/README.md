@@ -24,6 +24,8 @@ Open a 2D project and select **Live agent → Allow live edits**. Choose **Copy 
 
 ### Work from an image
 
+For a local vector reconstruction, use the [Ollama study client](LOCAL-STUDY.md) with a blank project.
+
 1. Open a blank project and use **File → Import reference**. Select a PNG, JPEG or WebP. With multiple files, choose the image under **Reference files**.
 2. Choose **Live agent**, confirm the filename, check **Share the selected image with the agent**, and allow edits. Sharing starts off for every connection. The credential lets the client read the approved image even after you return to Diagram view. Only share with clients you trust.
 3. Ask your agent to read `reference`, then inspect the diagram, preview and apply small batches and compare `render` with the original. The first operation returns the image as base64. The second returns a diagram-only SVG. The original stays in the project as a reference. Stop the connection to revoke further reads. This cannot recall a copy already received.
