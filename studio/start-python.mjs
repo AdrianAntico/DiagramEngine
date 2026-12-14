@@ -4,7 +4,7 @@ import {lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from 
 import {tmpdir} from "node:os";
 import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 
-const extras = "agent,compose,kubernetes,preview,python-project,reconstruction,slides,workflows";
+const extras = "agent,compose,kubernetes,preview,python-project,reconstruction,slides,studio-trace,workflows";
 const timeout = 240_000;
 const healthTimeout = 30_000;
 const missing = async (path, read) => {
@@ -129,7 +129,7 @@ for extra in sys.argv[2].split(","):
         installed_version = version(requirement.name)
         if not requirement.specifier.contains(installed_version, prereleases=True):
             raise ValueError(f"The Studio tools need {requirement}; found {installed_version}")
-for module in ("mcp", "numpy", "PIL.Image", "playwright.sync_api", "pptx", "yaml"):
+for module in ("cv2", "mcp", "numpy", "PIL.Image", "playwright.sync_api", "pptx", "yaml"):
     import_module(module)
 root = checkout / "inst" / "assets"
 for name in ("runtime.js", "style.css", "schema.json", "kernel.mjs"):
@@ -161,7 +161,7 @@ export async function selectPython(root, {editorOnly = false} = {}) {
     const cause = isAbsolute(override) ? toolingProblem(override, root) : "Use the full interpreter path";
     if (cause) {
       throw Error("The configured DIAGRAMENGINE_PYTHON could not load the Studio tools. " + cause + ". " +
-        "Install this checkout with its agent, compose, kubernetes, preview, python-project, reconstruction, slides and workflows extras " +
+        "Install this checkout with its agent, compose, kubernetes, preview, python-project, reconstruction, slides, studio-trace and workflows extras " +
         "in that environment, unset the override for managed setup, or use --editor-only.");
     }
     return {path: override, managed: false};

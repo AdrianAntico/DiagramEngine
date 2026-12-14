@@ -1,4 +1,6 @@
 import {liveBridge} from "./live-bridge.mjs";
+import {resolveInterpreter} from "./runner.mjs";
+import {launchStudy} from "./launch-study.mjs";
 import {app, shell, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme} from "electron";
 import {join, basename, dirname, extname, isAbsolute, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -897,10 +899,24 @@ app.whenReady().then(async () => {
     title: "Diagram Studio", backgroundColor: "#edf3f8",
     webPreferences: {preload: join(directory, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false}});
   let stopLive, liveReply;
+  let studyJob;
+  request("traceImage",async options=>{
+    if(!stopLive||studyJob)throw Error("Connect one shared image before tracing.");
+    const current=stopLive;
+    const job=new AbortController();
+    studyJob=job;
+    try{
+      const location=await dialog.showOpenDialog(window,{title:"Save reconstruction evidence in a new subfolder",properties:["openDirectory","createDirectory"]});
+      if(location.canceled||current!==stopLive)return null;
+      const output=join(location.filePaths[0],"Studio-"+randomUUID());
+      await launchStudy(resolveInterpreter("python"),directory,app.getPath("userData"),output,options,job.signal);
+      return output;
+    }finally{studyJob=null;}
+  },false);
   request("copyLivePath",()=>{if(stopLive)clipboard.writeText(join(app.getPath("userData"),"live-session.json"));});
   request("liveResult",(id,result)=>liveReply?.(id,result),false);
   request("liveAccess",async enabled=>{
-    if(stopLive){await stopLive();stopLive=null;}
+    if(stopLive){studyJob?.abort();await stopLive();stopLive=null;}
     if(!enabled)return;
     const folder=app.getPath("userData");
     const generation=randomUUID();
@@ -915,7 +931,7 @@ app.whenReady().then(async () => {
     }));
     return {sessionFile:join(folder,"live-session.json"),generation};
   });
-  window.once("closed",()=>void stopLive?.());
+  window.once("closed",()=>{studyJob?.abort();void stopLive?.();});
   window.webContents.setWindowOpenHandler(() => ({action: "deny"}));
   window.webContents.on("will-navigate", event => event.preventDefault());
   window.webContents.on("will-frame-navigate", event => event.preventDefault());

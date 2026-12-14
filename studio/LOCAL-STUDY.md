@@ -1,13 +1,21 @@
 # Trace a shared image in Studio
 
+## Desktop
+
+Start the Windows app using [the checkout launcher](README.md#start-from-a-windows-checkout) or the full portable build with Edge installed. From a new blank project, choose **File → Import reference**, return to **Diagram**, then choose **Live agent → Share the selected image with the agent → Allow live edits**. Click **Reconstruct image** in the footer. Select a mode, choose a parent folder for the results and keep the canvas idle until **Drawing ready** appears. Select **Stop** and save the project. A stop during tracing can leave partial edits.
+
+Standard is offline. Local AI requires both models below. Cloud AI uses the endpoint, model, estimated price and one-time key you enter in the dialog. The key goes to the client through a process pipe. The provider sees the entire shared image after confirmation. Only simulated cloud responses have been tested. The standalone Assistant is separate.
+
+## Command line
+
 This optional Windows client uses Studio's live editing interface. It draws editable color contours, not a diagram of inferred relationships. A server or a dial can span many paths. Lettering becomes outlines. Use the original as a reference for any labels you need to retype.
 
-Use a Python 3.12 environment with Edge installed. Run these commands from the repository root. Both models must already be installed locally and visible in `ollama list`.
+Use a Python 3.12 environment with Edge installed. Run these commands from the repository root. Standard mode uses the CPU with no model server or account.
 
 ```powershell
 python -m pip install numpy opencv-python playwright
 python studio/verify-local-study.py
-ollama list
+python studio/verify-study-modes.py
 ```
 
 1. Open a new blank 2D project. Choose **File → Import reference** and select one image.
@@ -20,6 +28,20 @@ python studio/local_study.py (Get-Clipboard) "$HOME/Documents/Study-01"
 
 4. When the client finishes, stop the live session and save the project. Open the output folder to compare `base.png` and `refined.png`. The paired SVGs contain no source raster. The project retains the imported reference separately.
 
-The client calls local Ollama at 127.0.0.1. LLaVA describes the scene and Qwen 2.5 Coder 14B prioritizes three of nine regions. The description can be inaccurate. Only region priorities affect drawing. The client quantizes the image at 480 pixels on its longest side and traces color boundaries. It compares Studio's SVG render against the resized original and overlays corrections on high-error regions. Lower mean absolute RGB error in scores.json means closer color, not more accurate labels.
+Open `index.html` to select one of nine regions and find the path IDs it contains. Standard mode gives more colors to the three regions with the most edge detail. The client traces at 480 pixels on the longest side, compares Studio's SVG render to the resized input and corrects high-error regions. Lower mean absolute RGB error in scores.json means closer color, not more accurate labels.
+
+## Optional region suggestions
+
+Append one of these options to the command. This changes the external client only. The in-app Assistant remains separate.
+
+- `--mode ollama` requires local `llava:latest` and `qwen2.5-coder:14b` at 127.0.0.1. The models suggest names and prioritize three regions. This may use a GPU.
+- `--mode cloud --profile provider.json` uses one HTTPS multimodal chat completions request. Only simulated responses have been tested. Use an endpoint you trust. The example below is intentionally non-routable. Substitute your provider URL, model and own estimated charge. This estimate is not a spending cap.
+- Add `--labels-only` to either AI mode to keep standard geometry while adding unverified region names. AI captions can be misleading.
+
+```json
+{"endpoint":"https://provider.invalid/v1/chat/completions","model":"your-vision-model","estimated_usd":0.01}
+```
+
+Cloud mode asks for consent for this image, then reads the key at a hidden terminal prompt. Never put a key in the profile or command line. The provider receives the full file including metadata. Cancel if the image is confidential. The client does not retry cloud calls or silently change modes.
 
 Use a trusted folder. The client saves the local model responses in plan.json and reuses the plan for identical input bytes. Errors stop the client. Edits are committed in batches, so a stop can leave a partial drawing. Inspect it before starting again on a blank canvas. No automatic project save or overwrite occurs.

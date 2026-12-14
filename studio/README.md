@@ -24,7 +24,7 @@ Open a 2D project and select **Live agent → Allow live edits**. Choose **Copy 
 
 ### Work from an image
 
-For a local vector reconstruction, use the [Ollama study client](LOCAL-STUDY.md) with a blank project.
+For [editable vector tracing](LOCAL-STUDY.md), connect a shared image on a blank canvas and select **Reconstruct image** in the footer. Standard uses the CPU without an AI account. Optional AI modes can suggest region names.
 
 1. Open a blank project and use **File → Import reference**. Select a PNG, JPEG or WebP. With multiple files, choose the image under **Reference files**.
 2. Choose **Live agent**, confirm the filename, check **Share the selected image with the agent**, and allow edits. Sharing starts off for every connection. The credential lets the client read the approved image even after you return to Diagram view. Only share with clients you trust.

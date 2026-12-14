@@ -475,6 +475,29 @@
   </footer>
   <div id="design-error" role="alert"></div>
 </dialog>
+<dialog id="trace-dialog" aria-labelledby="trace-heading">
+  <form method="dialog">
+    <h2 id="trace-heading">Reconstruct image</h2>
+    <p id="trace-name"></p>
+    <label>Processing <select id="trace-mode">
+      <option value="standard">Standard · CPU only</option>
+      <option value="ollama">Local AI · Ollama</option>
+      <option value="cloud">Cloud AI · multimodal chat API</option>
+    </select></label>
+    <p id="trace-hint"></p>
+    <label id="trace-labels-row" hidden><input type="checkbox" id="trace-labels"> Use AI only for region names</label>
+    <fieldset id="trace-cloud" hidden disabled>
+      <legend>One request · experimental</legend>
+      <label>Trusted HTTPS endpoint <input id="trace-url" type="url" required></label>
+      <label>Vision model <input id="trace-model" required></label>
+      <label>Your estimated cost (USD) <input type="number" min="0" step="any" id="trace-cost" required></label>
+      <label>API key for this request <input type="password" autocomplete="off" id="trace-key" required></label>
+      <label><input type="checkbox" id="trace-consent" required> Send this entire image including metadata to the endpoint above. Actual charges may differ.</label>
+    </fieldset>
+    <p>Start on an empty canvas. Choose a folder to keep the path index and renders. Save your project separately.</p>
+    <button value="" formnovalidate>Cancel</button> <button value="run" class="accent">Choose folder and trace</button>
+  </form>
+</dialog>
 <dialog id="live-dialog" aria-labelledby="live-heading">
   <form method="dialog">
     <h2 id="live-heading">Connect a local agent</h2>
@@ -486,7 +509,7 @@
 </dialog>
 <footer><div id="live-controls" hidden>
 <strong id="live-state" role="status"></strong>
-<button id="live-toggle">Pause agent</button><button id="live-path">Copy session path</button><button id="live-end">Stop</button>
+<button id="trace-open" hidden>Reconstruct image</button><button id="live-toggle">Pause agent</button><button id="live-path">Copy session path</button><button id="live-end">Stop</button>
 </div><div class="workspace-feedback"><span id="status" role="status">Ready</span><span id="workspace-alert" role="alert"></span></div><span id="revision"></span></footer>
 </body>
 </html>

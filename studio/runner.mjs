@@ -39,7 +39,7 @@ function bundledInterpreter(language) {
   return existsSync(path) ? path : null;
 }
 
-function resolveInterpreter(language) {
+export function resolveInterpreter(language) {
   const override = language === "python" ? process.env.DIAGRAMENGINE_PYTHON : process.env.DIAGRAMENGINE_RSCRIPT;
   return override || bundledInterpreter(language) || (language === "python" ? "python" : "Rscript");
 }

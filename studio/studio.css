@@ -529,6 +529,11 @@ main[data-mode=reference] #code-pane { display:none; }
 #live-dialog {max-width:min(460px,90vw);padding:24px;color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:14px;line-height:1.55}
 #live-dialog::backdrop{background:#08162685}
 #live-dialog h2{margin:0}
+#trace-dialog{max-width:min(490px,90vw);max-height:88vh;overflow:auto;padding:24px;color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:14px;line-height:1.5}
+#trace-dialog::backdrop{background:#08162685}
+#trace-dialog h2{margin:0}
+#trace-dialog fieldset:not([hidden]){display:grid;gap:8px;border:1px solid var(--border);margin-top:10px}
+#trace-dialog input:not([type=checkbox]),#trace-mode{display:block;width:100%;box-sizing:border-box;padding:6px}
 #live-controls:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #live-controls strong{font-size:14px}
 #live-toggle{background:#006d73;color:white;border-color:#006d73;font-weight:650}

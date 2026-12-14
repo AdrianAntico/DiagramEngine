@@ -69,6 +69,7 @@ function notice(message){
 }
 async function disconnectLive(){
   pauseLive();
+  traceSource=null;
   live=null;
   byId('live-controls').hidden=true;
   await window.studio.liveAccess(false);
@@ -78,6 +79,52 @@ function selectedImage(){
   return references.find(ref=>ref.id===referenceList.value&&['image/png','image/jpeg','image/webp'].includes(ref.type));
 }
 let offeredImage;
+let traceSource;
+const traceDialog=byId('trace-dialog'),traceMode=byId('trace-mode');
+function traceSettings(){
+  const mode=traceMode.value;
+  byId('trace-hint').textContent={
+    standard:'Trace color boundaries offline. No model, API key or GPU required.',
+    ollama:'Local LLaVA and Qwen 2.5 Coder 14B suggest region names and extra detail.',
+    cloud:'The provider receives the full file and a planning prompt. Do not send confidential images.'
+  }[mode];
+  byId('trace-labels-row').hidden=mode==='standard';
+  byId('trace-cloud').hidden=byId('trace-cloud').disabled=mode!=='cloud';
+  byId('trace-consent').checked=false;
+  byId('trace-key').value='';
+}
+traceMode.onchange=traceSettings;
+byId('trace-cloud').oninput=e=>{
+  if(e.target!==byId('trace-consent'))byId('trace-consent').checked=false;
+};
+byId('trace-open').onclick=()=>{
+  traceDialog.querySelector('form').reset();
+  traceSettings();
+  byId('trace-name').textContent=traceSource.name;
+  traceDialog.returnValue='';
+  traceDialog.showModal();
+};
+traceDialog.onclose=async()=>{
+  const mode=traceMode.value, key=byId('trace-key').value;
+  byId('trace-key').value='';
+  if(traceDialog.returnValue!=='run'||!live)return;
+  const target=live;
+  byId('trace-open').disabled=true;
+  try{
+    const bytes=Uint8Array.from(atob(traceSource.content),c=>c.charCodeAt(0));
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+    if(target!==live)return;
+    const cloud=mode==='cloud'?{endpoint:byId('trace-url').value,model:byId('trace-model').value,
+      estimated_usd:byId('trace-cost').valueAsNumber,consent:byId('trace-consent').checked,key}:null;
+    notice('Tracing · keep the canvas idle');
+    const folder=await window.studio.traceImage({mode,digest,cloud,labelsOnly:mode!=='standard'&&byId('trace-labels').checked});
+    if(target===live){
+      notice(folder?'Drawing ready · save project':'Tracing cancelled');
+      if(folder)status('Path index and renders saved in '+folder);
+    }
+  }catch(error){if(target===live){notice('Stopped · inspect canvas');diagnostic(error);}}
+  finally{byId('trace-open').disabled=false;}
+};
 byId('live-start').onclick=()=>{
   offeredImage=selectedImage();
   byId('live-share').disabled=!offeredImage;
@@ -96,6 +143,8 @@ liveDialog.onclose=async()=>{
     const {sessionFile,generation}=await window.studio.liveAccess(true);
     liveGeneration=generation;
     const shared=byId('live-share').checked?offeredImage:null;
+    traceSource=shared;
+    byId('trace-open').hidden=!shared;
     offeredImage=null;
     live=liveEditor({reference:()=>{
       const current=selectedImage();
