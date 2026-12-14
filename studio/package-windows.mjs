@@ -12,7 +12,7 @@ const electron = require("electron");
 const app = fileURLToPath(new URL("./", import.meta.url));
 const output = resolve(process.argv[2]);
 const distribution = join(app, "dist");
-const appFiles = ["main.mjs", "cli.mjs", "runner.mjs", "project.mjs", "prepared-authoring-worker.mjs", "index.html", "preload.cjs",
+const appFiles = ["v8.scene3d.json", "main.mjs", "cli.mjs", "runner.mjs", "project.mjs", "prepared-authoring-worker.mjs", "index.html", "preload.cjs",
   "renderer.js", "diagram-host.js", "runtime.js", "style.css", "studio.css", "paper.html", "scene3d.html", "kernel.mjs", "scene3d-runtime.js", "scene3d.css", "scene3d-shell.html", "appearance-init.js", "publication-views.py", "EDITOR-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"];
 for (const name of appFiles) {
   const info = await stat(join(distribution, name)).catch(error => {
@@ -44,6 +44,7 @@ const portable = join(staging, "app");
 try {
   await mkdir(portable);
   await cp(resolve(electron, ".."), portable, {recursive: true});
+  await rm(join(portable,"resources","default_app.asar"), {force:true});
   await rename(join(portable, "electron.exe"), join(portable, "DiagramEngine Studio.exe"));
   const resources = join(portable, "resources", "app");
   await mkdir(resources);
@@ -51,6 +52,7 @@ try {
   await mkdir(packagedDist);
   for (const name of appFiles) await cp(join(distribution, name), join(packagedDist, name));
   await cp(join(app, "..", "LICENSE"), join(resources, "LICENSE"));
+  await cp(join(app, "..", "NOTICE"), join(resources, "NOTICE"));
   const studioPackage = JSON.parse(await readFile(join(app, "package.json"), "utf8"));
   await writeFile(join(resources, "package.json"), JSON.stringify({
     name: "diagramengine-studio", version: studioPackage.version, main: "dist/main.mjs", type: "module",

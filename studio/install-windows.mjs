@@ -11,7 +11,7 @@ async function canonical(path) {
 }
 async function install() {
   const source = await realpath(dirname(process.execPath));
-  const requested = resolve(process.argv[2] ?? join(process.env.LOCALAPPDATA, "Programs", "DiagramEngine Studio 0.2.0"));
+  const requested = resolve(process.argv[2] ?? join(process.env.LOCALAPPDATA, "Programs", "Diagram Studio Preview 0.3.0"));
   const destination = await canonical(requested);
   const inside = relative(source, destination);
   if (!inside || (!isAbsolute(inside) && inside !== ".." && !inside.startsWith(".." + sep)))

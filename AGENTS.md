@@ -30,7 +30,7 @@ For Studio reconstruction, use the staged request and the public R or Python API
 
 Use [agent visual review](docs/AGENT-VISUAL-REVIEW.md) to import local source evidence, render a fitted PNG and SVG, inspect typed findings and verify native refinements before publishing.
 
-The standalone application is frozen, except the authorized read-only scene3d viewer. Backend work continues in R, Python, the shared kernel and MCP. Keep the installed Studio release, its tag, and its pinned Windows assets intact. The exception is recorded in the [frozen-state record](docs/architecture/DIAGRAM-STUDIO-FROZEN-STATE.md). The historical [engineering backlog](studio/BACKLOG.md) stays suspended. Author a scene with the Scene3D constructors and open the `.scene3d.json` in Studio. See [scene3d](docs/SCENE3D.md).
+Diagram Studio 0.3.0 Preview is active. Protect existing installations, shortcuts, user projects and profiles. Keep the [historical freeze](docs/architecture/DIAGRAM-STUDIO-FROZEN-STATE.md) as a record of prior builds.
 
 ## DiagramEngine publication
 

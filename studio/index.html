@@ -14,7 +14,7 @@
 <body>
 <a class="skip-workspace" href="#workspace">Skip to workspace</a>
 <header class="top">
-  <div class="brand"><span aria-hidden="true">&#9670;</span><h1>Diagram Studio</h1></div>
+  <div class="brand"><span aria-hidden="true">&#9670;</span><h1>Diagram Studio</h1><small class="preview-version">0.3 Preview</small></div>
   <nav aria-label="Project actions" class="file-actions">
     <button id="project-more" popovertarget="project-menu">File</button>
     <div id="project-menu" popover aria-label="Project file actions">
@@ -292,7 +292,7 @@
     aria-label="Resize workspace panes" aria-controls="code-pane" aria-valuemin="5" aria-valuemax="95" aria-valuenow="35"
     title="Drag or use the arrow keys to resize the panes"></div>
   <section id="visual-pane" aria-label="Diagram canvas">
-    <div id="diagram" data-studio-image-entry></div>
+    <div id="diagram" data-studio-preview data-studio-image-entry></div>
     <div id="reconstruction-preview-panel" hidden>
       <div class="pane-header reconstruction-preview-header">
         <div><h2 id="reconstruction-preview-title" tabindex="-1"></h2>

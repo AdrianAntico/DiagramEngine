@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld("studio", {
   operatorSelectStrategy: invoke("operatorSelectStrategy"),
   workspacePreferences: invoke("workspacePreferences"), saveWorkspacePreferences: invoke("saveWorkspacePreferences"),
   state: invoke("state"), recent: invoke("recent"), openRecent: invoke("openRecent"),
-  openScene3D: invoke("openScene3D"), closeScene3D: invoke("closeScene3D"), scene3dBounds: invoke("scene3dBounds"),
+  sampleScene: invoke("sampleScene"), openScene3D: invoke("openScene3D"), closeScene3D: invoke("closeScene3D"), scene3dBounds: invoke("scene3dBounds"),
   onScene3DAlert: on("scene3d-alert"), onScene3DVisibility: on("scene3d-visibility"),
   new: invoke("new"), newSample: invoke("newSample"), open: invoke("open"), openRepository: invoke("openRepository"),
   refreshManifest: invoke("refreshManifest"), close: invoke("close"), save: invoke("save"), saveAs: invoke("saveAs"), importDiagram: invoke("importDiagram"),

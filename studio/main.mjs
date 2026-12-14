@@ -43,7 +43,8 @@ function resetHistory() {
 }
 const profile = process.env.DIAGRAMENGINE_STUDIO_PROFILE;
 const background = process.argv.includes("--studio-background");
-app.setPath("userData", profile ? resolve(profile) : join(app.getPath("appData"), "Diagram Studio"));
+app.setPath("userData", profile ? resolve(profile) : join(app.getPath("appData"), "Diagram Studio Preview 0.3"));
+app.setAppUserModelId("AdrianAntico.DiagramStudio.Preview030");
 // Recovery and recent projects belong to one desktop process per profile.
 if (!app.requestSingleInstanceLock({background})) app.exit(0);
 app.on("second-instance", (_event, _arguments, _directory, launch) => {
@@ -1450,6 +1451,13 @@ app.whenReady().then(async () => {
   request("openRecent", async path => {
     if (!(await recent()).includes(path)) throw Error("Project is outside the recent list");
     return openPath(path);
+  });
+  request("sampleScene", async () => {
+    const folder = join(app.getPath("userData"), "Examples");
+    await mkdir(folder, {recursive:true});
+    const target = join(folder, "V8-" + randomUUID() + ".scene3d.json");
+    await writeFile(target, await readFile(join(directory,"v8.scene3d.json")), {flag:"wx"});
+    return openPath(target);
   });
   request("openScene3D", async () => {
     const answer = await dialog.showOpenDialog(window, {

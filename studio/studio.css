@@ -496,3 +496,17 @@ main[data-mode=reference] #code-pane { display:none; }
   color:var(--ink); background:var(--panel); border-color:var(--border);
 }
 .source-review-body #design-views img { display:block; width:100%; height:auto; object-fit:contain; }
+
+.preview-version {font:600 11px system-ui; color:var(--ink); border:1px solid var(--border); border-radius:20px; padding:3px 8px; white-space:nowrap}
+#diagram .de-empty-illustration {width:min(640px, calc(100% - 100px)); max-height:90%;overflow:auto;pointer-events:auto; padding:22px;box-shadow:0 14px 50px #12345119}
+#diagram .de-empty-illustration strong {font:700 23px system-ui;margin-bottom:5px}
+#diagram .de-empty-illustration p {font:14px system-ui;margin:4px 0 16px}
+#diagram .studio-starters {display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px}
+#diagram .studio-starters button {display:grid;justify-items:center;gap:9px;padding:14px 4px;background:#102843;color:#fff;border:1px solid #294b70;border-radius:10px;font:600 13px system-ui;height:auto}
+#diagram .studio-starters button:hover {background:#184477}
+#diagram .studio-starters svg {width:92px;color:#6fe9fa}
+#diagram .studio-starters button:nth-child(2) svg {color:#98afff}
+#diagram .studio-starters button:nth-child(3) svg {color:#59f2bd}
+#diagram .studio-starters button:nth-child(4) svg {color:#ffbf77}
+#diagram .de-empty-illustration .studio-tip {font-size:13px;margin:16px 0}
+@media(max-width:1100px){.preview-version{display:none}}

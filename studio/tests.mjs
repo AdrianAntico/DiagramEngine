@@ -1,3 +1,4 @@
+import "./reading-layout.test.mjs";
 import test from "node:test";
 import "./clipboard-reference.test.mjs";
 import "./desktop-viewport.test.mjs";

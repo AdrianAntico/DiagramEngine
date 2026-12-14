@@ -437,11 +437,11 @@ const showShortcuts = () => {
   if (!document.querySelector("dialog[open]") && !projectActionPending) shortcuts.showModal();
 };
 byId("shortcuts").onclick = showShortcuts;
-async function openScene3D() {
+async function openScene3D(sample=false) {
   if (projectActionPending || historyPending || document.querySelector("dialog[open]")) return;
   try {
     byId("workspace-alert").textContent = "";
-    const done = await window.studio.openScene3D();
+    const done = await (sample ? window.studio.sampleScene() : window.studio.openScene3D());
     if (done === "scene3d") {
       status("3D scene open. The current diagram stays loaded.");
       const request = ++recentRequest;
@@ -1191,6 +1191,7 @@ function showCompare() {
   const compare = document.querySelector('button[data-mode="reference"]');
   if (compare.getAttribute("aria-pressed") !== "true") compare.click();
 }
+mount.addEventListener("diagramengine:sample-scene", () => { void openScene3D(true); });
 mount.addEventListener("diagramengine:open-image-workspace", () => {
   showCompare();
   byId("paste-reference").focus({preventScroll:true});

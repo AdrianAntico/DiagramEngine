@@ -4,11 +4,21 @@ Diagram Studio is the Windows editor for DiagramEngine diagrams. Build with shap
 
 [Start from a Windows checkout](#start-from-a-windows-checkout) · [Try the one-week evaluation](EVALUATION.md) · [Manual authoring](MANUAL-AUTHORING.md) · [Layers and shape libraries](ADVANCED-AUTHORING.md) · [Windows acceptance](ACCEPTANCE.md)
 
-The frozen Windows build is the reference for maintenance and restoration. DiagramEngine backend development continues independently. [Install or reproduce the frozen release](../docs/architecture/DIAGRAM-STUDIO-FROZEN-STATE.md)
+## 0.3.0 Preview on Windows x64
+
+Run **DiagramEngine Studio.exe** from the complete portable folder or use the per-user setup. The preview keeps its own profile, recent files and recovery under %APPDATA%/Diagram Studio Preview 0.3. It does not migrate older projects. Work on a copy if you need to keep the original. Uninstall leaves your profile intact.
+
+1. Choose **Approval flow**, **Team map** or **Services**. Edit a label, then save a project and reopen it with **Open project**. Use **Export diagram** for a shareable SVG.
+2. For a long process, clear the selection and run **Arrange**, then **Fit**. Studio folds simple left-to-right paths and terminal branches when that improves fitted scale by more than 15%. Bends use editable ports. Undo reverses the arrangement. Select all first for ordinary layered layout. Groups, annotated links and manually routed diagrams keep the standard layout behavior.
+3. **V8 in 3D** creates a working copy in the profile's Examples folder. Edits save there. Return via **Close 3D view** and use recent files to reopen the copy.
+
+The standalone editor includes no interpreters. Source execution, visual reconstruction and PowerPoint require separately installed tools as described below. Night mode changes the workspace independently of the diagram's publication colors.
+
+To build the installer from a new editor-only portable folder, set `MAKENSIS` to the NSIS 3 compiler and run `node studio/setup-windows.mjs PORTABLE NEW_SETUP_EXE`. Interactive setup creates a separate Start menu shortcut. Silent setup only extracts the preview and uninstaller.
 
 ## Start from a Windows checkout
 
-From a private DiagramEngine checkout on Windows with Node.js 22.12 or newer, its bundled npm, and Python 3.11 or newer:
+From a DiagramEngine checkout on Windows with Node.js 22.12 or newer, its bundled npm, and Python 3.11 or newer:
 
 Double-click **Start Diagram Studio.cmd** in the repository folder, or run the same setup from a terminal:
 

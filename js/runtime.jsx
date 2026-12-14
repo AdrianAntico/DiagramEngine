@@ -1,3 +1,4 @@
+import {readingLayout} from './reading-layout.js';
 import {makeStore} from './store';
 import {createOperator} from './operator';
 import {publicationPanel,publicationReader} from './publication-reader';
@@ -3105,6 +3106,25 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  }} onDragOver={e=>{if(editable&&e.dataTransfer.types.includes('application/x-diagramengine-shape')){e.preventDefault();e.dataTransfer.dropEffect='copy';}}} onDrop={e=>{const type=e.dataTransfer.getData('application/x-diagramengine-shape');if(type){e.preventDefault();createNode(type,{x:e.clientX,y:e.clientY});}}}>
  {desktopWorkspace&&startFromTemplate&&<div className="de-empty-illustration">
   <strong>Start a diagram</strong>
+  {desktopRoot?.hasAttribute("data-studio-preview")&&<>
+   <p>Choose an editable example or build your own below.</p>
+   <div className="studio-starters">
+    {[
+      ["approval","Approval flow","M5 22h25m14 0h14l11-12h22M58 22l11 12h22","M31 22l7-7 7 7-7 7Z M4 18h13v8H4Z M78 6h14v8H78Z M78 30h14v8H78Z"],
+      ["organization","Team map","M48 12v9M15 30v-9h66v9M48 21v9","M40 4h16v9H40Z M7 29h16v9H7Z M40 29h16v9H40Z M73 29h16v9H73Z"],
+      ["service","Services","M14 22h33V9h32M47 22v13h32","M5 17h18v10H5Z M42 17h10v10H42Z M73 4h16v10H73Z M73 30h16v10H73Z"],
+      ["3d","V8 in 3D","M48 22v18M29 12l19 10 19-10M22 16l19 10v13","M29 12L48 2l19 10v18L48 40 29 30Z"]
+    ].map(([key,label,path,blocks])=><button type="button" key={key} onClick={()=>run(()=>{
+      if(key==="3d")return desktopRoot.dispatchEvent(new CustomEvent("diagramengine:sample-scene"));
+      const {width,height}=flowStore.getState();
+      loadTemplate(store,key,store.getRevision(),{width,height,controlsInset:62});
+    })}>
+      <svg viewBox="0 0 96 44" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d={path}/><path d={blocks} fill="currentColor" fillOpacity=".24"/></svg>
+      {label}
+    </button>)}
+   </div>
+   <p className="studio-tip">Double-click a label to edit it. Use Arrange, then Fit to frame the diagram.</p>
+  </>}
   <div className="de-empty-actions">
    {canStartDiagram&&<button type="button" className="de-primary" onClick={addFirstShape}>Add first shape</button>}
    {startFromTemplate}
@@ -3477,7 +3497,11 @@ export function mount(root,documentValue,options={}){if(!options||typeof options
   let result;
   flushSync(()=>{result=store.commit(renamePort(store.get(),node,from,to),'rename port');});
   return result;
- },Rename:(target,value,kind='node')=>{editable();let result;flushSync(()=>{result=store.commit(rename(store.get(),target,value,kind),'rename');});return result;},Import:async(text,format,preserve=true,page=null)=>{editable();if(typeof preserve!=='boolean')fail('preserve must be boolean');if(page!==null&&format!=='vsdx')fail('page applies only to VSDX import');const revision=store.getRevision(),next=format==='vsdx'?importVsdx(text,page):await importInterchange(text,format,preserve);editable();if(destroyed||store.getRevision()!==revision)fail('Stale import result; inspect and retry');let result;flushSync(()=>{result=store.open(next);});return result;},Open:value=>{let result;flushSync(()=>{result=store.open(value);});return result;},Select:(nodes=[],edges=[])=>{for(const id of nodes)if(!store.get().nodes.some(n=>key(n.id)===key(id)))fail('Unknown selected node');for(const id of edges)if(!store.get().edges.some(n=>key(n.id)===key(id)))fail('Unknown selected edge');flushSync(()=>store.select(nodes,edges));},_layoutRunning:()=>layoutJobs.size>0,CancelLayout:cancelLayout,Layout:(ids=null,fixed=[])=>{editable();if(layoutJobs.size)fail('A compound layout is already running for this diagram');if(!store.get().LayoutParams.algorithm.startsWith('elk-'))return store.commit(arrange(store.get(),ids,fixed),'layout');return layout(ids,fixed);},FitLabels:(ids=null)=>{editable();return store.commit(fitLabels(store.get(),ids),'fit labels');},FitContainers:(ids=null)=>{editable();return store.commit(fitContainers(store.get(),ids),'fit containers');},Copy:(ids=store.snapshot().selection.nodes)=>{const fragment=copyFragment(store.get(),ids);api._clipboard=clone(fragment);return fragment;},Paste:(fragment=null,point=null)=>{editable();const value=fragment||api._clipboard;if(!value)fail('Copy nodes before pasting');const pasted=pasteFragment(store.get(),value,point);const result=store.commit(pasted.document,'paste');store.select(pasted.ids);return result;},Group:(ids,id,label)=>{editable();return store.commit(group(store.get(),ids,id,label),'group');},Ungroup:ids=>{editable();return store.commit(ungroup(store.get(),ids),'ungroup');},Align:(ids,mode)=>{editable();return store.commit(align(store.get(),ids,mode),'align');},Undo:()=>{editable();return store.history('undo');},Redo:()=>{editable();return store.history('redo');},Save:()=>clone(store.get()),Code:(language='python',mode='concise')=>code(store.get(),language,mode),Destroy:()=>{if(destroyed)return;for(const job of [...layoutJobs])job.dispose();const state={id:store.get().id,revision:store.getRevision()};react.unmount();store.destroy();retireHandle(api);root.replaceChildren();delete root.diagramEngine;for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of attrs)root.setAttribute(k,v);destroyed=true;root.dispatchEvent(new CustomEvent('diagramengine:destroy',{detail:state,bubbles:true}));}};
+ },Rename:(target,value,kind='node')=>{editable();let result;flushSync(()=>{result=store.commit(rename(store.get(),target,value,kind),'rename');});return result;},Import:async(text,format,preserve=true,page=null)=>{editable();if(typeof preserve!=='boolean')fail('preserve must be boolean');if(page!==null&&format!=='vsdx')fail('page applies only to VSDX import');const revision=store.getRevision(),next=format==='vsdx'?importVsdx(text,page):await importInterchange(text,format,preserve);editable();if(destroyed||store.getRevision()!==revision)fail('Stale import result; inspect and retry');let result;flushSync(()=>{result=store.open(next);});return result;},Open:value=>{let result;flushSync(()=>{result=store.open(value);});return result;},Select:(nodes=[],edges=[])=>{for(const id of nodes)if(!store.get().nodes.some(n=>key(n.id)===key(id)))fail('Unknown selected node');for(const id of edges)if(!store.get().edges.some(n=>key(n.id)===key(id)))fail('Unknown selected edge');flushSync(()=>store.select(nodes,edges));},_layoutRunning:()=>layoutJobs.size>0,CancelLayout:cancelLayout,Layout:(ids=null,fixed=[])=>{editable();if(layoutJobs.size)fail('A compound layout is already running for this diagram');if(!store.get().LayoutParams.algorithm.startsWith('elk-')){
+ const next=arrange(store.get(),ids,fixed);
+ const wrap=desktopWorkspace&&root.hasAttribute('data-studio-preview')&&ids===null&&!fixed.length&&store.snapshot().selection.nodes.length!==next.nodes.length;
+ return store.commit(wrap?readingLayout(next,api._canvas.clientWidth,api._canvas.clientHeight):next,'layout');
+}return layout(ids,fixed);},FitLabels:(ids=null)=>{editable();return store.commit(fitLabels(store.get(),ids),'fit labels');},FitContainers:(ids=null)=>{editable();return store.commit(fitContainers(store.get(),ids),'fit containers');},Copy:(ids=store.snapshot().selection.nodes)=>{const fragment=copyFragment(store.get(),ids);api._clipboard=clone(fragment);return fragment;},Paste:(fragment=null,point=null)=>{editable();const value=fragment||api._clipboard;if(!value)fail('Copy nodes before pasting');const pasted=pasteFragment(store.get(),value,point);const result=store.commit(pasted.document,'paste');store.select(pasted.ids);return result;},Group:(ids,id,label)=>{editable();return store.commit(group(store.get(),ids,id,label),'group');},Ungroup:ids=>{editable();return store.commit(ungroup(store.get(),ids),'ungroup');},Align:(ids,mode)=>{editable();return store.commit(align(store.get(),ids,mode),'align');},Undo:()=>{editable();return store.history('undo');},Redo:()=>{editable();return store.history('redo');},Save:()=>clone(store.get()),Code:(language='python',mode='concise')=>code(store.get(),language,mode),Destroy:()=>{if(destroyed)return;for(const job of [...layoutJobs])job.dispose();const state={id:store.get().id,revision:store.getRevision()};react.unmount();store.destroy();retireHandle(api);root.replaceChildren();delete root.diagramEngine;for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of attrs)root.setAttribute(k,v);destroyed=true;root.dispatchEvent(new CustomEvent('diagramengine:destroy',{detail:state,bubbles:true}));}};
 
  api._openPage=value=>flushSync(()=>store.open(value,true));
  api._setPageTitle=title=>flushSync(()=>store.pageTitle(title));
