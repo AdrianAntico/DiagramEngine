@@ -12,7 +12,7 @@ const operations={
  inspect:{execution_class:'read',required:[],optional:['kind','ids'],purpose:'Read document summary or explicitly named typed records'},
  find:{execution_class:'read',required:['query'],optional:['kind','limit'],purpose:'Find labels, IDs or connection endpoints'},
  inspect_selection:{execution_class:'read',required:[],optional:[],purpose:'Read current editor selection'},
- preview:{execution_class:'review',required:['expected','actions'],optional:['scope','checks'],purpose:'Validate and stage one native edit; show per-object changes and optional inspected facts'},
+ preview:{execution_class:'review',required:['expected','actions'],optional:['scope','checks','include_document'],purpose:'Validate and stage one native edit; show per-object changes and optional inspected facts'},
  apply:{execution_class:'edit',required:['expected','preview_id'],optional:[],purpose:'Apply this exact staged preview as one undoable edit'},
  undo:{execution_class:'edit',required:['expected'],optional:[],purpose:'Undo through the existing editor history'},
  redo:{execution_class:'edit',required:['expected'],optional:[],purpose:'Redo through the existing editor history'},
@@ -365,12 +365,13 @@ export function createOperator(store,{engineId,desktopWorkspace,commit,history,e
   }
   if(operation==='preview') {
    staged=null;
+   if(Object.hasOwn(request,'include_document')&&typeof request.include_document!=='boolean')fail('Use a boolean for include_document');
    const {document:next,changes}=planOperatorActions(doc,request.actions,{desktopWorkspace,scope:request.scope});
    const checks=Object.hasOwn(request,'checks')?clone(request.checks):null;
    const facts=checks===null?null:inspectFacts(checks,next,changes,'native-preview:'+state.revision);
    const initial=checks===null?null:inspectFacts(checks,doc,[],'native-before:'+state.revision);
    staged={id:'preview-'+(++serial),before:doc,next,checks,openVersion:state.openVersion,revision:state.revision};
-   return response('previewed',{preview_id:staged.id,changes,...(facts&&{facts,initial})});
+   return response('previewed',{preview_id:staged.id,changes,...(request.include_document&&{document:stringifyData(next)}),...(facts&&{facts,initial})});
   }
   if(!staged||staged.id!==request.preview_id||staged.before!==doc||staged.revision!==state.revision||
      staged.openVersion!==state.openVersion)fail('Missing or stale operator preview; review the changes again');

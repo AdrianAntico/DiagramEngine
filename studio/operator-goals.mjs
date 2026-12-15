@@ -25,6 +25,7 @@ const quotedLabel = '"([^"\\r\\n]+)"';
 const explicitEdits = [
   ["create",new RegExp(`^Add an? (${shapeChoice}) labeled ${quotedLabel} with ID (${nativeId}) ` +
     `(?:at root x=(${number}), y=(${number})|inside ${quotedLabel} at local x=(${number}), y=(${number}))`, "i")],
+  ["move",new RegExp(`^Move ${quotedLabel} (?:by )?(\\d+(?:\\.\\d+)?) (?:pixels?|px) (left|right|up|down)`, "i")],
   ["rename",new RegExp(`^Rename ${quotedLabel} to ${quotedLabel}`, "i")],
   ["fill",new RegExp(`^Set the fill of ${quotedLabel} to (#[0-9a-f]{6})`, "i")],
   ["connect",new RegExp(`^Connect ${quotedLabel} to ${quotedLabel} with an? (directed|undirected|bidirectional) connection ID (${nativeId}?)(?=\\.(?:\\s|$)|$)`, "i")],
@@ -64,7 +65,16 @@ function explicitGoal(request,records) {
     }
     const [first,second,direction,id] = fields;
     const node = uniqueLabel(known,first);
-    if (kind === "rename") {
+    if(kind==="move"){
+      const item=known.find(r=>r.kind==="node"&&Object.is(r.id,node));
+      const side=direction.toLowerCase(),axis=["left","right"].includes(side)?"x":"y";
+      if(!Number.isFinite(item[axis])||actions.some(a=>a.action_type==="set_geometry"&&a.id===node))
+        throw Error("Move an existing selected object once per request.");
+      const value=item[axis]+Number(second)*(["left","up"].includes(side)?-1:1);
+      actions.push({action_type:"set_geometry",id:node,geometry:{[axis]:value}});
+      add("node."+axis,[node],value);
+      nodes.add(node);
+    } else if (kind === "rename") {
       actions.push({action_type:"set_label",kind:"node",id:node,label:second});
       add("node.label",[node],second);
       nodes.add(node);

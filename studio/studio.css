@@ -538,3 +538,10 @@ main[data-mode=reference] #code-pane { display:none; }
 #live-controls strong{font-size:14px}
 #live-toggle{background:#006d73;color:white;border-color:#006d73;font-weight:650}
 body:has(#live-controls:not([hidden]))>footer{flex-wrap:wrap}
+
+#assistant-cloud input {display:block;width:100%;box-sizing:border-box;margin-top:4px;}
+#assistant-history {max-height:9rem;overflow:auto;overflow-wrap:anywhere;}
+#operator-preview details {margin:3px 0;}
+#operator-preview summary {font-size: .92em;}
+#operator-panel [hidden] {display:none;}
+#operator-panel #operator-apply:enabled {background:#075e65;color:white;}

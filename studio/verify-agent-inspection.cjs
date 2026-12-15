@@ -43,7 +43,10 @@ async function verify() {
     await page.locator("#operator-request").fill(JSON.stringify(topology));
     await button("Run agent").press("Enter");
     const inspect = button("Inspect draft");
-    await inspect.waitFor({timeout:35000});
+    await inspect.waitFor({timeout:35000}).catch(async error => {
+      console.error(await page.textContent("#operator-status"), errors);
+      throw error;
+    });
     await inspect.press("Enter");
     const dialog = page.getByRole("dialog", {name:"Inspect Assistant draft"});
     const view = dialog.locator("#agent-draft-view");

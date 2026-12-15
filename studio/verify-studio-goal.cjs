@@ -46,7 +46,7 @@ const scenario = exact ? {
     await page.getByText("Assistant edits",{exact:true}).click();
     await page.getByText("Describe an edit",{exact:true}).click();
     if (!exact) {
-      await page.getByText("Local model settings",{exact:true}).click();
+      await page.selectOption("#assistant-route","local");
       await button("List local operator models").click();
       await page.getByLabel("Operator model",{exact:true}).selectOption(model);
     }

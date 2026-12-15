@@ -53,7 +53,7 @@ component.Operator({operation: "apply", expected: context, preview_id: result.pr
 | `inspect` | Document summary, or exact native records with `kind` and `ids`. |
 | `find` | Query by label, identity or connection endpoint. Returns typed results and total count. |
 | `inspect_selection` | Typed summaries and count for current editor selection. |
-| `preview` | Validate one batch against `expected` and return an ID and native before/after fields for every affected object. `scope: {nodes, edges}` optionally restricts existing edits and referenced endpoints or destination groups to those typed IDs. Optional `checks` returns typed initial and predicted observations. |
+| `preview` | Validate one batch against `expected` and return an ID and native before/after fields for every affected object. `scope: {nodes, edges}` optionally restricts existing edits and referenced endpoints or destination groups to those typed IDs. Optional `include_document: true` returns the exact staged diagram as native JSON for read-only inspection. Optional `checks` returns typed initial and predicted observations. |
 | `apply` | Commit the exact current preview as a single edit with `expected` and `preview_id`. A checked preview also returns observations of the committed native state. |
 | `undo`, `redo` | Use the current mounted editor history with `expected`. |
 | `save` | Return exact native JSON text for the host. |

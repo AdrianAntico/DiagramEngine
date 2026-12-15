@@ -39,7 +39,7 @@ async function verify() {
     const models = page.locator("#operator-model");
     const useProvider = model !== "--no-model";
     if (useProvider) {
-      await page.getByText("Local model settings",{exact:true}).click();
+      await page.selectOption("#assistant-route","local");
       await button("List local operator models").press("Enter");
       await models.locator("option").filter({hasText:model}).waitFor({state:"attached"});
       await models.selectOption(model);

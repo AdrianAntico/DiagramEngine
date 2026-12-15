@@ -2,10 +2,20 @@
 
 Use **Assistant** to turn a request into editable DiagramEngine objects or to improve an existing diagram. Studio runs the task against a separate native draft. You can compare the renders, apply the draft as one undoable revision, or leave the original open.
 
+## Preview a request
+
+Open **Assistant** to see the canvas alongside the request. Choose how Studio should interpret your instructions.
+
+- **Exact commands only** uses no model. On a blank canvas try `Add a rectangle labeled "Review" with ID review at root x=100, y=100.` Select that rectangle and try `Move "Review" 50 pixels down.`
+- **Local model** lists installed Ollama models. Choose one and try `Create a three-step intake, review and approval workflow.` After applying, select the middle step and ask `Make this step dark blue with white lettering.` Under **Recent requests**, optionally include the last applied request for context. The selected records always come from the live canvas. The three most recent requests stay in the window until you open another project.
+- **Cloud model** accepts an HTTPS chat completions endpoint with JSON output, a model ID and a one-time key. Check the destination and prompt before confirming. Preview can send one text request including selected records and edit instructions. No image or previous request is included. Provider fees may apply. Canceling before confirmation sends nothing. The key is cleared on preview. Cloud is unavailable for multi-turn agent runs.
+
+Choose **Preview request**, then **Inspect draft** for a read-only visual review. Expand **Exact changes** to check values. **Apply edits** commits the reviewed changes. Undo and Redo work at project level. A stale preview cannot overwrite a newer diagram. Check wording, connections and appearance yourself. Formal checks cover only explicitly recognized requirements. Preview uses up to 16 selected records, even on large reconstructed diagrams. For a small text repair, select the text child rather than the entire group.
+
 ## Run a task
 
 1. Start with a blank canvas or select the objects you want to change.
-2. Open **Assistant**. For requests that need interpretation, choose an installed model under **Local model settings**. You can choose a separate vision-capable Ollama model for visual review. Use **Agent task options** to select **Whole diagram** when the task spans the page, or **Improve layout** to focus on presentation.
+2. Open **Assistant**. For requests that need interpretation, choose **Local model** and an installed model. You can choose a separate vision-capable Ollama model for visual review. Use **Agent task options** to select **Whole diagram** when the task spans the page, or **Improve layout** to focus on presentation.
 3. Describe the desired change and choose **Run agent**. To send actual renders to the selected local vision model, enable visual review. Studio can focus it on a measured trouble spot or send the full draft. The selection limits edits. Renders can include neighboring objects. As the agent retains verified changes, its draft preview updates while the active document stays available.
 4. Review the current and proposed diagrams in **Compare rendered diagrams**. The expandable **Execution receipt** includes accepted and refused actions, available token counts, and measurements from the production renderer. Choose **Apply edits** to keep the draft. Undo and Redo work through normal Studio history.
 
@@ -57,8 +67,8 @@ Studio owns Open, Save, project history, conflict choices and output destination
 
 ## Model and data boundary
 
-Diagram Studio calls the installed AWGenAI service for model catalogs and bounded structured completions. AWGenAI reuses AnalyticsWorkstation's provider registry, HTTP adapters, vision detection, and response accounting. The Windows package includes the shared service and runs it independently. [Workstation provider contract](https://github.com/AdrianAntico/AnalyticsWorkstation/blob/main/docs/DIAGRAM-AI-PROVIDER.md)
+The portable app uses Ollama directly at 127.0.0.1:11434 by default. Local models can use available GPU acceleration or run on CPU. A configured AWGenAI local endpoint uses the installed service instead. The optional advanced strategy requires its own installed dependencies.
 
-Ollama discovers installed local models on loopback. A trusted launcher can also provide `AWGENAI_LM_STUDIO_BASE_URL` for a local LM Studio endpoint ending in `/v1`. This bridge currently qualifies LM Studio text requests against a controlled local responder. Remote and paid providers remain outside this standalone interface. The bridge receives no account credentials. Studio displays phase-by-phase progress while the provider completes each request, and cancellation closes the owned request.
+Ollama discovers installed local models on loopback. A trusted launcher can also provide `AWGENAI_LM_STUDIO_BASE_URL` for a local LM Studio endpoint ending in `/v1`. This bridge currently qualifies LM Studio text requests against a controlled local responder. The local bridge never receives cloud credentials. Studio displays phase-by-phase progress while the provider completes each request, and cancellation closes the owned request.
 
 The agent has up to four inference calls and a 105-second job budget. Model-assisted editing supports up to 50 nodes and 50 connectors per draft. The measured layout review can examine up to 75 nodes and 150 connections. If the renderer cannot assess the whole frame, Studio keeps the existing layout. The execution receipt distinguishes provider time, render time, prompt size and completed stages. [Agent evaluation](../docs/qualification/AGENT-EFFECTIVENESS.md) · [Layout and routing qualification](../docs/qualification/STUDIO-VISUAL-QUALITY.md)

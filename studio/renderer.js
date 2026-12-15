@@ -309,6 +309,15 @@ async function receive(state) {
   applying = true;
   try {
     const incoming = JSON.parse(state.diagram);
+    if(state.opened||incoming.id!==activeDiagram){
+      byId("assistant-history").replaceChildren();
+      byId("assistant-followup").hidden=true;
+      byId("assistant-previous").textContent="";
+      byId("assistant-continue").checked=false;
+      byId("assistant-key").value="";
+      operatorRequest.value="";
+      resetOperatorRequest();
+    }
     const sameWorkspace = !state.opened && file === state.file && token === state.token &&
       incoming.id === activeDiagram && p.revision === activeRevision;
     if (!mount.diagramEngine) DiagramEngineRuntime.mount(mount, state.diagram, {desktopWorkspace: true});
@@ -867,7 +876,7 @@ agentDraftDialog.addEventListener("keydown", event => {
 });
 agentInspect.onclick = async () => {
   const draft = operatorDraft;
-  if (!draft?.agentId || operatorPending || agentInspect.disabled || document.querySelector("dialog[open]")) return;
+  if ((!draft?.agentId && !draft?.document) || operatorPending || agentInspect.disabled || document.querySelector("dialog[open]")) return;
   agentInspect.disabled = true;
   try {
     await flushSource();
@@ -875,7 +884,16 @@ agentInspect.onclick = async () => {
     await flushContext();
     if (draft !== operatorDraft) return;
     let raw;
-    try { raw = await window.studio.inspectAgent(draft.agentId, token); }
+    try {
+      if(draft.document){
+        const current=mount.diagramEngine.Operator({operation:"inspect"}).context;
+        if(Object.keys(current).some(k=>current[k]!==draft.expected[k])){
+          clearOperatorPreview("The diagram changed. Preview your request again.");
+          return;
+        }
+        raw=draft.document;
+      }else raw=await window.studio.inspectAgent(draft.agentId,token);
+    }
     catch (error) {
       const message = operatorMessage(error);
       if (draft === operatorDraft && /^(The preview changed or is stale|The manifest review was replaced)\./.test(message)) {
@@ -913,6 +931,7 @@ operatorPanel.addEventListener("toggle", () => {
     return;
   }
   if (operatorPending) void window.studio.operatorCancel().catch(diagnostic);
+  cloudKey.value="";
   operatorContext = undefined;
   operatorGoal = undefined;
   operatorGoalStatus.textContent = "";
@@ -927,28 +946,60 @@ operatorText.addEventListener("input", () => {
 function showOperatorPreview({context, result}, validation = null, run = null) {
   for (const change of result.changes) {
     const row = document.createElement("li");
-    row.textContent = [change.change, change.kind, JSON.stringify(change.id)].join(" ");
+    const info=change.after??{};
+    const title=document.createElement("span");
+    title.textContent=[change.change, change.kind, info.label||JSON.stringify(change.id)].join(" ");
+    row.append(title);
+    const details=document.createElement("details"),summary=document.createElement("summary");
+    summary.textContent="Exact changes";
+    details.append(summary);
     for (const field of ["before", "after"]) {
       if (!Object.hasOwn(change, field)) continue;
       const code = document.createElement("code");
       code.textContent = field + " " + nativeJSON(change[field]);
-      row.append(code);
+      details.append(code);
     }
+    row.append(details);
     operatorPreview.append(row);
   }
   const count = result.changes.length;
   if (!count) { operatorStatus.textContent = "This plan makes no changes."; return; }
   operatorPreview.hidden = false;
-  operatorDraft = {expected: context, preview_id: result.preview_id, validation, run};
+  operatorDraft = {expected: context, preview_id: result.preview_id, validation, run, document:result.document};
+  agentInspect.hidden=!result.document;
+  if(result.document)byId("assistant-local").open=false;
   operatorApply.disabled = false;
   operatorStatus.textContent = `Review ${count} changed ${count === 1 ? "record" : "records"} before applying.`;
 }
 
+const route=byId("assistant-route");
+const cloudKey=byId("assistant-key");
+const chosenModel=()=>route.value==="cloud"?byId("assistant-model").value.trim():
+  route.value==="local"?operatorModel.value:"";
+const chosenProvider=()=>route.value==="cloud"?"cloud":route.value==="local"?agentProvider.value:"ollama";
+function rememberEdit(request){
+  const row=document.createElement("p");
+  row.textContent="Applied: "+request;
+  const history=byId("assistant-history");
+  history.append(row);
+  while(history.children.length>3)history.firstChild.remove();
+  byId("assistant-previous").textContent=request;
+  byId("assistant-followup").hidden=false;
+  byId("assistant-continue").checked=false;
+  operatorRequest.value="";
+}
 function refreshOperatorPropose() {
   operatorPropose.disabled = operatorPending || !operatorRequest.value.trim() || operatorRequest.value.length>2000;
-  agentRun.disabled = operatorPending || !operatorRequest.value.trim();
+  agentRun.hidden=route.value==="cloud";
+  for(const field of [route,operatorRequest,operatorModel,byId("assistant-model"),byId("assistant-key"),byId("assistant-endpoint")]){
+    field.disabled=operatorPending||(field===operatorModel&&field.options.length<2);
+  }
+  byId("assistant-continue").disabled=operatorPending||route.value!=="local";
+  byId("assistant-whole-label").hidden=agentRun.hidden;
+  byId("agent-task-options").hidden=agentRun.hidden;
+  agentRun.disabled = operatorPending || byId("assistant-continue").checked || agentRun.hidden || !operatorRequest.value.trim();
   agentCritic.disabled = operatorPending;
-  agentVision.disabled = operatorPending || (!agentCritic.value && operatorModel.selectedOptions[0]?.dataset.vision!=="true");
+  agentVision.disabled = route.value!=="local" || operatorPending || (!agentCritic.value && operatorModel.selectedOptions[0]?.dataset.vision!=="true");
   operatorCancel.hidden = !operatorPending;
 }
 operatorCancel.onclick = () => {
@@ -965,14 +1016,28 @@ function resetOperatorRequest(event) {
 }
 operatorRequest.addEventListener("input", resetOperatorRequest);
 operatorModel.addEventListener("change", resetOperatorRequest);
+byId("assistant-continue").onchange=resetOperatorRequest;
 agentCritic.addEventListener("change", resetOperatorRequest);
 operatorAdvanced.addEventListener("change", resetOperatorRequest);
 byId("assistant").onclick = () => {
-  document.querySelector('button[data-mode="code"]').click();
+  document.querySelector('button[data-mode="split"]').click();
   operatorPanel.open = true;
   byId("operator-local").open = true;
   operatorRequest.focus();
 };
+route.onchange=()=>{
+  cloudKey.value="";
+  byId("assistant-continue").checked=false;
+  byId("assistant-local").hidden=route.value!=="local";
+  byId("assistant-local").open=route.value==="local";
+  byId("assistant-cloud").hidden=route.value!=="cloud";
+  byId("assistant-help").textContent=route.value==="native"?
+    'Try Add a rectangle labeled "Review" with ID review at root x=100, y=100.':
+    "Try: Sketch an approval process with a second review for declined requests.";
+  resetOperatorRequest();
+  if(route.value==="local"&&!operatorModel.value)byId("operator-models").click();
+};
+for(const id of ["assistant-model","assistant-endpoint","assistant-key"])byId(id).oninput=resetOperatorRequest;
 byId("operator-models").onclick = async () => {
   const button = byId("operator-models");
   button.disabled = true;
@@ -1031,7 +1096,7 @@ agentRun.onclick = async () => {
     operatorStatus.textContent="The project changed. Review the updated manifest again.";
     return;
   }
-  const payload={request:operatorRequest.value,model:operatorModel.value,provider:agentProvider.value,
+  const payload={request:operatorRequest.value,model:chosenModel(),provider:chosenProvider(),
     whole:byId("agent-whole").checked,vision:agentVision.checked && !agentVision.disabled,
     refineOnly:byId("agent-task").value==="polish",sourceRevision:agentSource?.id??null};
   payload.criticModel=payload.vision ? (agentCritic.value || null) : null;
@@ -1045,7 +1110,7 @@ agentRun.onclick = async () => {
     await flushContext();
     const inspected=mount.diagramEngine.Inspect();
     const result=await window.studio.runAgent(token,{...payload,selection:inspected.selection});
-    if (operatorRequest.value!==payload.request || operatorModel.value!==payload.model || !operatorPanel.open) {
+    if (operatorRequest.value!==payload.request || chosenModel()!==payload.model || chosenProvider()!==payload.provider || !operatorPanel.open) {
       clearOperatorPreview();
       return;
     }
@@ -1107,7 +1172,7 @@ agentExport.onclick=async () => {
   finally { agentExport.disabled=false; }
 };
 const strategyNames = {
-  deterministic:"Native execution", local:"Local interpretation", reasoning:"Local interpretation with goal checks",
+  cloud:"Cloud text preview", deterministic:"Native execution", local:"Local interpretation", reasoning:"Local interpretation with goal checks",
   advanced:"Advanced local interpretation", clarify:"Clarification needed",
 };
 function showOperatorReceipt(data) {
@@ -1117,12 +1182,16 @@ function showOperatorReceipt(data) {
 }
 async function prepareOperatorRequest() {
   if (operatorPending) return;
-  const request = operatorRequest.value, model = operatorModel.value, provider = agentProvider.value;
-  const advanced = operatorAdvanced.checked && provider==="ollama";
+  const request = operatorRequest.value, model = chosenModel(), provider = chosenProvider();
+  const cloud=provider==="cloud"?{key:cloudKey.value,endpoint:byId("assistant-endpoint").value.trim()}:null;
+  cloudKey.value="";
+  const mode=route.value;
+  const previous=mode==="local"&&byId("assistant-continue").checked?byId("assistant-previous").textContent:"";
+  const advanced = route.value==="local" && operatorAdvanced.checked && provider==="ollama";
   const draftText = operatorText.value;
   const stillRequested = () => operatorPanel.open && request === operatorRequest.value &&
-    model === operatorModel.value && provider===agentProvider.value &&
-    advanced === (operatorAdvanced.checked && provider==="ollama") && draftText === operatorText.value;
+    mode===route.value && model === chosenModel() && provider===chosenProvider() && (mode!=="local"||!!previous===byId("assistant-continue").checked) &&
+    advanced === (route.value==="local" && operatorAdvanced.checked && provider==="ollama") && draftText === operatorText.value;
   const attempts = byId("operator-attempts");
   const attemptsPanel = byId("operator-attempts-panel");
   const started = performance.now();
@@ -1139,11 +1208,13 @@ async function prepareOperatorRequest() {
   try {
     const api = mount.diagramEngine, intake = editingContext(api,{allowEmpty:true});
     const intention = extractDiagramGoal(request,intake.context.records);
+    if(!intention?.actions && cloud && !model)throw Error("Enter the model ID for your HTTPS endpoint.");
     decision = intention?.actions ? {strategy:"deterministic",reason:"complete_typed_actions"} :
       !intake.context.records.length && api.Inspect().document.nodes.length ? {strategy:"clarify",reason:"missing_selection",
         clarification:"Select the existing objects this request may use, or specify exact new root nodes."} :
+      cloud ? {strategy:"cloud",option_id:model,reason:"single_confirmed_request"} :
       model ? await window.studio.operatorSelectStrategy({model,advanced,require_reasoning:!!intention}) :
-        {strategy:"clarify",reason:"local_model_missing",clarification:"Choose an installed local model in Local model settings to interpret this request."};
+        {strategy:"clarify",reason:"local_model_missing",clarification:"Choose Local model or Cloud model for free-form instructions."};
     if (!stillRequested()) return;
     operatorStrategy.textContent = strategyNames[decision.strategy];
     run = {schema:"studio_execution_v1",strategy:decision.strategy,reason:decision.reason,model:decision.option_id ?? null,
@@ -1155,22 +1226,22 @@ async function prepareOperatorRequest() {
       return;
     }
     if (decision.strategy !== "deterministic" && (!model || decision.option_id !== model ||
-        !["local","reasoning","advanced"].includes(decision.strategy)))
+        !["cloud","local","reasoning","advanced"].includes(decision.strategy)))
       throw Error("The strategy did not select the configured local model.");
     operatorGoalStatus.textContent = intention
       ? `Checking ${run.requirements} explicit requirements against the native preview.`
       : "Review the resulting changes. This request has no compiled goal checks.";
     const evaluate = payload => window.studio.operatorCheckIntent(payload);
     const result = decision.strategy === "deterministic" ? await previewExactRequest(api,intake,intention,evaluate) :
-      await proposeEdits(api, intake, {request, model,
+      await proposeEdits(api, intake, {request, model,maxAttempts:cloud?1:2,
       intention, guide:{enabled:!intention,goals:intention?2:1},
       evaluate,
-      propose: payload => window.studio.operatorPropose({...payload,provider,
+      propose: payload => window.studio.operatorPropose({...payload,provider,cloud,previous,
         ...(decision.strategy==="advanced" && {profile:"advanced"})}),
       onAttempt: attempt => {
         run.model_calls = attempt;
         run.corrections = attempt - 1;
-        operatorStatus.textContent = attempt === 1 ? "Proposing edits locally?" : "Checking one corrected proposal?";
+        operatorStatus.textContent = cloud?"Waiting for cloud preview...":attempt === 1 ? "Preparing local preview..." : "Checking one corrected proposal...";
       }});
     if (!stillRequested()) return;
     operatorGoal = intention ? {intention,scope:intake.scope,run} : undefined;
@@ -1220,7 +1291,7 @@ async function prepareOperatorRequest() {
     }
   } finally {
     if (run && operatorPanel.open && request === operatorRequest.value &&
-        model === operatorModel.value && advanced === operatorAdvanced.checked) {
+        model === chosenModel() && advanced === operatorAdvanced.checked) {
       run.elapsed_ms = Math.round(performance.now()-started);
       showOperatorReceipt(run);
     }
@@ -1262,7 +1333,7 @@ operatorReview.onclick = async () => {
     const actions = await window.studio.parseOperatorActions(text);
     if (!operatorPanel.open || operatorContext !== expected || operatorText.value !== text || operatorGoal !== goal) return;
     const api = mount.diagramEngine;
-    const preview = api.Operator({operation:"preview",expected,actions,
+    const preview = api.Operator({operation:"preview",expected,actions,include_document:true,
       ...(goal&&{scope:goal.scope,checks:goal.intention.goal.requirements})});
     let validation;
     if (goal) {
@@ -1280,6 +1351,7 @@ operatorReview.onclick = async () => {
 operatorApply.onclick = async () => {
   if (!operatorDraft || operatorPending) return;
   const draft = operatorDraft;
+  const appliedRequest=operatorRequest.value;
   operatorPending = operatorReview.disabled = true;
   refreshOperatorPropose();
   operatorApply.disabled = true;
@@ -1291,6 +1363,7 @@ operatorApply.onclick = async () => {
       if (draft !== operatorDraft) return;
       const publication=agentPublication;
       await window.studio.applyAgent(draft.agentId);
+      rememberEdit(appliedRequest);
       agentSource=undefined;
       byId("agent-source-note").hidden=true;
       clearOperatorPreview("Agent draft applied. Use Undo to restore the prior diagram.");
@@ -1303,6 +1376,7 @@ operatorApply.onclick = async () => {
     const {context,result} = mount.diagramEngine.Operator({operation: "apply",expected:draft.expected,preview_id:draft.preview_id});
     operatorContext = context;
     await pending;
+    if(draft.run)rememberEdit(appliedRequest);
     clearOperatorPreview("Edits applied. Use project Undo to restore the prior diagram.");
     if (draft.validation) {
       const output = byId("operator-goal-status");

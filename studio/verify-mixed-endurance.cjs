@@ -194,7 +194,7 @@ async function modelKey(page, control, keystroke) {
 
 async function controllerRoundTrip(page, provider) {
   await button(page,"Assistant").press("Enter");
-  await page.getByText("Local model settings",{exact:true}).click();
+  await page.selectOption("#assistant-route","local");
   await button(page,"List local operator models").click();
   const picker = page.locator("#operator-model");
   await picker.locator(`option[value="${model}"]`).waitFor({state:"attached"});

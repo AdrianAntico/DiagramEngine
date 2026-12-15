@@ -77,14 +77,33 @@
       <summary>Assistant edits</summary>
       <details id="operator-local">
         <summary>Describe an edit</summary>
-        <p>Describe a diagram, paste prepared topology on a blank canvas, or select the objects you want to change. Review the preview before applying it.</p>
+        <p>Start with a blank canvas or select objects. Preview a request, review the changes, then apply as one undoable edit.</p>
+        <details id="assistant-followup" hidden><summary>Recent requests</summary>
+          <div id="assistant-history"></div>
+          <label><input type="checkbox" id="assistant-continue"> Include last request in local preview</label>
+          <span id="assistant-previous" hidden></span>
+        </details>
+        <label>Interpretation
+          <select id="assistant-route">
+            <option value="native">Exact commands only</option>
+            <option value="local">Local model</option>
+            <option value="cloud">Cloud model &middot; confirm each request</option>
+          </select>
+        </label>
+        <p id="assistant-help">Try Add a rectangle labeled "Review" with ID review at root x=100, y=100.</p>
+        <div id="assistant-cloud" hidden>
+          <label>HTTPS chat completions URL<input id="assistant-endpoint" type="url" autocomplete="off"></label>
+          <label>Model ID<input id="assistant-model" autocomplete="off"></label>
+          <label>One-time API key<input id="assistant-key" type="password" autocomplete="off" spellcheck="false"></label>
+          <p>Preview sends your request and selected records only after confirmation. Provider charges may apply. Exact commands stay on this device.</p>
+        </div>
         <label for="operator-request">What should change?</label>
         <textarea id="operator-request" rows="3" maxlength="131072" placeholder='Rename "Review" to "Final review".'></textarea>
         <div class="agent-fields">
           <button id="operator-propose" type="button" disabled>Preview request</button>
           <button id="agent-run" type="button" class="accent" disabled>Run agent</button>
-          <label title="Let Run agent use existing objects throughout the diagram">
-            <input id="agent-whole" type="checkbox"> Whole diagram
+          <label id="assistant-whole-label" title="Let Run agent use existing objects throughout the diagram">
+            <input id="agent-whole" type="checkbox"> Whole diagram (Run agent only)
           </label>
           <button id="operator-cancel" type="button" hidden>Cancel request</button>
         </div>
@@ -93,21 +112,21 @@
           <span>Prepared manifest update is included in the agent draft.</span>
           <button id="agent-source-clear" type="button">Remove source update</button>
         </div>
-        <details>
+        <details id="agent-task-options">
           <summary>Agent task options</summary>
           <div class="agent-fields">
             <label>Task <select id="agent-task"><option value="author">Build or edit</option><option value="polish">Improve layout</option></select></label>
             <label><input id="agent-vision" type="checkbox" disabled> Let the local model inspect rendered images</label>
           </div>
         </details>
-        <details>
+        <details id="assistant-local" hidden>
           <summary>Local model settings</summary>
           <p>Choose an installed model for open-ended requests. Prepared topology and measured layout work without a model. When enabled, a vision model can inspect rendered diagrams.</p>
           <div class="agent-fields">
             <label>Provider <select id="agent-provider"><option value="ollama">Ollama</option></select></label>
             <label>Operator model <select id="operator-model" disabled></select></label>
             <button id="operator-models" type="button">List local operator models</button>
-            <label><input id="operator-advanced" type="checkbox"> Request advanced interpretation</label>
+            <label><input id="operator-advanced" type="checkbox"> Use advanced interpretation (requires external strategy service)</label>
           </div>
           <label id="agent-critic-option" hidden>Separate visual review model
             <select id="agent-critic"><option value="">Use the operator model</option></select>
@@ -135,7 +154,7 @@
         </details>
       </section>
       <button id="agent-inspect" type="button" aria-haspopup="dialog" aria-controls="agent-draft-dialog" hidden>Inspect draft</button>
-      <button id="operator-apply" type="button" disabled>Apply edits</button>
+      <button id="operator-apply" class="accent" type="button" disabled>Apply edits</button>
       <button id="agent-export" type="button" hidden>Export prepared slides</button>
       <ul id="operator-preview" aria-label="Proposed changes" hidden></ul>
       <details id="agent-comparison" hidden>

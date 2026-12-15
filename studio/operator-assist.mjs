@@ -126,7 +126,7 @@ export async function verifyPreviewIntent(api, preview, actions, intention, eval
 export async function previewExactRequest(api, intake, intention, evaluate) {
   if (!intention?.actions) throw Error("Use an explicit rename, fill, connection, or node placement request.");
   const actions = intention.actions;
-  const preview = api.Operator({operation:"preview",expected:intake.expected,scope:intake.scope,
+  const preview = api.Operator({operation:"preview",expected:intake.expected,scope:intake.scope,include_document:true,
     actions,checks:intention.goal.requirements});
   const {validation,report}=await verifyPreviewIntent(api,preview,actions,intention,evaluate);
   return report.status==="satisfied"
@@ -136,11 +136,11 @@ export async function previewExactRequest(api, intake, intention, evaluate) {
 }
 
 export async function proposeEdits(api, intake, {request, model, guided = true, useReferences = guided,
-  guide, intention, evaluate, propose, onAttempt = () => {}}) {
+  guide, intention, evaluate, propose, maxAttempts=2, onAttempt = () => {}}) {
   const {expected, scope, context, adapted, references} = intake;
   const attempts = [];
   let feedback = null;
-  for (let index = 0; index < (guided ? 2 : 1); index++) {
+  for (let index = 0; index < (guided ? maxAttempts : 1); index++) {
     current(api, expected);
     onAttempt(index + 1);
     const result = await propose({request, model, guided, context:useReferences ? adapted : context, feedback, ...(guide&&{guide})});
@@ -154,7 +154,7 @@ export async function proposeEdits(api, intake, {request, model, guided = true, 
         const actions = useReferences ? resolveReferences(result.actions, references) : result.actions;
         const checks = intention?.goal.requirements;
         attempt.native = "refused";
-        const preview = api.Operator({operation: "preview", expected, scope, actions,...(checks&&{checks})});
+        const preview = api.Operator({operation: "preview", expected, scope, actions,include_document:true,...(checks&&{checks})});
         attempt.native = "accepted";
         if (preview.result.changes.length) {
           if (!intention) return {status: "previewed", preview, actions, attempts};

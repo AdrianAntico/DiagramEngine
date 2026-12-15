@@ -98,7 +98,7 @@ if (!evidence) throw Error("Use node studio/verify-studio-operator.cjs PORTABLE 
 
     if (guidedModel) {
       await page.getByText("Describe an edit", {exact:true}).click();
-      await page.getByText("Local model settings",{exact:true}).click();
+      await page.selectOption("#assistant-route","local");
       await button("List local operator models").click();
       await page.getByLabel("Operator model", {exact:true}).selectOption(guidedModel);
       await page.getByLabel("What should change?", {exact:true}).fill(

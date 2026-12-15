@@ -108,7 +108,7 @@ async function run() {
     await button("New blank project").click();
     await page.waitForFunction(()=>document.querySelector("#diagram").diagramEngine.Save().nodes.length===0);
     await button("Assistant").click();
-    await page.getByText("Local model settings",{exact:true}).click();
+    await page.selectOption("#assistant-route","local");
     await button("List local operator models").click();
     await page.locator(`#operator-model option[value="${model}"]`).waitFor({state:"attached"});
     await page.locator("#operator-model").selectOption(model);

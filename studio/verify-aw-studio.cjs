@@ -86,7 +86,7 @@ async function verify() {
     await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine?.Save().nodes.length === 0);
     await button("Assistant").click();
     await page.waitForFunction(() => document.activeElement?.id === "operator-request");
-    await page.getByText("Local model settings",{exact:true}).click();
+    await page.selectOption("#assistant-route","local");
     await button("List local operator models").click();
     const picker = page.locator("#operator-model");
     await page.locator("#operator-models").waitFor({state:"visible"});

@@ -1,3 +1,4 @@
+import {localInference, cloudProposal, inspectNativeGoals} from "./assistant-transport.mjs";
 import {liveBridge} from "./live-bridge.mjs";
 import {resolveInterpreter} from "./runner.mjs";
 import {launchStudy} from "./launch-study.mjs";
@@ -1149,7 +1150,10 @@ app.whenReady().then(async () => {
     return writeHandoff(current.value, folder, mode);
   });
   request("reconstructionModels", reconstructionModels, false);
+  const inferAssistant=(payload,options)=>!process.env.AWGENAI_LOCAL_BASE_URL&&(payload.provider??"ollama")==="ollama"
+    ?localInference(payload,options):requestAWInference(payload,options);
   request("agentProviders", async () => {
+    if(!process.env.AWGENAI_LM_STUDIO_BASE_URL)return [{id:"ollama",label:"Ollama",available:true}];
     const result = await requestAWInference({operation:"providers"});
     if (!result?.ok || !Array.isArray(result.providers)) throw Error("Installed provider discovery is unavailable.");
     const labels = {ollama:"Ollama",lm_studio:"LM Studio"};
@@ -1158,7 +1162,7 @@ app.whenReady().then(async () => {
   }, false);
   request("agentModels", async provider => {
     if (!["ollama","lm_studio"].includes(provider)) throw Error("Choose a configured local provider.");
-    const result = await requestAWInference({operation:"models",provider});
+    const result = await inferAssistant({operation:"models",provider});
     if (!result?.ok || result.local!==true || result.provider!==provider || !Array.isArray(result.models))
       throw Error("The selected local provider is unavailable.");
     return result.models.filter(entry=>typeof entry?.id==="string" && entry.id.length<=120)
@@ -1181,7 +1185,7 @@ app.whenReady().then(async () => {
     try {
       if (prepared) await verifyReviewRevision(prepared.start,prepared.expected,prepared.path,"manifest agent review");
       const verifyVision=async (id,{signal})=>{
-        const available=await requestAWInference({operation:"models",provider},{signal});
+        const available=await inferAssistant({operation:"models",provider},{signal});
         if (!available.ok || available.provider!==provider || available.local!==true ||
             !available.models?.some(entry=>entry.id===id && entry.vision===true))
           throw Error("Choose a verified local vision model to inspect rendered images.");
@@ -1192,7 +1196,7 @@ app.whenReady().then(async () => {
       };
       const result = await runStudioAgent({document:effective(snapshot),request:instruction,provider,model,criticModel,selection,
         whole,vision,refineOnly,preparedDocument:prepared ? effective(prepared.result.proposal) : null,
-        infer:requestAWInference,capture:inspectAgentRender,verifyVision,compilePrepared:compilePreparedAuthoring,
+        infer:inferAssistant,capture:inspectAgentRender,verifyVision,compilePrepared:compilePreparedAuthoring,
         reviewLayout:(value,options)=>reviewNativeLayout(value,reviewLayoutCandidates,options),signal:controller.signal,
         onProgress:publishProgress,onDraft:({image})=>publishProgress({phase:"draft",image})});
       if (current.value!==snapshot || current.token!==expected) throw Error("The project changed during the run.");
@@ -1254,9 +1258,15 @@ app.whenReady().then(async () => {
     operatorController = controller;
     try {
       if ((payload?.provider ?? "ollama")==="ollama" &&
-          (payload?.profile === "advanced" || (payload?.feedback && payload?.context?.records?.length)))
+          payload?.profile === "advanced")
         return await operatorProposal(payload, controller.signal);
-      return await requestDiagramProposal(requestAWInference, payload, {signal:controller.signal});
+      const infer=payload.provider==="cloud"?cloudProposal(payload.cloud,async(url,model,prompt)=>{
+        const answer=await dialog.showMessageBox(window,{type:"warning",buttons:["Cancel","Send one request"],
+          defaultId:0,cancelId:0,message:"Send a paid text request to "+url+"?",
+          detail:"Model: "+model+"\nYour request, selected records and edit instructions will leave this device. Provider charges may apply. No images.\n\n"+prompt});
+        return answer.response===1;
+      }):inferAssistant;
+      return await requestDiagramProposal(infer, payload, {signal:controller.signal});
     } finally {
       operatorController = undefined;
       pendingOperator = false;
@@ -1267,7 +1277,11 @@ app.whenReady().then(async () => {
     operatorController.abort();
     return true;
   }, false);
-  request("operatorCheckIntent", operatorCheckIntent, false);
+  request("operatorCheckIntent", async payload=>{
+    const report=await operatorCheckIntent(payload);
+    if(report.status!=="unavailable"||report.diagnostics?.[0]?.code!=="owner_unavailable")return report;
+    return inspectNativeGoals(payload);
+  }, false);
   request("operatorSelectStrategy", operatorSelectStrategy, false);
   request("reconstructionFrame", async (expected, referenceId) => {
     if (expected !== current.token) throw Error("The project changed before checking the frame.");
