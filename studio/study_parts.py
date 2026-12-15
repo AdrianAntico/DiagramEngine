@@ -121,6 +121,79 @@ def initial(rgb):
     return parts[:20]
 
 
+async def panel_captions(rgb, parts):
+    """Confirm a complete line twice before replacing artwork with live text."""
+    from winrt.windows.media.ocr import OcrEngine
+    from winrt.windows.graphics.imaging import SoftwareBitmap, BitmapPixelFormat
+    from winrt.windows.security.cryptography import CryptographicBuffer
+    from winrt.windows.globalization import Language
+    engine=OcrEngine.try_create_from_language(Language('en-US'))
+    if engine is None:
+        raise ValueError("Install Windows English OCR in Language options to recognize small panel text.")
+    gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY)
+    if np.median(gray[::8,::8])<128:gray=255-gray
+    async def read(f):
+        im=cv2.resize(gray,None,fx=f,fy=f,interpolation=cv2.INTER_CUBIC)
+        buf=CryptographicBuffer.create_from_byte_array(im.tobytes())
+        bitmap=SoftwareBitmap.create_copy_from_buffer(buf,BitmapPixelFormat.GRAY8,im.shape[1],im.shape[0])
+        result=await engine.recognize_async(bitmap)
+        # Windows returns rectangles in deskewed page coordinates.
+        # Map their centres back before testing containment or consensus.
+        angle=np.deg2rad(result.text_angle or 0)
+        cx,cy=gray.shape[1]/2,gray.shape[0]/2
+        rows=[]
+        for line in result.lines:
+            row=[]
+            for word in line.words:
+                r=word.bounding_rect
+                x,y,a,b=[round(v/f) for v in (r.x,r.y,r.width,r.height)]
+                dx,dy=x+a/2-cx,y+b/2-cy
+                x=round(cx+dx*np.cos(angle)-dy*np.sin(angle)-a/2)
+                y=round(cy+dx*np.sin(angle)+dy*np.cos(angle)-b/2)
+                if row and (x-row[-1][2]>b or y>row[-1][3]):
+                    rows.append(row)
+                    row=[]
+                row.append((x,y,x+a,y+b,word.text))
+            if row:rows.append(row)
+        found=[]
+        for row in rows:
+            s=' '.join(t[-1] for t in row)
+            if not 3<=len(s)<=48 or not any(c.isalpha() for c in s):continue
+            x,y=min(t[0] for t in row),min(t[1] for t in row)
+            a,b=max(t[2] for t in row)-x,max(t[3] for t in row)-y
+            if not 6<=b<=26 or not any(kind=='panel' and l+3<x and t+3<y and
+                x+a<l+w-3 and y+b<t+h-3 for kind,(l,t,w,h),_ in parts):continue
+            found.append((s,x,y,a,b))
+        return found
+    scale=min(3,OcrEngine.max_image_dimension/max(gray.shape))
+    first=await read(scale)
+    second=await read(scale*.75)
+    accepted=[]
+    for s,x,y,a,b in first:
+        if not any(v==s and abs(x-i)+abs(y-j)<=5 and abs(a-c)+abs(b-d)<=7
+                   for v,i,j,c,d in second):continue
+        patch=gray[y-2:y+b+2,x-2:x+a+2]
+        diff=np.abs(patch.astype(float)-np.median(patch))
+        mask=(diff>52).astype('uint8')
+        u,v,w,h=cv2.boundingRect(mask)
+        if h<6 or w<.8*a or h<.6*b or mask.mean()>.55:continue
+        if max(mask.mean(1))>.83:continue
+        # OCR can turn an underscore into whitespace. Only join at a
+        # separate, thin baseline stroke with ink on both sides.
+        if ' ' in s:
+            font=ImageFont.truetype('segoeui.ttf',48)
+            length=font.getlength(s)
+            for i,j,c,d,_ in cv2.connectedComponentsWithStats(mask)[2][1:]:
+                if c<4 or d>2 or c<3*d or j<v+.75*h or i<=u or i+c>=u+w:continue
+                gaps=[(abs((font.getlength(s[:k]+' ')*w/length+u)-(i+c/2)),k)
+                      for k,ch in enumerate(s) if ch==' ']
+                if gaps and min(gaps)[0]<h*.65:
+                    k=min(gaps)[1]
+                    s=s[:k]+'_'+s[k+1:]
+        accepted.append((s,None,(x+u-2,y+v-2,w,h)))
+    return accepted
+
+
 def compose(rgb, image, recipe, vision=None):
     """Separate supported foreground before tracing the remaining artwork."""
     from local_study import actions, color, layers
@@ -157,6 +230,16 @@ def compose(rgb, image, recipe, vision=None):
     for _,(x,y,a,b),mask in parts:
         cut[y:y+b,x:x+a]|=mask
     traced=routes(rgb,parts,cut)
+    if traced:
+        import asyncio,sys
+        if sys.platform=='win32':
+            import importlib.util
+            if importlib.util.find_spec('winrt') is not None and importlib.util.find_spec('winrt.windows.media') is not None and importlib.util.find_spec('winrt.windows.media.ocr') is not None:
+                for label in asyncio.run(panel_captions(rgb,parts)):
+                    x,y,a,b=label[2]
+                    text=[t for t in text if not (x<t[2][0]+t[2][2] and t[2][0]<x+a and
+                          y<t[2][1]+t[2][3] and t[2][1]<y+b)]
+                    text.append(label)
     erase_routes(rgb,traced,cut)
     pairs={frozenset(r[:2]) for r in traced}
     lines=[r for r in lines if frozenset(r[:2]) not in pairs]
@@ -175,7 +258,7 @@ def compose(rgb, image, recipe, vision=None):
         dark=np.median(rgb[max(y-2,0):y+b+2,max(x-2,0):x+a+2])<128
         foreground=patch[light.argmax() if dark else light.argmin()]
         labels.append(dict(id=f'word-{len(labels)+1}',label=s,score=confidence,box=(x,y,a,b),
-                           owner=owner,color=color(foreground)))
+                           owner=owner,color=color(foreground),method='Windows OCR / two scales' if confidence is None else 'glyph match'))
     cleared=restore(rgb,ink)
     clean=clear_halos(cleared,cut,parts,restore)
     # Use a native-resolution vector pass for sparse paper: captions and
@@ -191,9 +274,18 @@ def compose(rgb, image, recipe, vision=None):
     def emit(item):
         x,y,a,b=item['box']
         size=min(96,b*scale*1.12,a*scale/len(item['label'])*1.56)
+        width=a*scale
+        weight=600
+        if item['score'] is None:
+            # Fit actual glyph advances instead of assuming equal widths.
+            tones=rgb[y:y+b,x:x+a].mean(2)
+            weight=400 if (np.abs(tones-np.median(tones))>95).mean()<.24 else 600
+            font=ImageFont.truetype('segoeui.ttf' if weight==400 else 'seguisb.ttf',64)
+            size=min(96,b*scale*1.68,width*64/font.getlength(item['label']))
+            width*=1.08
         front.append(dict(action_type='add_node',shape='rectangle',id=item['id'],label=item['label'],
-                          x=x*scale-12,y=y*scale-10,width=max(36,a*scale+24),height=max(30,b*scale+20),z_index=600,
-                          style=dict(fill_opacity=0,border_width=0,shadow=False,color=item['color'],font_size=max(6,size))))
+                          x=(x+a/2)*scale-width/2-12,y=y*scale-10,width=max(36,width+24),height=max(30,b*scale+20),z_index=600,
+                          style=dict(fill_opacity=0,border_width=0,shadow=False,color=item['color'],font_weight=weight,font_size=max(6,size))))
     records=[]
     for index,(kind,(x,y,a,b),mask) in enumerate(parts):
         name=f'{kind}-{index+1}'
@@ -288,10 +380,23 @@ def compose(rgb, image, recipe, vision=None):
         edges.append(edge)
         front.append(dict(action_type='add_connection',**edge,routing='straight',direction='undirected'))
         front.append(dict(action_type='set_style',kind='edge',ids=[edge['id']],style=dict(color=stroke,width=min(8,max(1,scale)))))
-    for i,j,src,dst,directed,curve,path,stroke,_ in traced:
+    # A small jog at an arrow tip can make a square fork look curved.
+    # Promote a whole exit only if all its long segments are axial.
+    from collections import Counter
+    def exit_key(r):
+        return (r[0],r[2]['side'],r[2]['offset'])
+    forks=Counter(exit_key(r) for r in traced)
+    for route in traced:
+        i,j,src,dst,directed,curve,path,stroke,_=route
+        elbow=len(path)>2
+        if forks[exit_key(route)]>1:
+            delta=np.abs(np.diff(path,axis=0))
+            if (delta.min(1)<=np.maximum(5,delta.max(1)*.16)).all():
+                curve=False
+                elbow=True
         edge=dict(id=f'link-{len(edges)+1}',source=records[i]['id'],target=records[j]['id'],
                   direction='directed' if directed else 'undirected',
-                  source_anchor=src,target_anchor=dst,routing='curve' if curve else 'orthogonal' if len(path)>2 else 'straight',
+                  source_anchor=src,target_anchor=dst,routing='curve' if curve else 'orthogonal' if elbow else 'straight',
                   traced_stroke=True)
         edges.append(edge)
         front.append(dict(action_type='add_connection',**edge))

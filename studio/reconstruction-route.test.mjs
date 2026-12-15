@@ -9,14 +9,14 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 const bundled = await build({
   stdin:{contents:`
     export { prepareReviewedRoute } from "./studio/reconstruction-route.js";
-    export { defaults, newNode } from "./js/model.js";
+    export { defaults, newNode, newEdge, routeContext, edgePath, edgePorts, positions, key } from "./js/model.js";
   `, resolveDir:fileURLToPath(new URL("../", import.meta.url))},
   bundle:true, format:"esm", platform:"node", write:false,
 });
 const work = await mkdtemp(join(tmpdir(), "diagramengine-measured-route-"));
 const bundle = join(work, "route.mjs");
 await writeFile(bundle, bundled.outputFiles[0].text);
-const {prepareReviewedRoute, defaults, newNode} = await import(pathToFileURL(bundle));
+const {prepareReviewedRoute, defaults, newNode, newEdge, routeContext, edgePath, edgePorts, positions, key} = await import(pathToFileURL(bundle));
 await rm(bundle);
 await rmdir(work);
 const strandId = "review-strand-" + "a".repeat(24);
@@ -73,4 +73,27 @@ test("stale geometry, hidden endpoints and incompatible ports are refused", () =
   ]};
   assert.throws(() => prepareReviewedRoute({...document,nodes:[reenabled,document.nodes[1]]},witness),
     /cannot accept this direction/);
+});
+
+test("traced siblings share a split after moving a child and reopening", () => {
+  const nodes=[newNode(1,"Root",300,0),newNode(2,"A",0,250),newNode(3,"B",600,400)];
+  for(const n of nodes)n.ports=[{id:"pin",offset:.5,side:n.id===1?"bottom":"top"}];
+  const edges=nodes.slice(1).map(n=>newEdge(n.id+10,1,n.id,"pin","pin"));
+  for(const e of edges){e.metadata.tracedStroke=true;e.EdgeParams.routing="orthogonal";}
+  const doc={nodes,edges,ThemeParams:defaults("ThemeParams"),LayoutParams:defaults("LayoutParams")};
+  function paths(d){
+    const c=routeContext(d),w=positions(d);
+    return d.edges.map((e,i)=>{
+      const [a,b]=edgePorts(e,d.nodes[0],w.get(key(1)),d.nodes[i+1],w.get(key(e.target)),d.LayoutParams);
+      return edgePath(e,a,b,false,c)[0].split("Q")[0];
+    });
+  }
+  const initial=paths(doc);
+  assert.equal(initial[0],initial[1]);
+  nodes[1].NodeParams.y+=80;
+  const moved=paths(JSON.parse(JSON.stringify(doc)));
+  assert.equal(moved[0],moved[1]);
+  assert.notEqual(moved[0],initial[0]);
+  edges[0].metadata={};
+  assert.equal(routeContext(doc).splits.size,0);
 });

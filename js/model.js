@@ -1046,7 +1046,7 @@ export function port(n,world,name,role,direction='LR',side){
  const a=portPoint(n.NodeParams,p.side,p.offset);
  return {x:world.x+a.x,y:world.y+a.y,position:pos[p.side]};
 }
-function nativeEdgePath(e,source,target){const args={sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y,sourcePosition:source.position,targetPosition:target.position};return (e.EdgeParams.routing==='straight'?getStraightPath:e.EdgeParams.routing==='orthogonal'?getSmoothStepPath:getBezierPath)(args);}
+function nativeEdgePath(e,source,target,split){const args={...split,sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y,sourcePosition:source.position,targetPosition:target.position};return (e.EdgeParams.routing==='straight'?getStraightPath:e.EdgeParams.routing==='orthogonal'?getSmoothStepPath:getBezierPath)(args);}
 const literal=(x,lang)=>{if(x===null)return lang==='r'?'NULL':'None';if(typeof x==='boolean')return lang==='r'?(x?'TRUE':'FALSE'):(x?'True':'False');if(typeof x==='string')return lang==='r'?JSON.stringify(x).replace(/[^\x00-\x7f]/gu,c=>{const p=c.codePointAt(0);return String.fromCharCode(92)+(p<=65535?'u'+p.toString(16).padStart(4,'0'):'U'+p.toString(16).padStart(8,'0'));}):JSON.stringify(x);if(typeof x==='number')return nativeNumber(x);if(Array.isArray(x))return (lang==='r'?'list(':'[')+x.map(v=>literal(v,lang)).join(', ')+(lang==='r'?')':']');if(lang==='r'&&!Object.keys(x).length)return 'structure(list(), names=character())';return (lang==='r'?'list(':'{')+Object.entries(x).map(([k,v])=>JSON.stringify(k)+(lang==='r'?' = ':': ')+literal(v,lang)).join(', ')+(lang==='r'?')':'}');};
 // Derived presentation geometry only: no routing state is persisted in the document.
 const routeClearance=8;
@@ -1114,6 +1114,35 @@ function segmentIndex(rects,tiles,vertical){
  };
 }
 
+// Only inferred parallel exits with a common physical port share a trunk.
+// Recompute the split from the nearest child so moving a single sibling
+// cannot pull the other elbows apart. Authored waypoints take precedence.
+function traceSplits(d,index,world){
+ let groups;
+ for(const e of d.edges){
+  const p=e.EdgeParams;
+  if(!e.metadata?.tracedStroke||p.routing!=='orthogonal'||p.waypoints.length||p.source_port===null||p.target_port===null)continue;
+  const [a,b]=edgePorts(e,index.get(key(e.source)),world.get(key(e.source)),index.get(key(e.target)),world.get(key(e.target)),d.LayoutParams);
+  if(({left:'right',right:'left',top:'bottom',bottom:'top'})[a.position]!==b.position)continue;
+  const axis=['top','bottom'].includes(a.position)?'y':'x',sign=['left','top'].includes(a.position)?-1:1;
+  const length=sign*(b[axis]-a[axis]);
+  if(length<=0)continue;
+  const id=JSON.stringify([e.source,p.source_port]);
+  groups??=new Map();
+  if(!groups.has(id))groups.set(id,{axis,sign,start:a[axis],distance:length,ids:[]});
+  const g=groups.get(id);
+  g.distance=Math.min(g.distance,length);
+  g.ids.push(key(e.id));
+ }
+ if(!groups)return null;
+ const splits=new Map();
+ for(const {axis,sign,start,distance,ids} of groups.values()){
+  if(ids.length<2)continue;
+  const center=start+sign*distance/2;
+  for(const id of ids)splits.set(id,{[axis==='x'?'centerX':'centerY']:center,offset:Math.min(20,distance/4)});
+ }
+ return splits;
+}
 export function routeContext(d,previous=null){
  const world=positions(d),index=new Map(),rects=[],tiles=[],dirty=[],headers=new Map(),font=theme(d).font;
  const lanes=previous?.edges===d.edges?previous.lanes:routingLanes(d.edges);
@@ -1211,7 +1240,7 @@ export function routeContext(d,previous=null){
  const count=(isVertical,line,low,high)=>isVertical?
   (vertical??=segmentIndex(rects,tiles,true))(line,low,high):
   (horizontal??=segmentIndex(rects,tiles,false))(line,low,high);
- return {index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache,rectById,count,headers};
+ return {splits:traceSplits(d,index,world),index,lanes,rects,tiles,edges:d.edges,buckets,large,query,cache,rectById,count,headers};
 }
 function sameRouteBounds(a,b){
  return a===b||(a&&b&&a.x===b.x&&a.y===b.y&&a.right===b.right&&a.bottom===b.bottom);
@@ -1460,7 +1489,7 @@ export function edgePath(e,source,target,sameNode=false,context=null,inside=null
  if(sameNode&&source.owner)return selfLoopPath(e,source,target,context);
  // Traced artwork consists of canvas-sized background paths. Their bounding
  // boxes are not obstacles. Recompute elbows from the current ports instead.
- if(!context||sameNode||e.EdgeParams.routing!=='orthogonal'||e.metadata?.tracedStroke===true)return nativeEdgePath(e,source,target);
+ if(!context||sameNode||e.EdgeParams.routing!=='orthogonal'||e.metadata?.tracedStroke===true)return nativeEdgePath(e,source,target,context?.splits?.get(key(e.id)));
  return automaticOrthogonalPath(e,source,target,context,inside);
 }
 function trimTerminalOverrun(points,fromEnd){
@@ -1634,7 +1663,7 @@ function automaticOrthogonalPath(e,source,target,context,inside,freeLeg=false,al
    (p,q)=>countSegment(p,q,false,false)===0);
   if(alternate&&alternate.length<=schema.params.EdgeParams.waypoints.max_items)consider(alternate);
  }
- if(!best)return nativeEdgePath(e,source,target);
+ if(!best)return nativeEdgePath(e,source,target,context?.splits?.get(key(e.id)));
  // Shortening a clear lead only removes already assessed ink. Keep the
  // chosen channels and score the original alternatives before touching it.
  if(!freeLeg&&!best.collisions)

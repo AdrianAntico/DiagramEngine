@@ -12,6 +12,10 @@ In Standard mode, check **Detect movable groups, text and connectors** or add `-
 
 This experimental pass uses edges, geometric repetition and Windows font outlines. It looks for boxed panels, projected blocks, discs and bright junctions. Recognized text inside a panel moves with it. Check capitalization and spelling. A stroke can be decoration. On sparse diagrams Studio follows contrasting strokes between panels. It uses widened ends to propose arrow direction and splits a branch into individual connections. Move a panel to move its attached endpoints. Studio rebuilds curves and elbow routes from the moving ports. Bends can differ from the image. Caption text traced as artwork stays behind when the line moves. Check direction, crossings, interrupted lines and decorative strokes before using the result.
 
+The Windows portable build reads small English labels in connected panels locally with Windows OCR. For a checkout, install the winrt packages listed in `studio/standalone-requirements.txt` and enable English OCR in Windows Language options. Without the bindings the basic outline matcher still runs. Two scales must agree on text and position. Check identifiers carefully, especially lowercase L and uppercase I. A label inside a panel is a separate editable child. Lines of a multi-line label may be separate children.
+
+Orthogonal branches that leave the same measured port share a stem while their targets face it and stay ahead. Moving a child recomputes the split from the nearest child. Edit a branch individually by setting its own waypoints. Curves and manually routed branches keep their own geometry. The split is calculated, so it has no separate handle.
+
 Studio estimates the hidden background from the surrounding colors and aligned strokes. It cannot know what the original object covered. Moving a group may reveal a residual shadow, blur or a broken line. Use ordinary Standard mode when preserving the illustration matters more.
 
 ### Local object recognition
