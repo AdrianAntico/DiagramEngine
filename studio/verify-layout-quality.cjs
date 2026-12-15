@@ -125,7 +125,7 @@ async function verify() {
       const group=constructed.nodes.find(node=>node.id==="generated-group-"+(i+1));
       assert.equal(group.NodeParams.parent,owner ? "generated-group-"+owner : null);
     }
-    await button("Diagram").click();
+    await page.getByRole("navigation",{name:"Workspace"}).getByRole("button",{name:"Diagram",exact:true}).click();
     await shot("prepared-editor.png");
     await button("Save project").click();
     await page.getByText("Saved",{exact:true}).waitFor();

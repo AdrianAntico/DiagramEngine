@@ -2,7 +2,7 @@ import {layerView} from './desktop-layers.js';
 import {arrange, estimatedCompartmentWidth, estimatedPlainLabelHeight, key, schema, validate} from './model.js';
 import {motionField} from './motion.js';
 
-const cardShapes = new Set(['rectangle','roundrect']);
+const cardShapes = new Set(['rectangle','roundrect','diamond','database','terminator','document','subprocess']);
 const frameInset = 80;
 const alternateDirection = {LR:'TB',RL:'BT',TB:'LR',BT:'RL'};
 export const alternateLayoutDirection=direction=>alternateDirection[direction];
@@ -35,8 +35,11 @@ function readableCard(node, fontFloor, charactersPerLine) {
   // phrases to wrap onto words' natural reading lines.
   const longestWord = Math.max(...node.label.split(/\s+/u).map(wordWidth));
   const textWidth = Math.ceil(Math.max(fontSize*charactersPerLine,longestWord*1.08));
-  const width = textWidth + 24;
-  const height = estimatedPlainLabelHeight(node.label,textWidth,fontSize,original.font_weight);
+  const shape=node.NodeParams.shape;
+  const plain=shape==='rectangle'||shape==='roundrect';
+  // Keep text inside sloping boundaries and reserve space for end caps.
+  const width=plain?textWidth+24:Math.ceil((textWidth+24)/(shape==='diamond'?.55:.70));
+  const height = Math.ceil(estimatedPlainLabelHeight(node.label,textWidth,fontSize,original.font_weight)*(plain?1:shape==="diamond"?1.85:1.28));
   if (width > schema.params.NodeParams.width.max || height > schema.params.NodeParams.height.max) return null;
   return {...node,NodeParams:{...node.NodeParams,width,height},
     NodeStyleParams:{...original,font_size:fontSize}};

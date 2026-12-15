@@ -118,3 +118,22 @@ for part in objects['parts']:
     assert group['bounds']['width']==part['box'][2]*(3400/900)
     assert min(op['y'] for op in ops if op.get('id') in group['ids'])<group['bounds']['y']
 print('PASS native paper, movable glow and unchanged ports')
+
+# A dot joins strokes. Without that dot the two paths pass through.
+for offset in [0,24,66]:
+ for width in (1,2,3):
+  image=np.full((480,730,3),248,np.uint8); cut=np.zeros(image.shape[:2],np.uint8)
+  boxes=[(20,50),(20,350),(600,50+offset),(600,350-offset)]
+  parts=[('panel',(l,t,100,60),None) for l,t in boxes]
+  for l,t in boxes:cut[t:t+60,l:l+100]=1
+  for i in (0,1):
+   a,b=(120,boxes[i][1]+30);c,d=(600,boxes[3-i][1]+30)
+   q=np.int32([(a,b),(180,b),(540,d),(c,d)])
+   cv2.polylines(image,[q],False,(45,60,130),width)
+   cv2.fillConvexPoly(image,np.int32([[c,d],[c-22,d-10],[c-22,d+10]]),(45,60,130))
+  found=routes(image,parts,cut)
+  assert sorted(r[:2] for r in found)==[(0,3),(1,2)]
+  assert all(r[4] for r in found)
+  cv2.circle(image,(round(180+360*150/(300-offset)),230),10,(45,60,130),-1)
+  assert sorted(r[:2] for r in routes(image,parts,cut))==[(0,2),(0,3),(1,2),(1,3)]
+print('PASS 9 crossings and 9 marked junctions')

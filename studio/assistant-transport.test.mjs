@@ -51,3 +51,17 @@ test("movement uses current coordinates and fails verification when observed geo
   assert.equal(inspectNativeGoals({...data,observed:{evidence:[]}}).status,"contradicted");
   assert.equal(inspectNativeGoals({...data,observed:{evidence:[{...evidence[0],value:23},evidence[1]]}}).status,"contradicted");
 });
+
+test("prior requests are opt-in, bounded and excluded from cloud prompts",async()=>{
+ const {build}=await import("esbuild");
+ const bundle=await build({entryPoints:[(await import("node:url")).fileURLToPath(new URL("./diagram-ai.mjs",import.meta.url))],bundle:true,write:false,format:"esm",platform:"node"});
+ const {requestDiagramProposal}=await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+ const payload={request:"Draw a plan",model:"test",context:{actions:{},records:[]},previous:["first detail","second detail"]};
+ let prompt;
+ const infer=async input=>{prompt=input.prompt;return {ok:false}};
+ await requestDiagramProposal(infer,payload);
+ assert.match(prompt,/first detail.*second detail/);
+ await requestDiagramProposal(infer,{...payload,provider:"cloud"});
+ assert.doesNotMatch(prompt,/first detail|second detail/);
+ await assert.rejects(requestDiagramProposal(infer,{...payload,previous:Array(7).fill("x")}),/Clear recent/);
+});

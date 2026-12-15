@@ -34,10 +34,12 @@ async function hiddenSession(executable, folder, profile, providerURL, files, ex
       if (window.isVisible()) throw Error("Mixed workflow requires hidden Studio");
       window.setContentSize(1380, 920);
       window.webContents.setBackgroundThrottling(false);
+      // Hidden Electron windows can deliver one frame per second without a compositor consumer.
+      window.webContents.beginFrameSubscription(true,()=>{});
       globalThis.nextEnduranceOpen = targets.input;
       dialog.showOpenDialog = async () => ({canceled:false, filePaths:[globalThis.nextEnduranceOpen]});
       dialog.showSaveDialog = async (_window, options) => ({
-        canceled:false, filePath:options.defaultPath === "diagram.json" ? targets.output : targets.project,
+        canceled:false, filePath:options.title === "Export diagram" && options.filters.some(f=>f.extensions.includes("json")) ? targets.output : targets.project,
       });
       dialog.showMessageBox = async (_window, options) => {
         throw Error("Unexpected native dialog: " + options.message);
@@ -222,7 +224,7 @@ async function controllerRoundTrip(page, provider) {
   await button(page,"List local operator models").click();
   await page.getByText("The selected local provider is unavailable.",{exact:true}).waitFor();
   const unavailable = ms(performance.now()-refused);
-  await button(page,"Diagram").press("Enter");
+  await button(page.getByRole("navigation",{name:"Workspace"}),"Diagram").press("Enter");
   return {cancellation, unavailable};
 }
 

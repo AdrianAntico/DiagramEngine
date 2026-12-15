@@ -238,12 +238,28 @@ Object.assign(examples,{
          ['exposure','mediator'],['mediator','outcome']]
  }
 });
+Object.assign(examples,{
+ 'regional-network':{
+  title:'Two-region network',
+  nodes:[['users','Clients',24,170,'cloud'],['balancer','Traffic director',274,170],
+    ['east','East gateway',535,38],['west','West gateway',535,302],
+    ['primary','East cluster',800,38,'subprocess'],['replica','West cluster',800,302,'subprocess']],
+  links:[['users','balancer'],['balancer','east'],['balancer','west'],['east','primary'],['west','replica']]
+ },
+ 'forecast-review':{
+  title:'Forecast release decision',
+  nodes:[['orders','Released sales',20,42,'database'],['events','Promotion plan',20,278,'document'],
+    ['forecast','Build forecast',282,160],['review','In range?',540,160,'diamond'],
+    ['issue','Issue order',830,42,'terminator'],['check','Planner review',830,278,'subprocess']],
+  links:[['orders','forecast'],['events','forecast'],['forecast','review'],['review','issue','Yes'],['review','check','No']]
+ }
+});
 export const templateNames=Object.keys(examples);
 export const templateGroups={
  'Processes and decisions':['approval','purchase-approval','parallel-review','incident','eligibility','release'],
  'Teams and handoffs':['onboarding','organization','handoff','strategy-map'],
- 'Research and data':['causal-hypothesis','experiment','pipeline'],
- 'Technical systems':['service','cloud','dependencies','order-erd','release-uml']
+ 'Research and data':['causal-hypothesis','experiment','pipeline','forecast-review'],
+ 'Technical systems':['service','cloud','regional-network','dependencies','order-erd','release-uml']
 };
 export const templateLabel=name=>examples[name].title;
 

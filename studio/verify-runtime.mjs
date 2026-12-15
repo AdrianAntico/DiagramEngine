@@ -51,11 +51,12 @@ async function awSourceReceipt() {
 const pyProbe = String.raw`
 import importlib.metadata as md
 import json, os, pathlib, site, sys
-import diagramengine, lxml.etree, polars, pptx
+import diagramengine, lxml.etree, polars, pptx, packaging.requirements
 root = pathlib.Path(sys.executable).parent.resolve()
 assert site.ENABLE_USER_SITE is not True
 assert all(pathlib.Path(path).resolve().is_relative_to(root) for path in sys.path)
-for module in (diagramengine, lxml.etree, polars, pptx):
+assert packaging.requirements.Requirement("polars>=1.0").name == "polars"
+for module in (diagramengine, lxml.etree, polars, pptx, packaging.requirements):
     assert pathlib.Path(module.__file__).resolve().is_relative_to(root), module.__name__
 packages = sorted((d.metadata["Name"], d.version) for d in md.distributions())
 assert len({name.lower() for name, version in packages}) == len(packages)

@@ -196,7 +196,7 @@ async function run() {
     await button("List local operator models").click();
     await page.getByText("The selected local provider is unavailable.",{exact:true}).waitFor();
     assert.deepEqual(await native(),finished);
-    await button("Diagram").click();
+    await page.getByRole("navigation",{name:"Workspace"}).getByRole("button",{name:"Diagram",exact:true}).click();
     await page.waitForFunction(()=>document.querySelector("#workspace").dataset.mode==="visual");
     await capture("saved-native.png");
     const baseline=join(folder,"baseline"), updated=join(folder,"updated");

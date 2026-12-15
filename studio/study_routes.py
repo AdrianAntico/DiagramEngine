@@ -97,6 +97,52 @@ def walk(cost, origin, targets):
                     heapq.heappush(heap,(score,q))
 
 
+def resolve_crossing(paths, distance):
+    # At an unmarked crossing a shortest path can turn onto the wrong line.
+    # Only resolve a complete 2x2 ambiguity with two continuous paths and
+    # two sharp turns at the same location. Preserve marked junctions.
+    if len(paths)!=4:
+        return paths
+    turns=[]
+    for route in paths:
+        p=route[8].astype(float)
+        if len(p)<65:
+            return paths
+        v=p[16:]-p[:-16]
+        v/=np.maximum(np.linalg.norm(v,axis=1,keepdims=True),1)
+        bend=1-(v[16:]*v[:-16]).sum(1)
+        turns.append((bend,p[16:-16]))
+    for i,j in [(0,1),(0,2),(0,3),(1,2),(1,3),(2,3)]:
+        if paths[i][0]==paths[j][0] or paths[i][1]==paths[j][1]:
+            continue
+        b,p=turns[i]
+        c,q=turns[j]
+        # Competing turns can occur anywhere along the strokes, including
+        # on connectors that already have elbows near their terminals.
+        for k in np.flatnonzero(b>.30):
+            near=np.flatnonzero((c>.30)&(((q-p[k])**2).sum(1)<64))
+            if not len(near):
+                continue
+            center=(p[k]+q[near[c[near].argmax()]])/2
+            x,y=np.rint(center).astype(int)
+            peak=distance[max(0,y-8):y+9,max(0,x-8):x+9].max()
+            keep=[]
+            for n,(angles,points) in enumerate(turns):
+                if n in (i,j):
+                    continue
+                radius=((points-center)**2).sum(1)
+                if radius.min()>36 or angles[radius<=100].max()>.09:
+                    break
+                # A junction dot is wider than the crossing strokes.
+                band=points[(radius>324)&(radius<784)].astype(int)
+                if not len(band) or peak>max(3,1.95*np.median(distance[band[:,1],band[:,0]])):
+                    break
+                keep.append(paths[n])
+            if len(keep)==2:
+                return keep
+    return paths
+
+
 def routes(rgb,parts,cut):
     if len(parts)<2 or any(k!='panel' for k,_,_ in parts):return []
     delta=np.abs(rgb-np.median(rgb[::6,::6],axis=(0,1))).max(2)
@@ -183,6 +229,7 @@ def routes(rgb,parts,cut):
             starts={min(terminals)}
         elif not starts or not tips:continue
         crossing=min(len(starts),len(tips))>1
+        first_path=len(out)
         for i in sorted(starts):
             _,origin,src=terminals[i]
             ends={point:j for j,(_,point,_) in terminals.items() if j not in starts}
@@ -236,6 +283,8 @@ def routes(rgb,parts,cut):
                 ink=rgb[sample[:,1],sample[:,0]]
                 stroke=np.median(ink,axis=0)
                 out.append((i,j,src,terminals[j][2],bool(tips),curve,shape,stroke,pts))
+        if len(starts)==len(tips)==2:
+            out[first_path:]=resolve_crossing(out[first_path:],distance)
     out.extend(caption_links(rgb,boxes,allowed,delta,out))
     unique={}
     for route in out:

@@ -121,3 +121,20 @@ test("compound alternatives retain ordered nested membership and authored layout
   },{allowDirectionChange:true});
   assert.equal(result.reason,"incomplete_measurement");
 });
+
+test('flowchart sizing reserves space for sloped walls without changing shapes or routes',()=>{
+ const flow=makeTemplate('approval');
+ for(const edge of flow.edges)edge.label='';
+ const original=structuredClone(flow);
+ const layouts=visualLayoutCandidates(flow,{allowDirectionChange:true});
+ assert.equal(layouts.length,2);
+ for(const option of layouts){
+   const d=option.document;
+   assert.deepEqual(d.edges,flow.edges);
+   assert.deepEqual(d.nodes.map(n=>[n.id,n.label,n.NodeParams.shape]),flow.nodes.map(n=>[n.id,n.label,n.NodeParams.shape]));
+   const gate=d.nodes.find(n=>n.NodeParams.shape==='diamond');
+   assert.ok(gate.NodeParams.height>=90);
+   assert.ok(gate.NodeParams.width>=200);
+ }
+ assert.deepEqual(flow,original);
+});

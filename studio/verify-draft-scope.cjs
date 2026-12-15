@@ -79,7 +79,7 @@ if (!proposal || !["baseline","candidate"].includes(mode))
       await page.getByText("Apply the draft before saving or exporting it.", {exact:true}).waitFor();
       assert.deepEqual(await app.evaluate(() => globalThis.testSave), []);
       assert.equal(await page.evaluate(() => document.activeElement.id), "apply-reconstruction");
-      await button("Diagram").click();
+      await page.getByRole("navigation",{name:"Workspace"}).getByRole("button",{name:"Diagram",exact:true}).click();
       assert.ok(await button("Save project").isEnabled());
     }
     await button("Save project").click();

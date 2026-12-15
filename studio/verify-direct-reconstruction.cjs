@@ -64,7 +64,7 @@ if (!dense) throw Error("Use ELECTRON EVIDENCE FLOWCHART_PNG DENSE_PNG [LOW_RESO
       dialog.showMessageBox = async () => { globalThis.modalCalls++; return {response:0}; };
       dialog.showOpenDialog = async () => ({canceled:false, filePaths:[paths.project]});
       dialog.showSaveDialog = async (_, options) => ({canceled:false,
-        filePath:options.defaultPath === "diagram.json" ? paths.svg : paths.project});
+        filePath:options.title==="Export diagram" && options.filters.some(f=>f.extensions.includes("svg")) ? paths.svg : paths.project});
     }, {project, svg});
     await page.waitForFunction(() => document.querySelector("#diagram").diagramEngine?.flow);
     const button = name => page.getByRole("button", {name, exact:true});
@@ -76,9 +76,9 @@ if (!dense) throw Error("Use ELECTRON EVIDENCE FLOWCHART_PNG DENSE_PNG [LOW_RESO
     await page.locator('.tabs [data-mode="reference"]').click();
     await button("Paste image").click();
     await page.getByText("Copy an image to the clipboard, then choose Paste image.").waitFor();
-    await button("Diagram").click();
+    await page.getByRole("navigation",{name:"Workspace"}).getByRole("button",{name:"Diagram",exact:true}).click();
     await app.evaluate((_, data) => { globalThis.imageFixture = data; }, simple);
-    await button("Diagram").focus();
+    await page.getByRole("navigation",{name:"Workspace"}).getByRole("button",{name:"Diagram",exact:true}).focus();
     await page.keyboard.press("Control+v");
     await page.getByText("Image pasted.", {exact:true}).waitFor();
     await page.locator("#reference-preview img").waitFor();

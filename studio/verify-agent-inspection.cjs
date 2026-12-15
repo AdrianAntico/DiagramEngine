@@ -27,6 +27,7 @@ async function verify() {
       if (window.isVisible()) throw Error("Hidden Studio required.");
       window.setContentSize(1280, 840);
       window.webContents.setBackgroundThrottling(false);
+      window.webContents.beginFrameSubscription(true,()=>{});
     });
     const page = await app.firstWindow();
     const errors = [];
@@ -35,7 +36,12 @@ async function verify() {
     const button = name => page.getByRole("button", {name, exact:true});
     const native = () => page.$eval("#diagram", root => root.diagramEngine.Save());
     await page.waitForFunction(() => document.querySelector("#diagram")?.diagramEngine?.flow);
+    // Startup can already show a blank canvas. Wait for the new project itself.
+    await page.evaluate(() => {
+      window.studio.onProject(state => { if (state.opened) window.blankOpened = true; });
+    });
     await button("New blank project").press("Enter");
+    await page.waitForFunction(() => window.blankOpened);
     await page.waitForFunction(() => !document.querySelector("#diagram").diagramEngine.Save().nodes.length);
     const before = await native();
     const beforeRevision = await page.$eval("#diagram", root => root.diagramEngine.Inspect().revision);

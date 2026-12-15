@@ -59,9 +59,12 @@ export async function requestDiagramProposal(infer, {request, context, model, pr
   if (!text(request, requestLimit) || typeof model !== "string" || !modelId.test(model) ||
       !record(context?.actions) || !Array.isArray(context.records))
     throw Error("Choose a model and give a diagram request with a bounded native context.");
-  const lastRequest=provider!=="cloud"&&previous?String(previous).slice(0,2000):"";
-  const data = stringifyData({request, context, feedback,...(lastRequest&&{previousRequest:lastRequest})});
-  if (data.length > promptLimit) throw Error("The diagram request exceeds the context limit.");
+  const history=provider==="cloud"||!previous?[]:Array.isArray(previous)?previous:[previous];
+  if(history.length>6||history.some(item=>!text(item,requestLimit)))
+    throw Error("Clear recent requests and try a shorter instruction.");
+  const lastRequest=history.length?history:null;
+  const data = stringifyData({request, context, feedback,...(lastRequest&&{previousRequests:lastRequest})});
+  if (data.length > promptLimit) throw Error("The request is too large. Uncheck recent requests or select fewer objects.");
   signal?.throwIfAborted();
   const creating = context.records.length === 0;
   const example = creating ? null : context.records[0];
@@ -73,9 +76,9 @@ export async function requestDiagramProposal(infer, {request, context, model, pr
     "Use a combined maximum of 19 nodes and connections. DiagramEngine assigns IDs and lays them out.",
     'If more information is needed, return only {"question":"..."} with one question.',
     ...(feedback ? ["The previous response was refused. Check the JSON fields and all node numbers."] : []),
-    stringifyData({request}),
+    stringifyData({request,...(lastRequest&&{previousRequests:lastRequest})}),
   ] : [
-    ...(lastRequest?["The previous request is background only. Use current selected records as truth and perform only the new request."]:[]),
+    ...(lastRequest?["Earlier requests are background only, in chronological order. Use current selected records as truth and perform only the new request."]:[]),
     "Edit the existing DiagramEngine records listed in the context. They already exist on the canvas.",
     'Return exactly one compact JSON object of the form {"actions":[...]} or {"question":"..."} for an ambiguity.',
     "Return only the requested changes. Keep every existing record in place unless the task asks for a move.",
@@ -89,7 +92,7 @@ export async function requestDiagramProposal(infer, {request, context, model, pr
     data,
   ]).join("\n");
   if (new TextEncoder().encode(prompt).length > promptLimit)
-    throw Error("The diagram request exceeds the local model prompt limit.");
+    throw Error("The model prompt is too large. Uncheck recent requests or select fewer objects.");
   const response = await infer({operation:"generate", model, ...(provider !== "ollama" && {provider}), prompt, format:"json",
     ...(creating && {max_tokens:384, context_window_tokens:2048})}, {signal});
   signal?.throwIfAborted();

@@ -1219,12 +1219,12 @@ const DiagramExplorer=memo(function DiagramExplorer({doc,reveal,editObject,reade
 // Transient authoring menu; all actions delegate to the existing store/API.
 function ContextActions({at,items,onClose}){const ref=useRef();useLayoutEffect(()=>{const el=ref.current,place=()=>{const r=el.getBoundingClientRect();el.style.left=Math.min(Math.max(8,at.x),Math.max(8,innerWidth-r.width-8))+'px';el.style.top=Math.min(Math.max(8,at.y),Math.max(8,innerHeight-r.height-8))+'px';};place();el.querySelector('button:not(:disabled)')?.focus();window.addEventListener('resize',place);return()=>window.removeEventListener('resize',place);},[at]);return <div ref={ref} className="de-context-menu" role="menu" aria-label="Diagram context actions" style={{left:at.x,top:at.y}} onKeyDown={e=>{const buttons=[...ref.current.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}if(e.key==='Tab'){onClose(true);}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose(true);}}}>{items.map(item=><button role="menuitem" key={item.label} disabled={item.disabled} onClick={()=>{onClose(true);item.action();}}>{item.label}</button>)}</div>;}
 
-function loadTemplate(store,name,expectedRevision,canvas=null){
+function loadTemplate(store,name,expectedRevision,canvas=null,mode=null){
  const current=store.get();
  if(store.snapshot().mode!=='author'||!current.EditorParams.editable)fail('Editing requires author mode and editable document');
  if(expectedRevision!==null&&expectedRevision!==store.getRevision())fail('Stale revision; inspect before editing');
  if(current.nodes.length)fail('Start with an empty diagram to load a template');
- const template=makeTemplate(name,null,null,current.id);
+ const template=makeTemplate(name,null,mode?{...defaults('ThemeParams'),mode}:null,current.id);
  template.metadata={...current.metadata,...template.metadata};
  if(canvas?.width>0&&canvas.height>0){
   const world=positions(template);
@@ -1369,13 +1369,40 @@ function QuickStyles({theme,kind,apply,cancel}){
  </AuthoringDialog>;
 }
 
+function accentText(hex){
+ const [r,g,b]=hex.slice(1).match(/../g).map(pair=>{
+  const v=parseInt(pair,16)/255;
+  return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
+ });
+ return .2126*r+.7152*g+.0722*b>.179?'#000000':'#ffffff';
+}
 function TemplatePicker({scope,openRevision,apply,close,dialog}){
  const [name,setName]=useState('');
  const [problem,setProblem]=useState('');
- const sample=useMemo(()=>name?makeTemplate(name):null,[name]);
+ const [mode,setMode]=useState('paper');
+ const [browse,setBrowse]=useState(false);
+ const appearance=useMemo(()=>({...defaults('ThemeParams'),mode}),[mode]);
+ const sample=useMemo(()=>name?makeTemplate(name,null,appearance):null,[name,appearance]);
+ const cards=useMemo(()=>browse&&!name?Object.entries(templateGroups).map(([category,names])=>
+  <section key={category}><h3>{category}</h3><div className="de-template-cards">{names.map(value=>{
+   const d=makeTemplate(value,null,appearance);
+   return <button key={value} type="button" onClick={()=>{
+    setName(value);setProblem('');dialog.current.querySelector('select').focus();
+    dialog.current.querySelector('.de-component-actions').scrollTop=0;
+   }}>
+    <img alt="" src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg(d,false))}/>
+    <span>{d.title}</span>
+   </button>;
+  })}</div></section>):null,[browse,name,appearance,dialog]);
+ useEffect(()=>{
+   const el=dialog.current;
+   const observer=new MutationObserver(()=>setBrowse(el.open));
+   observer.observe(el,{attributes:true,attributeFilter:['open']});
+   return ()=>observer.disconnect();
+ },[dialog]);
  const image=useMemo(()=>sample?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg(sample)):null,[sample]);
  return <dialog ref={dialog} className="de-label-overlay de-component-dialog de-template-dialog"
-  aria-labelledby={scope+'-template-title'} onClose={()=>{setName('');setProblem('');close();}}
+  aria-labelledby={scope+'-template-title'} onClose={()=>{setName('');setMode('paper');setBrowse(false);setProblem('');close();}}
   onKeyDown={event=>event.stopPropagation()}>
   <header><strong id={scope+'-template-title'}>Start from template</strong></header>
   <div className="de-component-actions">
@@ -1388,6 +1415,11 @@ function TemplatePicker({scope,openRevision,apply,close,dialog}){
     </select>
    </label>
    {problem&&<p role="alert">{problem}</p>}
+   <div className="de-template-designs" role="group" aria-label="Diagram design">
+    {schema.params.ThemeParams.mode.choices.map(value=><button type="button" key={value}
+     aria-pressed={mode===value} onClick={()=>setMode(value)}>{value.replaceAll('-',' ')}</button>)}
+   </div>
+   {cards}
    {sample&&<figure className="de-template-preview">
     <img src={image} alt={sample.title}/>
     <figcaption>{sample.nodes.length} nodes, {sample.edges.length} connections</figcaption>
@@ -1395,8 +1427,9 @@ function TemplatePicker({scope,openRevision,apply,close,dialog}){
   </div>
   <footer>
    <button type="button" onClick={()=>dialog.current.close()}>Cancel</button>
+   {sample&&<button type="button" onClick={()=>{setName('');dialog.current.querySelector('select').focus();}}>Browse all</button>}
    <button type="button" className="de-primary" disabled={!sample}
-    onClick={()=>{try{apply(name,openRevision.current);}catch(error){setProblem(error.message);}}}>Use template</button>
+    onClick={()=>{try{apply(name,openRevision.current,mode);}catch(error){setProblem(error.message);}}}>Use template</button>
   </footer>
  </dialog>;
 }
@@ -3025,7 +3058,7 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  <button {...named("Move section to group")} onClick={beginSectionTransfer}>Move section to group</button>}{replaceable&&<label>Change shape <select aria-label="Change shape" value={selectedShape.NodeParams.shape}
  onChange={event=>run(()=>api.ReplaceShape(selectedShape.id,event.target.value,store.getRevision()))}>
  {replacementShapes.map(value=><option key={value} value={value}>{elementName(value)}</option>)}</select></label>}{selectedNodes.length===1&&selectedEdges.length===0&&canRemoveStep(selectedNodes[0])&&<><button {...named("Remove step and reconnect")} onClick={()=>run(()=>removeSelectedStep(selectedNodes[0]))}>Remove step and reconnect</button><button {...named("Move to another connection")} onClick={()=>beginTransfer(selectedNodes[0])}>Move to another connection</button><button {...named("Move step earlier")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'earlier'))}>Move step earlier</button><button {...named("Move step later")} onClick={()=>run(()=>moveSelectedStep(selectedNodes[0],'later'))}>Move step later</button></>}{selectedNodes.length===0&&selectedEdges.length===1&&canInsert(selectedEdges[0])&&<><button {...named("Insert step")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0]))}>Insert step</button><button {...named("Insert step and make room")} onClick={()=>run(()=>insertSelectedStep(selectedEdges[0],true))}>Insert step and make room</button></>}{selectedNodes.length>0&&<><label>Fill <input type="color" aria-label="Selection fill" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.fill||t.node} onChange={e=>quickStyle('fill',e.target.value,'node')}/></label><label>Border <input type="color" aria-label="Selection border" disabled={!editable} value={d.nodes.find(n=>key(n.id)===key(selectedNodes[0]))?.NodeStyleParams.border_color||t.accent} onChange={e=>quickStyle('border_color',e.target.value,'node')}/></label></>}{selectedEdges.length>0&&<label>Line <input type="color" aria-label="Selection line" disabled={!editable} value={d.edges.find(n=>key(n.id)===key(selectedEdges[0]))?.EdgeStyleParams.color||t.accent} onChange={e=>quickStyle('color',e.target.value,'edge')}/></label>}</>;
- return <div className={"de-app"+(reader?" de-reader":"")+(desktopWorkspace?" de-desktop-workspace":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-navigation={navProjection?navLink===null?'level':'connection':undefined} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height,...(navProjection&&{'--de-nav-zoom':nav.viewport.zoom})}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(focusWorkspace(e)||e.target.closest('input,textarea,select,[contenteditable]'))return;if(e.key==='Escape'&&canvasTools.current?.matches(':popover-open'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(desktopWorkspace&&editable&&!e.defaultPrevented&&!e.nativeEvent.isComposing&&api._canvas?.contains(e.target)&&!e.target.closest('dialog[open],.de-context-menu')&&!command&&!e.altKey&&!e.shiftKey&&e.key==='F2'&&selectedNodes.length+selectedEdges.length===1){e.preventDefault();labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0]);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select((navProjection?navProjection.members.filter(n=>navProjection.visibleNodes.has(key(n.id))):d.nodes.filter(n=>n.NodeParams.parent===null)).filter(n=>canvasLayers?.nodes.get(key(n.id))?.editable!==false).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitNavigation());}else if(e.key==='Home'){e.preventDefault();if(navProjection)changeNavigation(null);else fitContent();}}}>
+ return <div className={"de-app"+(reader?" de-reader":"")+(desktopWorkspace?" de-desktop-workspace":"")} data-mode={state.mode} data-theme={d.ThemeParams.mode} data-navigation={navProjection?navLink===null?'level':'connection':undefined} data-canvas-state={canvasReady?"complete":"preparing"} data-route-state={preparingRoutes?"preparing":routingSource!==d?"preview":"settled"} style={{'--de-bg':t.background,'--de-ink':t.foreground,'--de-muted':t.muted,'--de-accent':t.accent,'--de-on-accent':accentText(t.accent),'--de-node':t.node,'--de-line':t.grid,'--de-selection':t.selection,fontFamily:t.font,height:d.EditorParams.height,...(navProjection&&{'--de-nav-zoom':nav.viewport.zoom})}} onPointerDownCapture={e=>{captionFocus.current=null;if(!e.target.closest('.de-context-menu'))setContextMenu(null);}} onFocusCapture={e=>{if(!e.target.hasAttribute('data-edge-caption'))captionFocus.current=null;}} onKeyDown={e=>{if(focusWorkspace(e)||e.target.closest('input,textarea,select,[contenteditable]'))return;if(e.key==='Escape'&&canvasTools.current?.matches(':popover-open'))return;if(['Enter',' '].includes(e.key)&&e.target.closest('button,a[href],summary'))return;const command=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(editable&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){keyboardContext(e);return;}if(desktopWorkspace&&editable&&!e.defaultPrevented&&!e.nativeEvent.isComposing&&api._canvas?.contains(e.target)&&!e.target.closest('dialog[open],.de-context-menu')&&!command&&!e.altKey&&!e.shiftKey&&e.key==='F2'&&selectedNodes.length+selectedEdges.length===1){e.preventDefault();labelEdit(selectedNodes.length?'node':'edge',selectedNodes[0]??selectedEdges[0]);return;}if(command&&k==='c'&&selectedNodes.length){e.preventDefault();copySelection();}else if(command&&k==='v'&&editable){e.preventDefault();pasteSelection();}else if(command&&k==='x'&&editable&&selectedNodes.length){e.preventDefault();copySelection();run(()=>store.commit(remove(store.get(),selectedNodes),'cut'));}else if(command&&k==='d'&&editable&&selectedNodes.length){e.preventDefault();run(()=>store.commit(duplicate(store.get(),selectedNodes),'duplicate'));}else if(command&&k==='g'&&editable){e.preventDefault();run(()=>e.shiftKey?store.commit(ungroup(store.get(),selectedNodes),'ungroup'):store.commit(group(store.get(),selectedNodes,uuid('group')),'group'));}else if(command&&k==='a'&&d.InteractionParams.selection){e.preventDefault();store.select((navProjection?navProjection.members.filter(n=>navProjection.visibleNodes.has(key(n.id))):d.nodes.filter(n=>n.NodeParams.parent===null)).filter(n=>canvasLayers?.nodes.get(key(n.id))?.editable!==false).map(n=>n.id));}else if(command&&k==='z'&&editable){e.preventDefault();run(()=>store.history(e.shiftKey?'redo':'undo'));}else if((e.key==='Delete'||e.key==='Backspace')&&editable){e.preventDefault();run(()=>store.commit(remove(store.get(),selectedNodes,selectedEdges),'delete'));}else if(e.key==='Escape'){store.select();setEditing(null);setConnecting(null);}else if(e.key==='Enter'&&editable){e.preventDefault();if(selectedNodes.length===1)labelEdit('node',selectedNodes[0]);else if(selectedEdges.length===1)labelEdit('edge',selectedEdges[0]);}else if(!command&&k==='f'){e.preventDefault();run(()=>selectedNodes.length||selectedEdges.length?fitContent(selectedNodes,selectedEdges):fitNavigation());}else if(e.key==='Home'){e.preventDefault();if(navProjection)changeNavigation(null);else fitContent();}}}>
 
  {(!desktopAuthor||!d.EditorParams.toolbar)&&<header className="de-header"><div><span className="de-eyebrow">{reader?"DIAGRAMENGINE / EXPLORE":"DIAGRAMENGINE / VISUAL AUTHORING"}</span><h2>{d.title}</h2></div><div>{motionControl}{focusSelection}{scenarioControl}{printControl}{reader?<><button data-studio-command="Diagram" {...named("Fit")} onClick={()=>run(fitContent)}>Fit</button><button {...named("Home")} onClick={()=>run(()=>api.Home())}>Home</button></>:<><button {...named("Undo",!editable||!state.undo)} onClick={()=>run(()=>store.history('undo'))}>Undo</button><button {...named("Redo",!editable||!state.redo)} onClick={()=>run(()=>store.history('redo'))}>Redo</button>{!desktopWorkspace&&<button {...named("Properties",false,{"aria-expanded":inspectorVisible,"aria-pressed":inspectorVisible,title:"Show or hide diagram properties"})} onClick={()=>{if(compact){if(!store.get().EditorParams.inspector)run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:true}},'inspector'));setInspectorOpen(!inspectorVisible);}else run(()=>store.commit({...store.get(),EditorParams:{...store.get().EditorParams,inspector:!store.get().EditorParams.inspector}},'inspector'));}}>Properties</button>}<button {...named("Save")} onClick={()=>run(()=>exportFile('json'))}>Save</button><button {...named("Open")} onClick={()=>file.current.click()}>Open</button></>}</div></header>}
  {desktopWorkspace&&!reader&&<div className="de-dock-controls">
@@ -3197,12 +3230,12 @@ function App({store,api,scope,desktopWorkspace=false,desktopRoot=null}){const st
  <div className="de-status" role="status" aria-live="polite">{state.status}<span>{d.nodes.length} nodes | {d.edges.length} connections | revision {state.revision}</span></div>
 
  {!reader&&<TemplatePicker scope={scope} dialog={templateDialog} openRevision={templateRevision}
-  close={()=>templateTrigger.current?.focus()} apply={(name,revision)=>{
+  close={()=>templateTrigger.current?.focus()} apply={(name,revision,mode)=>{
    const {width,height}=flowStore.getState();
    const canvas=api._canvas;
    const controls=canvas.querySelector('.react-flow__controls');
    const controlsInset=controls?Math.ceil(controls.getBoundingClientRect().right-canvas.getBoundingClientRect().left)+8:16;
-   loadTemplate(store,name,revision,{width,height,controlsInset});
+   loadTemplate(store,name,revision,{width,height,controlsInset},mode);
    templateDialog.current?.close();
    api._canvas.focus();
   }}/>}

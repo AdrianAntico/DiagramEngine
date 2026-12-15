@@ -28,7 +28,7 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
       dialog.showOpenDialog = async (_, options) => ({canceled: false,
         filePaths: [/reference/i.test(options.filters?.[0]?.name) ? paths.reference : paths.project]});
       dialog.showSaveDialog = async (_, options) => ({canceled: false,
-        filePath: options.defaultPath === "diagram.json" ? paths.powerpoint : paths.project});
+        filePath: options.title==="Export diagram" && options.filters.some(f=>f.extensions.includes("pptx")) ? paths.powerpoint : paths.project});
       dialog.showMessageBox = async () => ({response: 1});
     }, {reference: resolve(reference), project: path, powerpoint});
     const button = name => page.getByRole("button", {name, exact: true});
@@ -149,7 +149,7 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
     await page.waitForFunction(id=>document.querySelector("#diagram").diagramEngine.Save().nodes.some(node=>node.id===id),addedId);
     assert.deepEqual(await read("#diagram"), edited);
     await writeFile(join(folder,"confirmed-edit.json"),JSON.stringify({request,before:corrected,after:edited},null,2));
-    await button("Diagram").click();
+    await page.getByRole("navigation",{name:"Workspace"}).getByRole("button",{name:"Diagram",exact:true}).click();
     await button("Save project").click();
     await page.getByText("Saved", {exact: true}).waitFor();
     await page.evaluate(() => window.studio.onProject(() => { window.reconstructionReopened = true; }));
@@ -164,6 +164,7 @@ if (!reference) throw Error("Use node studio/verify-image-reconstruction.cjs POR
     assert.match(svg, /Audit review/);
     await writeFile(join(folder, "reconstruction.svg"), svg);
     await button("Export diagram").click();
+    await page.getByRole("button",{name:/One editable slide/}).click();
     await page.getByText("Diagram exported.", {exact: true}).waitFor();
     assert.equal((await readFile(powerpoint)).subarray(0, 2).toString(), "PK");
     console.log(JSON.stringify({folder, labels: expected.length, connections: faithful.edges.length,

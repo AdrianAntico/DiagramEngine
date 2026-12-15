@@ -312,7 +312,7 @@ async function receive(state) {
     if(state.opened||incoming.id!==activeDiagram){
       byId("assistant-history").replaceChildren();
       byId("assistant-followup").hidden=true;
-      byId("assistant-previous").textContent="";
+
       byId("assistant-continue").checked=false;
       byId("assistant-key").value="";
       operatorRequest.value="";
@@ -982,8 +982,8 @@ function rememberEdit(request){
   row.textContent="Applied: "+request;
   const history=byId("assistant-history");
   history.append(row);
-  while(history.children.length>3)history.firstChild.remove();
-  byId("assistant-previous").textContent=request;
+  while(history.children.length>6)history.firstChild.remove();
+  history.scrollTop=history.scrollHeight;
   byId("assistant-followup").hidden=false;
   byId("assistant-continue").checked=false;
   operatorRequest.value="";
@@ -994,6 +994,7 @@ function refreshOperatorPropose() {
   for(const field of [route,operatorRequest,operatorModel,byId("assistant-model"),byId("assistant-key"),byId("assistant-endpoint")]){
     field.disabled=operatorPending||(field===operatorModel&&field.options.length<2);
   }
+  byId("assistant-forget").disabled=operatorPending;
   byId("assistant-continue").disabled=operatorPending||route.value!=="local";
   byId("assistant-whole-label").hidden=agentRun.hidden;
   byId("agent-task-options").hidden=agentRun.hidden;
@@ -1016,6 +1017,13 @@ function resetOperatorRequest(event) {
 }
 operatorRequest.addEventListener("input", resetOperatorRequest);
 operatorModel.addEventListener("change", resetOperatorRequest);
+byId("assistant-forget").onclick=()=>{
+  byId("assistant-history").replaceChildren();
+  byId("assistant-continue").checked=false;
+  byId("assistant-followup").hidden=true;
+  resetOperatorRequest();
+  operatorRequest.focus();
+};
 byId("assistant-continue").onchange=resetOperatorRequest;
 agentCritic.addEventListener("change", resetOperatorRequest);
 operatorAdvanced.addEventListener("change", resetOperatorRequest);
@@ -1061,7 +1069,12 @@ byId("operator-models").onclick = async () => {
     byId("agent-critic-option").hidden=!vision.length;
     operatorModel.disabled = !models.length;
     operatorStatus.textContent = models.length ? "Choose an installed local model." : "No installed local models were found.";
-  } catch (error) { operatorStatus.textContent = operatorMessage(error); }
+  } catch (error) {
+    operatorModel.replaceChildren();
+    agentCritic.replaceChildren();
+    resetOperatorRequest();
+    operatorStatus.textContent = operatorMessage(error);
+  }
   finally { button.disabled = false; refreshOperatorPropose(); }
 };
 agentProvider.addEventListener("change",() => {
@@ -1186,7 +1199,7 @@ async function prepareOperatorRequest() {
   const cloud=provider==="cloud"?{key:cloudKey.value,endpoint:byId("assistant-endpoint").value.trim()}:null;
   cloudKey.value="";
   const mode=route.value;
-  const previous=mode==="local"&&byId("assistant-continue").checked?byId("assistant-previous").textContent:"";
+  const previous=mode==="local"&&byId("assistant-continue").checked?Array.from(byId("assistant-history").children,row=>row.textContent.slice(9)):"";
   const advanced = route.value==="local" && operatorAdvanced.checked && provider==="ollama";
   const draftText = operatorText.value;
   const stillRequested = () => operatorPanel.open && request === operatorRequest.value &&
