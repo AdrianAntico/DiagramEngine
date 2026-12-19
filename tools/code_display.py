@@ -27,8 +27,8 @@ def renderer(page):
 FENCE = re.compile(r'<pre class="highlight"><code class="language-(python|py|r|rscript)">(.*?)</code></pre>', re.I | re.S)
 
 
-INLINE = re.compile(r'<code>([^<\n]*\([^<\n]*\))</code>')
-HOST_CALL = re.compile(r'^(?:[A-Z]\w*|[a-z]+::|formals\(|library\(|inspect\.|[a-z]+\.[A-Z])')
+INLINE = re.compile(r'<code>([^<\n]+)</code>')
+HOST_CALL = re.compile(r'^(?:[A-Za-z_][\w.:]*\s*(?:\(|=(?!=)|<-)|[a-z]+::|inspect\.|[a-z]+\.[A-Z])')
 
 
 def render(site):
@@ -59,7 +59,7 @@ def render(site):
             text = unescape(match[1])
             if not HOST_CALL.match(text) or text.startswith(("JSON.", "Math.", "Object.", "Array.")):
                 continue
-            lang = "r" if re.search(r"::|^formals\(|^library\(|=c\(|\b(?:TRUE|FALSE|NULL)\b", text) else "python"
+            lang = "r" if re.search(r"::|^(?:formals|library|install\.packages|list|c)\(|=c\(|\b(?:TRUE|FALSE|NULL)\b", text) else "python"
             key = (lang, text)
             programs[key] = None
             counts["inline-" + lang] += 1
@@ -101,6 +101,9 @@ def verify(site):
         if path.relative_to(site).parts[0] == "live":
             continue  # Standalone product exports, outside the documentation template.
         source = path.read_text("utf8")
+        for raw in INLINE.findall(source):
+            if HOST_CALL.match(unescape(raw)) and not raw.startswith(("JSON.", "Math.", "Object.", "Array.")):
+                raise ValueError(f"{path}: inline call bypassed TextEngine: {raw[:50]}")
         if "<pre" not in source:
             continue
         for match in re.finditer(r'<pre[^>]*>\s*(?:<span></span>)?<code([^>]*)>', source):
