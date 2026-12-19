@@ -317,10 +317,14 @@ Read the [attribution notice](NOTICE) and [bundled licenses](THIRD-PARTY-NOTICES
                   "theme": {"name": "material", "font": False, "features": ["navigation.tabs", "navigation.top", "content.code.copy"],
                             "palette": [{"scheme":"default","primary":"custom","accent":"teal","toggle":{"icon":"material/weather-night","name":"Dark mode"}},{"scheme":"slate","primary":"custom","accent":"teal","toggle":{"icon":"material/weather-sunny","name":"Light mode"}}]},
                   "nav": [{label: nav(key)} for label, key in PAGES.items()],
-                  "extra_css": ["style.css"], "plugins": [], "extra_javascript": ["find.js"], "markdown_extensions": ["attr_list","tables","md_in_html","pymdownx.superfences",{"pymdownx.tabbed":{"alternate_style":True}}]}
+                  "extra_css": ["style.css", "code.css"], "plugins": [], "extra_javascript": ["find.js"], "markdown_extensions": ["attr_list","tables","md_in_html",{"pymdownx.highlight":{"use_pygments":False}},"pymdownx.superfences",{"pymdownx.tabbed":{"alternate_style":True}}]}
+        shutil.copy(ROOT / "tools/code.css", docs / "code.css")
         config["theme"]["palette"].reverse()
         (base / "mkdocs.yml").write_text(json.dumps(config), encoding="utf8")
         subprocess.run([sys.executable, "-m", "mkdocs", "build", "--strict"], cwd=base, check=True)
+
+        from code_display import render
+        render(dest)
 
         # Index the final heading IDs so local files and the hosted site use identical links.
         from bs4 import BeautifulSoup

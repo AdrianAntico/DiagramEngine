@@ -6,6 +6,8 @@ from urllib.parse import unquote, urlsplit
 from bs4 import BeautifulSoup
 
 root = Path(sys.argv[1]).resolve(strict=True)
+from code_display import verify
+verify(root)
 pages = {file: BeautifulSoup(file.read_text("utf8"), "html.parser")
          for file in root.glob("*.html") if file.name != "404.html"}
 errors = []

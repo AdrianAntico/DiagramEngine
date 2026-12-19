@@ -32,6 +32,7 @@ jobs:
         run: |
           python -m pip install -r tools/requirements-docs.txt .
           R CMD INSTALL .
+          python -m playwright install chromium --only-shell
           python tools/verify_docs.py
           python tools/build_site.py "$RUNNER_TEMP/site"
           python tools/check_site.py "$RUNNER_TEMP/site"

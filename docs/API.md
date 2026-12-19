@@ -992,22 +992,26 @@ In the editor, right-click a connector and choose **Add waypoint here**. With a 
 
 Use ordered diagram-world coordinate pairs in EdgeParams. A connector can have up to 64 pairs, with each coordinate between -1,000,000 and 1,000,000. Clear the points to resume automatic routing. Ordinary node movement keeps manual points fixed while the port endpoints and automatic segments adjust.
 
-R:
+R
 
-    route <- Edge("handoff", "prepare", "review",
-      EdgeParams = EdgeParams(
-        routing = "orthogonal",
-        waypoints = list(c(245, 92), c(390, 92))
-      ))
+```r
+route <- Edge("handoff", "prepare", "review",
+  EdgeParams = EdgeParams(
+    routing = "orthogonal",
+    waypoints = list(c(245, 92), c(390, 92))
+  ))
+```
 
-Python:
+Python
 
-    route = Edge("handoff", "prepare", "review",
-        EdgeParams=EdgeParams(
-            routing="orthogonal",
-            waypoints=[(245, 92), (390, 92)],
-        ),
-    )
+```python
+route = Edge("handoff", "prepare", "review",
+    EdgeParams=EdgeParams(
+        routing="orthogonal",
+        waypoints=[(245, 92), (390, 92)],
+    ),
+)
+```
 
 Use Update with kind="edge" and a complete EdgeParams value to modify an existing connector. MCP exposes the same pairs in diagram_edge and diagram_update. Orthogonal routing can detour between fixed points. A point inside an obstacle may leave reported intersections. Straight routing uses line segments, and curved routing interpolates through the points.
 

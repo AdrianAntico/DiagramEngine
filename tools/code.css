@@ -1,0 +1,15 @@
+code[data-renderer="TextEngine"] {
+  --keyword:#7031a6; --string:#006448; --number:#923800; --comment:#53627b; --name:#005db0;
+  tab-size:4;
+}
+[data-md-color-scheme="slate"] code[data-renderer="TextEngine"] {
+  --keyword:#d4acff; --string:#74ecc8; --number:#ffca69; --comment:#a6bbd6; --name:#75ceff;
+}
+code[data-renderer] :is(.hljs-keyword,.hljs-literal,.hljs-built_in) {color:var(--keyword)}
+code[data-renderer] .hljs-string {color:var(--string)}
+code[data-renderer] .hljs-number {color:var(--number)}
+code[data-renderer] .hljs-comment {color:var(--comment)}
+code[data-renderer] :is(.hljs-title,.hljs-attr,.hljs-params) {color:var(--name)}
+
+code[data-renderer] .hljs-operator {color:var(--name)}
+code[data-renderer] .hljs-punctuation {color:var(--comment)}
