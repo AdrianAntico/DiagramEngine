@@ -1,6 +1,7 @@
 """Verify the local site, including links to scripts and every live reader."""
 from pathlib import Path
 import sys
+import subprocess
 from urllib.parse import unquote, urlsplit
 from bs4 import BeautifulSoup
 
@@ -51,4 +52,6 @@ for key in ("python", "r"):
 embeds = sum(len(doc.select("iframe[title]")) for doc in pages.values())
 if errors:
     raise SystemExit(str(errors))
+subprocess.run([sys.executable, str(Path(__file__).with_name("check_api_design.py")),
+                    "--site", str(root)], check=True)
 print(f"{len(pages)} pages, {checked} local references, {embeds} live embeds, no broken targets")

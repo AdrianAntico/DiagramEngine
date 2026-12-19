@@ -227,8 +227,8 @@ Select a directed connection and choose **Insert step**. With a connection focus
 from diagramengine import Diagram, Edge, Export, InsertStep, Node, NodeParams, RemoveStep, ReplaceShape, Save
 
 flow = Diagram(
-    [Node("receive", "Receive", NodeParams(x=40, y=80)),
-     Node("publish", "Publish", NodeParams(x=250, y=80))],
+    [Node("receive", "Receive", NodeParams=NodeParams(x=40, y=80)),
+     Node("publish", "Publish", NodeParams=NodeParams(x=250, y=80))],
     [Edge("process", "receive", "publish", "Prepared observations")],
 )
 reviewed = InsertStep(flow, "process", Node("review", "Review"), "after-review", make_room=True)
@@ -247,8 +247,8 @@ Save(RemoveStep(reviewed, "review"), "reconnected-flow.json")
 library(DiagramEngine)
 
 flow <- Diagram(
-  list(Node("receive", "Receive", NodeParams(x = 40, y = 80)),
-       Node("publish", "Publish", NodeParams(x = 250, y = 80))),
+  list(Node("receive", "Receive", NodeParams = NodeParams(x = 40, y = 80)),
+       Node("publish", "Publish", NodeParams = NodeParams(x = 250, y = 80))),
   list(Edge("process", "receive", "publish", "Prepared observations"))
 )
 reviewed <- InsertStep(flow, "process", Node("review", "Review"), "after-review", make_room = TRUE)
