@@ -1,10 +1,10 @@
 projected_equipment <- function(){
- faces <- lapply(0:4,function(i)SurfaceParams(paste0("bay",i),"front",c(.14,.09+i*.19,.72,.12),
+ faces <- lapply(0:4,function(i)SurfaceParams(id = paste0("bay",i),face = "front",rect = c(.14,.09+i*.19,.72,.12),
                                              fill="#152B48",outline="#68BFCF"))
  root <- SpatialPart("projected.control",kind="group")
  base <- SpatialPart("projected.plinth",size=c(85,66,9),parent=root$id,material="#28496B")
  case <- SpatialPart("projected.cabinet",position=c(10,8,9),size=c(62,48,95),parent=root$id,
-                     material="#426B94",equipment=EquipmentParams("network",5,bay_kinds=c("compute","network","storage","power","network"),
+                     material="#426B94",equipment=EquipmentParams(kind = "network",bays = 5,bay_kinds=c("compute","network","storage","power","network"),
                                                waveform=c(0,.34,.19,.62,.47,.81),bay_gap=.22,recess=.09),attachments=faces[1])
  route <- ProjectedRoute("projected.control.link","projected.plinth.front","projected.cabinet.front",
                          list(c(70,-18,13),c(-10,-18,35),c(105,64,77)),color="#A8EFFF")
@@ -22,9 +22,9 @@ infrastructure_panels <- function(fixture){
 
 telemetry_fascia <- function(position){
  details <- list(
-  SurfaceParams("screen","front",c(.035,.07,.93,.86),fill="#0A2436",outline="#54C6DD"),
-  SurfaceParams("heading","front",c(.10,.75,.80,.17),label="SYSTEM HEALTH",fill="#133749",outline="#58B7C9"),
-  SurfaceParams("status","front",c(.11,.09,.79,.13),label="INGRESS ONLINE",fill="#16473F",outline="#58BBA8"))
+  SurfaceParams(id = "screen",face = "front",rect = c(.035,.07,.93,.86),fill="#0A2436",outline="#54C6DD"),
+  SurfaceParams(id = "heading",face = "front",rect = c(.10,.75,.80,.17),label="SYSTEM HEALTH",fill="#133749",outline="#58B7C9"),
+  SurfaceParams(id = "status",face = "front",rect = c(.11,.09,.79,.13),label="INGRESS ONLINE",fill="#16473F",outline="#58BBA8"))
  arc <- function(fraction){
   i <- 0:24
   angle <- (150+i*240*fraction/24)*pi/180
@@ -34,19 +34,19 @@ telemetry_fascia <- function(position){
   key <- spec[[1]]; x <- spec[[2]]; color <- spec[[5]]
   rect <- c(x,.28,.32,.41)
   details <- c(details,list(
-   SurfaceParams(paste0(key,".track"),"front",rect,outline="#37627A",fill_opacity=0,
+   SurfaceParams(id = paste0(key,".track"),face = "front",rect = rect,outline="#37627A",fill_opacity=0,
     path=arc(1)),
-   SurfaceParams(paste0(key,".gauge"),"front",rect,outline=color,fill_opacity=0,path=arc(spec[[3]])),
-   SurfaceParams(paste0(key,".readout"),"front",c(x,.31,.32,.25),label=spec[[4]],fill="#0A2436",outline="#0A2436",fill_opacity=0)))
+   SurfaceParams(id = paste0(key,".gauge"),face = "front",rect = rect,outline=color,fill_opacity=0,path=arc(spec[[3]])),
+   SurfaceParams(id = paste0(key,".readout"),face = "front",rect = c(x,.31,.32,.25),label=spec[[4]],fill="#0A2436",outline="#0A2436",fill_opacity=0)))
  }
  for(i in 0:2){
   color <- c("#63FFD2","#75D6FF","#FFBF78")[i+1]
-  details[[length(details)+1]] <- SurfaceParams(paste0("led-",i),"right",c(.18+i*.23,.21,.12,.15),fill=color,outline=color)
+  details[[length(details)+1]] <- SurfaceParams(id = paste0("led-",i),face = "right",rect = c(.18+i*.23,.21,.12,.15),fill=color,outline=color)
  }
  SpatialPart("health.detail",position=position,size=c(12,222,128),rotation=c(0,-12,17),
   material="#19465A",outline="#7CEAF0",attachments=details,
   surface_ports=lapply(0:2,function(i)SurfacePort(paste0("input-",i),"right",c(c(.2,.5,.8)[i+1],.71),"#64DDF4")),
-  finish=ProjectionMaterialParams(.58,.88,tint="#77DDEB"))
+  finish=ProjectionMaterialParams(reflection = .58,rim = .88,tint="#77DDEB"))
 }
 
 projected_hardware <- function(blocks,fixture,branches=FALSE){
@@ -86,16 +86,16 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
    proportions <- list(compute=c(.63,.62,1.55),storage=c(.67,.64,1.18),
                        network=c(.73,.73,.65),power=c(.59,.68,1.59))[[kind]]
    vents <- paste(sprintf("M .08 %.1f L .92 %.1f",(1:9)/10,(1:9)/10),collapse=" ")
-   panel <- SurfaceParams("side-intake","right",c(.17,.16,.66,.68),
+   panel <- SurfaceParams(id = "side-intake",face = "right",rect = c(.17,.16,.66,.68),
     fill="#142539",outline=b$border,path=vents,fill_opacity=0)
    variants <- rep(kind,bays)
    if(index%%3==0 && kind!="power") variants[bays] <- "power"
    displays <- if(index%%3==0) list(
-    InstrumentParams(1,"gauge",.66,color=b$border),
-    InstrumentParams(2,"counter",12+index,domain=c(0,24),color=b$border),
-    InstrumentParams(3,"status",text="READY",color=b$border)) else list()
+    InstrumentParams(bay = 1,kind = "gauge",values = .66,color=b$border),
+    InstrumentParams(bay = 2,kind = "counter",values = 12+index,domain=c(0,24),color=b$border),
+    InstrumentParams(bay = 3,kind = "status",text="READY",color=b$border)) else list()
    if("power" %in% variants && bays>3) displays <- c(displays,list(
-    InstrumentParams(bays,"waveform",c(0,.28,.64,.45,.58,.32))))
+    InstrumentParams(bay = bays,kind = "waveform",values = c(0,.28,.64,.45,.58,.32))))
    rotation <- c(0,0,0)
    if(keys[1]=="n" && index==3){
     rotation <- c(-11,9,-14)
@@ -104,10 +104,10 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
    SpatialPart(b$id,position=base,size=c(b$width,b$width,b$height)*proportions,rotation=rotation,
     attachments=list(panel),
     material=b$top,outline=b$border,
-    finish=ProjectionMaterialParams(if(kind=="network") .52 else .34,.66,tint=b$border),
-    circuits=if(index%%2==0)list(CircuitParams("fabric","top",c(.10,.10,.80,.80),color=b$border))else list(),
+    finish=ProjectionMaterialParams(reflection = if(kind=="network") .52 else .34,rim = .66,tint=b$border),
+    circuits=if(index%%2==0)list(CircuitParams(id = "fabric",face = "top",rect = c(.10,.10,.80,.80),color=b$border))else list(),
     equipment=EquipmentParams(
-     kind,bays,bay_kinds=variants,displays=displays,bay_gap=.2,bay_inset=.09,bay_depth=.09+.025*(index%%3),
+     kind = kind,bays = bays,bay_kinds=variants,displays=displays,bay_gap=.2,bay_inset=.09,bay_depth=.09+.025*(index%%3),
      module_scale=c(1-.1*(index%%3),.94+.1*(index%%2))))
  })
  routes <- banks <- list()
@@ -123,16 +123,16 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
   infrastructure <- c(infrastructure,list(
    SpatialPart(group,kind="group",position=origin,rotation=c(0,0,angle)),
    SpatialPart(paste0(group,".foundation"),parent=group,position=c(-7,-7,0),size=c(size+14,6),
-    material="#132737",outline=ink,finish=ProjectionMaterialParams(.25,.61,tint=ink)),
+    material="#132737",outline=ink,finish=ProjectionMaterialParams(reflection = .25,rim = .61,tint=ink)),
    SpatialPart(paste0(group,".riser"),parent=group,position=c(4,4,6),size=c(size-8,4),
     material="#102334",outline="#355464"),
    SpatialPart(paste0(group,".deck"),parent=group,position=c(0,0,10),size=c(size,11),material=plan$material,outline=ink,
-    finish=ProjectionMaterialParams(.33,.89,tint=ink),
+    finish=ProjectionMaterialParams(reflection = .33,rim = .89,tint=ink),
     attachments=unlist(lapply(c("front","right"),function(face)lapply(0:1,function(i)
-     SurfaceParams(paste0("edge-",face,"-",i),face,c(.015,c(.20,.55)[i+1],.97,.10),fill=ink,outline=ink))),recursive=FALSE),
+     SurfaceParams(id = paste0("edge-",face,"-",i),face = face,rect = c(.015,c(.20,.55)[i+1],.97,.10),fill=ink,outline=ink))),recursive=FALSE),
     surface_ports=if(prefix!="c")lapply(0:3,function(i)SurfacePort(paste0("receive-",i),"top",c((15+6*i)/size[1],3/size[2]),ink))else list()),
    SpatialPart(paste0(group,".conduit"),parent=group,position=c(2,5,21),size=c(12,size[2]-10,10),
-    material="#325171",outline=ink,finish=ProjectionMaterialParams(.55,.75,opacity=.95,tint=ink))))
+    material="#325171",outline=ink,finish=ProjectionMaterialParams(reflection = .55,rim = .75,opacity=.95,tint=ink))))
   for(j in member) racks[[j]]$parent <- group
   rims <- list(front=list(c(size[1]+.7,0,17),c(size[1]+.7,size[2],17)),
                right=list(c(0,size[2]+.7,17),c(size[1],size[2]+.7,17)))
@@ -141,8 +141,8 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
    color=ink,end_color="#F1FAFF",width=1.6,glow=6)
   infrastructure[[length(infrastructure)+1]] <- SpatialPart(paste0(group,".distribution"),parent=group,
    position=c(size[1]-43,size[2]+12,8),size=c(36,19,14),material="#203247",outline=ink,
-   finish=ProjectionMaterialParams(.52,.86,tint=ink),
-   circuits=list(CircuitParams("terminals","top",c(.08,.12,.84,.76),branches=3,color=ink)),
+   finish=ProjectionMaterialParams(reflection = .52,rim = .86,tint=ink),
+   circuits=list(CircuitParams(id = "terminals",face = "top",rect = c(.08,.12,.84,.76),branches=3,color=ink)),
    surface_ports=lapply(0:5,function(i)SurfacePort(paste0("lane-",i),"top",c(.23+.27*(i%%3),.26+.48*(i%/%3)),ink)))
   for(lane in 0:2){
    offset <- 8+7*lane; z <- 8+lane
@@ -163,11 +163,11 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
   infrastructure <- c(infrastructure,list(
    SpatialPart(id,kind="group",parent=parent,position=c(position,21)),
    SpatialPart(paste0(id,".socket"),parent=id,size=c(28,28,10),material="#243343",outline=ink,
-    finish=ProjectionMaterialParams(.45,.8,tint=ink)),
+    finish=ProjectionMaterialParams(reflection = .45,rim = .8,tint=ink)),
    SpatialPart(paste0(id,".core"),parent=id,position=c(7,7,10),size=c(14,14,25),material=ink,outline="#CFFAFE",
-    finish=ProjectionMaterialParams(.57,.88,opacity=.75,tint=ink)),
+    finish=ProjectionMaterialParams(reflection = .57,rim = .88,opacity=.75,tint=ink)),
    SpatialPart(paste0(id,".sleeve"),parent=id,position=c(4,4,10),size=c(20,20,30),material=ink,outline=ink,
-    finish=ProjectionMaterialParams(.38,.75,opacity=.31,tint=ink))))
+    finish=ProjectionMaterialParams(reflection = .38,rim = .75,opacity=.31,tint=ink))))
  }
  names_bank <- names(banks)
  for(i in seq_len(length(banks)-1))for(lane in 0:3){
@@ -234,18 +234,18 @@ projected_hardware <- function(blocks,fixture,branches=FALSE){
   }))
  }
  lamps <- lapply(Filter(function(rack)rack$kind=="solid",racks[seq.int(2,length(racks),by=4)]),function(rack)
-  ProjectionEmitterParams(c(rack$size[[1]]+16,rack$size[[2]]/2,
+  ProjectionEmitterParams(position = c(rack$size[[1]]+16,rack$size[[2]]/2,
      rack$size[[3]]*.65),radius=102,color=rack$outline,intensity=.72,parent=rack$id))
  lamps <- c(lamps,lapply(plans,function(plan)ProjectionEmitterParams(
-  c(plan$size[[1]]-32,plan$size[[2]]+13,26),radius=145,color=plan$color,intensity=.84,
+  position = c(plan$size[[1]]-32,plan$size[[2]]+13,26),radius=145,color=plan$color,intensity=.84,
   parent=paste0("bank.",plan$id))))
  lamps <- c(lamps,list(
-  ProjectionEmitterParams(c(40,110,85),180,"#46F5F3",.91,"health.detail"),
-  ProjectionEmitterParams(c(96,89,105),159,"#58E8FF",.86,"bank.c"),
-  ProjectionEmitterParams(c(130,145,80),155,"#70FFAC",.87,"bank.s"),
-  ProjectionEmitterParams(c(95,136,88),141,"#FFC276",.86,"bank.n")))
+  ProjectionEmitterParams(position = c(40,110,85),radius = 180,color = "#46F5F3",intensity = .91,parent = "health.detail"),
+  ProjectionEmitterParams(position = c(96,89,105),radius = 159,color = "#58E8FF",intensity = .86,parent = "bank.c"),
+  ProjectionEmitterParams(position = c(130,145,80),radius = 155,color = "#70FFAC",intensity = .87,parent = "bank.s"),
+  ProjectionEmitterParams(position = c(95,136,88),radius = 141,color = "#FFC276",intensity = .86,parent = "bank.n")))
  camera <- ProjectionParams(mode="perspective",azimuth=38,elevation=31,origin=view_origin,
    focus=focus,distance=distance,layer=475,layer_step=.5,occlusion="opaque",
-   lighting=ProjectionLightParams(c(.6,.24,1),.31,.69,lamps,ProjectionShadowParams(opacity=.48)))
+   lighting=ProjectionLightParams(direction = c(.6,.24,1),ambient = .31,diffuse = .69,emitters = lamps,shadow = ProjectionShadowParams(opacity=.48)))
  list(projection=ProjectScene(c(infrastructure,racks),camera,routes=routes),camera=unclass(camera))
 }

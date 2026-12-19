@@ -84,7 +84,7 @@ build <- function(){
    part(paste0(id,".",spec[[1]]),parent=id,rotation=c(0,0,44.6),
         position=c(-.712026*depth/2+.702153*span/2,-.702153*depth/2-.712026*span/2,spec[[2]]),
         size=c(depth,span,spec[[5]]),material=spec[[6]],outline=hue,
-        finish=ProjectionMaterialParams(.64,.92,tint=hue))
+        finish=ProjectionMaterialParams(reflection = .64,rim = .92,tint=hue))
   }
   route(paste0(id,".light"),paste0(id,".shell.front"),paste0(id,".shell.right"),
         list(c(92,0,9),c(92,w,9),c(0,w,9)),parent=paste0(id,".shell"),
@@ -108,7 +108,7 @@ build <- function(){
   base <- paste0("bank.",id)
   part(base,kind="group",position=world(x+w*.5,404))
   part(paste0(base,".plinth"),parent=base,position=c(-76,-77,0),size=c(152,154,10),
-       material="#245987",outline=hue,finish=ProjectionMaterialParams(.71,.97,tint=hue),
+       material="#245987",outline=hue,finish=ProjectionMaterialParams(reflection = .71,rim = .97,tint=hue),
        surface_ports=list(SurfacePort("out","top",c(.055,.96),hue),SurfacePort("in","top",c(.94,.045),hue),
                           SurfacePort("control","front",c(.89,.48),gold)))
   for(j in 0:1){
@@ -118,19 +118,19 @@ build <- function(){
          parent=base,color=hue,width=if(j==0)3 else 1.4,glow=if(j==0)11 else 7,end_color="#CDF9FF")
   }
   part(paste0(base,".deck"),parent=base,position=c(-64,-65,10),size=c(128,130,9),
-       material="#193D63",outline=hue,finish=ProjectionMaterialParams(.58,.87,tint=hue),
-       circuits=list(CircuitParams("bus","top",c(.05,.05,.9,.9),branches=5,color=hue)))
+       material="#193D63",outline=hue,finish=ProjectionMaterialParams(reflection = .58,rim = .87,tint=hue),
+       circuits=list(CircuitParams(id = "bus",face = "top",rect = c(.05,.05,.9,.9),branches=5,color=hue)))
   part(paste0(base,".glass"),parent=base,position=c(-50,-51,19),size=c(100,102,62),
-       material=hue,outline=hue,finish=ProjectionMaterialParams(.60,.94,opacity=.20,tint=hue))
+       material=hue,outline=hue,finish=ProjectionMaterialParams(reflection = .60,rim = .94,opacity=.20,tint=hue))
   kind <- stage$hardware
   part(paste0(base,".skirt"),parent=base,position=c(-73,-74,-11),size=c(146,148,11),
-       material="#0C2442",outline=hue,finish=ProjectionMaterialParams(.52,.84,tint=hue))
+       material="#0C2442",outline=hue,finish=ProjectionMaterialParams(reflection = .52,rim = .84,tint=hue))
   if(kind=="registry"){
    for(j in 0:2)part(paste0(base,".layer-",j),parent=base,position=c(-45+j*6,-46+j*6,19+j*44),
         size=c(96-j*12,96-j*12,39),rotation=c(0,0,5+j*4),material="#702FA1",outline=hue,
-        finish=ProjectionMaterialParams(.72,.9,opacity=.79,tint=hue),
-        attachments=list(SurfaceParams("light","front",c(.06,.64,.88,.15),fill="#8C4ADA",outline="#F7A8FF")),
-        circuits=list(CircuitParams("tracks","top",c(.16,.18,.65,.59),branches=3,color=hue)))
+        finish=ProjectionMaterialParams(reflection = .72,rim = .9,opacity=.79,tint=hue),
+        attachments=list(SurfaceParams(id = "light",face = "front",rect = c(.06,.64,.88,.15),fill="#8C4ADA",outline="#F7A8FF")),
+        circuits=list(CircuitParams(id = "tracks",face = "top",rect = c(.16,.18,.65,.59),branches=3,color=hue)))
   }else{
    positions <- if(kind=="compute")list(c(-25,-49,19),c(-25,-2,19),c(-25,45,19)) else
     if(id=="features")list(c(-42,-38,19),c(-32,9,19)) else list(c(-42,-46,19),c(-30,-8,19),c(0,25,19))
@@ -138,15 +138,15 @@ build <- function(){
     size <- if(kind=="compute")c(42,43,160-j*9) else c(50,46,145-j*13)
     part(paste0(base,".rack-",j),parent=base,position=positions[[j+1]],size=size,
          rotation=c(0,0,c(-6,3,9)[j+1]),material=if(kind=="compute")"#4B3594" else "#237BB6",outline=hue,
-         finish=ProjectionMaterialParams(.53,.8,tint=hue),
+         finish=ProjectionMaterialParams(reflection = .53,rim = .8,tint=hue),
          attachments=list(
-          SurfaceParams("mark","front",c(.08,.69,.84,.24),label=if(kind=="compute")"GPU" else "",
+          SurfaceParams(id = "mark",face = "front",rect = c(.08,.69,.84,.24),label=if(kind=="compute")"GPU" else "",
            fill=if(kind=="compute")"#2B225D" else "#163351",outline=hue),
-          SurfaceParams("signal","front",c(.13,.18,.74,.46),outline=hue,fill_opacity=0,
+          SurfaceParams(id = "signal",face = "front",rect = c(.13,.18,.74,.46),outline=hue,fill_opacity=0,
            path="M 0 .22 L 1 .22 M 0 .51 L 1 .51 M 0 .80 L 1 .80"),
-          SurfaceParams("vent","right",c(.17,.19,.65,.61),outline=hue,fill_opacity=0,
+          SurfaceParams(id = "vent",face = "right",rect = c(.17,.19,.65,.61),outline=hue,fill_opacity=0,
            path="M .1 .2 L .9 .2 M .1 .4 L .9 .4 M .1 .6 L .9 .6 M .1 .8 L .9 .8")),
-         equipment=EquipmentParams(kind,if(kind=="compute")4 else 3,
+         equipment=EquipmentParams(kind = kind,bays = if(kind=="compute")4 else 3,
           panel_fill=if(kind=="compute")"#2C1760" else "#173E56",
           bay_depth=if(kind=="compute").12 else .075))
    }
@@ -154,8 +154,8 @@ build <- function(){
   if(id=="features")
    part(paste0(base,".intake"),parent=base,position=c(-59,-51,19),size=c(15,102,144),
         rotation=c(0,0,-4),material="#165B67",outline="#55FFE2",
-        finish=ProjectionMaterialParams(.53,.92,opacity=.66,tint="#76F9E9"),
-        circuits=list(CircuitParams("ingest","right",c(.15,.10,.70,.8),branches=5,color="#64F4EB")))
+        finish=ProjectionMaterialParams(reflection = .53,rim = .92,opacity=.66,tint="#76F9E9"),
+        circuits=list(CircuitParams(id = "ingest",face = "right",rect = c(.15,.10,.70,.8),branches=5,color="#64F4EB")))
   if(id=="data"){
    stores <- list(c(21,106,61,76),c(91,69,81,92))
    for(j in 0:1){
@@ -260,12 +260,12 @@ build <- function(){
  emitters <- list()
  for(stage in Filter(function(stage)!is.null(stage$hardware),data$pipeline)){
   parent <- paste0("bank.",stage$id)
-  emitters <- c(emitters,list(ProjectionEmitterParams(c(25,-13,74),145,stage$color,.85,parent),
-                             ProjectionEmitterParams(c(62,50,136),132,stage$color,.7,parent)))
+  emitters <- c(emitters,list(ProjectionEmitterParams(position = c(25,-13,74),radius = 145,color = stage$color,intensity = .85,parent = parent),
+                             ProjectionEmitterParams(position = c(62,50,136),radius = 132,color = stage$color,intensity = .7,parent = parent)))
  }
  camera <- ProjectionParams(azimuth=45,elevation=28,zoom=1.01,occlusion="opaque",layer=475,layer_step=.65,
-  lighting=ProjectionLightParams(c(.58,.45,1),.31,.69,emitters,
-   ProjectionShadowParams(opacity=.52,layer=-400)))
+  lighting=ProjectionLightParams(direction = c(.58,.45,1),ambient = .31,diffuse = .69,emitters = emitters,
+   shadow = ProjectionShadowParams(opacity=.52,layer=-400)))
  projected <- ProjectScene(parts,camera,routes=routes)
  Diagram(c(nodes,projected$nodes),c(edges,projected$edges),id="enterprise-ai-platform",title=data$title,
   metadata=list(projectionCamera=unclass(camera),kpis=data$kpis,

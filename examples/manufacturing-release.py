@@ -12,8 +12,8 @@ from diagramengine import (BpmnDecision, BpmnParams, BpmnTaskTime, Diagram, Edge
 
 def manufacturing_release():
     group = Node("release", "Manufacturing release evidence",
-                 NodeParams(x=22, y=28, width=1460, height=480, shape="group"),
-                 NodeStyleParams(fill="#EDF3F8", border_color="#A9BDCD", font_size=20, shadow=False),
+                 NodeParams=NodeParams(x=22, y=28, width=1460, height=480, shape="group"),
+                 NodeStyleParams=NodeStyleParams(fill="#EDF3F8", border_color="#A9BDCD", font_size=20, shadow=False),
                  BpmnParams=BpmnParams(role="lane"))
     port_records = [Port(side, side=side) for side in ("left", "right", "top", "bottom")]
 
@@ -28,16 +28,16 @@ def manufacturing_release():
             origin = {"x":x+22,"y":y+28}
             metadata = {"bpmn":{"label":{"origin":origin,
                         "bounds":{"x":origin["x"]+left,"y":origin["y"]+top,"width":112,"height":22}}}}
-        return Node(identity, label, NodeParams(x=x, y=y, width=width, height=height, shape=shape, parent="release"),
-                    NodeStyleParams(fill="#FFFFFF" if kind=="task" else "#D3EFE7", border_color="#367A75",
+        return Node(identity, label, NodeParams=NodeParams(x=x, y=y, width=width, height=height, shape=shape, parent="release"),
+                    NodeStyleParams=NodeStyleParams(fill="#FFFFFF" if kind=="task" else "#D3EFE7", border_color="#367A75",
                                     font_size=16, shadow=False),
                     NodeContentParams=NodeContentParams(kind="bpmn-"+kind), ports=port_records, metadata=metadata,
                     BpmnParams=BpmnParams(gateway_direction=direction) if direction else None)
 
     def link(identity, source, target, caption="", ports=("right","left")):
         return Edge(identity, source, target, caption,
-                    EdgeParams(routing="orthogonal", source_port=ports[0], target_port=ports[1]),
-                    EdgeStyleParams(color="#31607A", width=2.5, font_size=15))
+                    EdgeParams=EdgeParams(routing="orthogonal", source_port=ports[0], target_port=ports[1]),
+                    EdgeStyleParams=EdgeStyleParams(color="#31607A", width=2.5, font_size=15))
 
     nodes = [group, item("start","Open","start",40,80),
         item("scope","Scope","inclusive-gateway",186,71,"Diverging"),

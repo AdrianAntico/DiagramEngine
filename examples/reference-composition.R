@@ -44,11 +44,11 @@ spatial_stack <- function(filename){
   do.call(SpatialPart,fields)
  })
  emitters <- if(filename=="reference-isometric-stack.json")list(
-  ProjectionEmitterParams(c(186,52,80),155,"#40BFFF",.78,"tier-stack.bus"),
-  ProjectionEmitterParams(c(108,154,68),132,"#795DFF",.75,"tier-stack.upper")) else
+  ProjectionEmitterParams(position = c(186,52,80),radius = 155,color = "#40BFFF",intensity = .78,parent = "tier-stack.bus"),
+  ProjectionEmitterParams(position = c(108,154,68),radius = 132,color = "#795DFF",intensity = .75,parent = "tier-stack.upper")) else
   lapply(Filter(function(part)endsWith(part$id,".processor"),parts),function(part)
-    ProjectionEmitterParams(c(67,64,39),95,part$outline,.7,part$parent))
- light <- ProjectionLightParams(c(.52,.22,1),.32,.68,emitters,ProjectionShadowParams(opacity=.54,layer=140))
+    ProjectionEmitterParams(position = c(67,64,39),radius = 95,color = part$outline,intensity = .7,parent = part$parent))
+ light <- ProjectionLightParams(direction = c(.52,.22,1),ambient = .32,diffuse = .68,emitters = emitters,shadow = ProjectionShadowParams(opacity=.54,layer=140))
  camera <- do.call(ProjectionParams,c(fixture$camera,list(lighting=light)))
  routes <- lapply(fixture$routes,function(p)do.call(ProjectedRoute,p))
  list(scene=ProjectScene(parts,camera,routes=routes), camera=unclass(camera))

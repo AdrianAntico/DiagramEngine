@@ -16,10 +16,10 @@ scalar_records <- function(value) {
 jsonlite::write_json(scalar_records(handoff),file.path(root,"handoff.json"),
                      pretty=TRUE,auto_unbox=FALSE,null="null")
 DiagramEngine::ExportCompositionSlides(value,file.path(root,"analytical.pptx"),list(
- DiagramEngine::ChartSlideParams("plot",c("ingest","validate","publish"),
-  list(DiagramEngine::ChartSeries("records",c(120L,104L,96L))),
+ DiagramEngine::ChartSlideParams(id = "plot",categories = c("ingest","validate","publish"),
+  series = list(DiagramEngine::ChartSeries("records",c(120L,104L,96L))),
   category_title="Stage",value_title="Records"),
- DiagramEngine::TableSlideParams("table",c("Stage","Records","Exact score"),list(
+ DiagramEngine::TableSlideParams(id = "table",columns = c("Stage","Records","Exact score"),rows = list(
   c("ingest","120","1.0000000000000002"),c("validate","104","-0.0"),c("publish","96","0.8125"))),
- DiagramEngine::TextSlideParams("notes",c("Supplied observations","Counts and scores describe distinct fields."),
+ DiagramEngine::TextSlideParams(id = "notes",paragraphs = c("Supplied observations","Counts and scores describe distinct fields."),
                                 bold_first=TRUE)))

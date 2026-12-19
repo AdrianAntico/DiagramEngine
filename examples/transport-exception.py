@@ -12,7 +12,7 @@ from diagramengine import (
 
 
 def transport_exception():
-    container = Node("dispatch", "Shipment recovery", NodeParams(x=24, y=24, width=1450,
+    container = Node("dispatch", "Shipment recovery", NodeParams=NodeParams(x=24, y=24, width=1450,
                      height=485, shape="group"), BpmnParams=BpmnParams(role="lane"))
     ports = [Port(side, side=side) for side in ("left", "right", "top", "bottom")]
 

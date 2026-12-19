@@ -18,11 +18,11 @@ if (reopen) {
                                score=c(1+2^-52,-0.0,0.8125))
  nodes <- lapply(seq_along(stages), function(i) DiagramEngine::Node(
   stages[[i]], c("Ingest","Validate","Publish")[[i]],
-  DiagramEngine::NodeParams(x=62+(i-1)*315,y=26,width=188,height=58)))
+  NodeParams = DiagramEngine::NodeParams(x=62+(i-1)*315,y=26,width=188,height=58)))
  panels <- list(
-  DiagramEngine::Node("plot-panel","",DiagramEngine::NodeParams(x=16,y=124,width=445,height=315)),
-  DiagramEngine::Node("table-panel","",DiagramEngine::NodeParams(x=479,y=124,width=445,height=315)),
-  DiagramEngine::Node("notes-panel","",DiagramEngine::NodeParams(x=16,y=457,width=908,height=145))
+  DiagramEngine::Node("plot-panel","",NodeParams = DiagramEngine::NodeParams(x=16,y=124,width=445,height=315)),
+  DiagramEngine::Node("table-panel","",NodeParams = DiagramEngine::NodeParams(x=479,y=124,width=445,height=315)),
+  DiagramEngine::Node("notes-panel","",NodeParams = DiagramEngine::NodeParams(x=16,y=457,width=908,height=145))
  )
  diagram <- DiagramEngine::Diagram(c(nodes,panels), list(
   DiagramEngine::Edge("to-validate","ingest","validate"),
@@ -54,10 +54,10 @@ if (reopen) {
  composition <- DiagramEngine::Open(path)
 } else {
  composition <- DiagramEngine::Composition(diagram,list(
- DiagramEngine::ComponentParams("plot","plot-panel","plot","plot.html","Records by stage",height=315),
- DiagramEngine::ComponentParams("table","table-panel","table","table.html","Supplied observations",
+ DiagramEngine::ComponentParams(id = "plot",node = "plot-panel",kind = "plot",source = "plot.html",title = "Records by stage",height=315),
+ DiagramEngine::ComponentParams(id = "table",node = "table-panel",kind = "table",source = "table.html",title = "Supplied observations",
                                 height=315,key_column="stage",filter_on_selection=filter),
- DiagramEngine::ComponentParams("notes","notes-panel","text","notes.html","Reading the board",height=185)),
+ DiagramEngine::ComponentParams(id = "notes",node = "notes-panel",kind = "text",source = "notes.html",title = "Reading the board",height=185)),
  lapply(stages,function(stage) DiagramEngine::SelectionBinding(stage,stage)),
  DiagramEngine::CompositionParams(min_width=945))
  DiagramEngine::Save(composition,path)

@@ -19,8 +19,8 @@ PORTS = [Port("left",side="left"),Port("right",side="right"),
 
 def infrastructure_cutover():
     def lane(identity, title, y, height):
-        return Node(identity,title,NodeParams(x=10,y=y,width=1460,height=height,shape="group"),
-                    NodeStyleParams(fill="#E5ECF7",border_color="#A3B2C5",font_size=20,shadow=False),
+        return Node(identity,title,NodeParams=NodeParams(x=10,y=y,width=1460,height=height,shape="group"),
+                    NodeStyleParams=NodeStyleParams(fill="#E5ECF7",border_color="#A3B2C5",font_size=20,shadow=False),
                     BpmnParams=BpmnParams(role="lane"))
 
     def item(identity, label, kind, x, y, parent):
@@ -31,18 +31,18 @@ def infrastructure_cutover():
             "bpmn-parallel-gateway":("diamond",76,76),
             "bpmn-task":("roundrect",180,64),
         }[kind]
-        props = BpmnParams(gateway_direction=GATEWAY.get(identity),
-                           duration="PT4.250S" if identity=="window" else None,
-                           default_flow="hold-route" if identity=="decision" else None) if identity in GATEWAY or identity=="window" else None
-        style = (NodeStyleParams(fill="#FDFEFE",border_color="#365F90",font_size=17,shadow=False)
+        return Node(identity,label,NodeParams=NodeParams(x=x,y=y,width=width,height=height,shape=shape,parent=parent),
+                    NodeStyleParams=(NodeStyleParams(fill="#FDFEFE",border_color="#365F90",font_size=17,shadow=False)
                  if kind=="bpmn-task" else NodeStyleParams(fill="#D3F3EE",border_color="#256C69",
-                                                           font_size=15,shadow=False))
-        return Node(identity,label,NodeParams(x=x,y=y,width=width,height=height,shape=shape,parent=parent),style,
-                    NodeContentParams=NodeContentParams(kind=kind),ports=PORTS,BpmnParams=props)
+                                                           font_size=15,shadow=False)),
+                    NodeContentParams=NodeContentParams(kind=kind),ports=PORTS,
+                    BpmnParams=(BpmnParams(gateway_direction=GATEWAY.get(identity),
+                           duration="PT4.250S" if identity=="window" else None,
+                           default_flow="hold-route" if identity=="decision" else None) if identity in GATEWAY or identity=="window" else None))
 
     def link(id, source, target, label="", sides=("right","left"), condition=None, dash="solid", routing="orthogonal"):
-        return Edge(id,source,target,label, EdgeParams(routing=routing,source_port=sides[0],target_port=sides[1]),
-                    EdgeStyleParams(color="#345F86",width=2,font_size=16,dash=dash),
+        return Edge(id,source,target,label, EdgeParams=EdgeParams(routing=routing,source_port=sides[0],target_port=sides[1]),
+                    EdgeStyleParams=EdgeStyleParams(color="#345F86",width=2,font_size=16,dash=dash),
                     BpmnParams=BpmnParams(condition=condition) if condition is not None else None)
 
     nodes = [lane("control","Change control",16,260), lane("verification","Independent checks",286,200),

@@ -28,12 +28,12 @@ def build_models():
         "score": [1.0000000000000002, -0.0, 0.8125],
     })
     workflow = [
-        de.Node(stage, title, de.NodeParams(x=62 + index * 315, y=26, width=188, height=58))
+        de.Node(stage, title, NodeParams=de.NodeParams(x=62 + index * 315, y=26, width=188, height=58))
         for index, (stage, title) in enumerate(STAGES)
     ]
-    plot = de.Node("plot-panel", "", de.NodeParams(x=16, y=124, width=445, height=315))
-    table = de.Node("table-panel", "", de.NodeParams(x=479, y=124, width=445, height=315))
-    notes = de.Node("notes-panel", "", de.NodeParams(x=16, y=457, width=908, height=145))
+    plot = de.Node("plot-panel", "", NodeParams=de.NodeParams(x=16, y=124, width=445, height=315))
+    table = de.Node("table-panel", "", NodeParams=de.NodeParams(x=479, y=124, width=445, height=315))
+    notes = de.Node("notes-panel", "", NodeParams=de.NodeParams(x=16, y=457, width=908, height=145))
     return {
         "diagram": de.Diagram(
             [*workflow, plot, table, notes],
@@ -81,8 +81,8 @@ def main():
     if not args.reopen:
         composition = de.Composition(
             models["diagram"],
-            [de.ComponentParams(kind, anchor, kind if kind != "notes" else "text",
-                                f"{kind}.html", title, height=185 if kind == "notes" else 315,
+            [de.ComponentParams(id=kind, node=anchor, kind=kind if kind != "notes" else "text",
+                                source=f"{kind}.html", title=title, height=185 if kind == "notes" else 315,
                                 key_column="stage" if kind == "table" else None,
                                 filter_on_selection=args.filter and kind == "table")
              for kind, (anchor, title) in PANELS.items()],

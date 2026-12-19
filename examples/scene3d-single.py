@@ -34,11 +34,11 @@ view = Scene3DView2D("sec", "SECTION", [-140, -90, 300, 360], els, subtitle="Sin
               callouts=[Scene3DCallout("Piston", [-20, 150], [-110, 210], "left", ["n_piston"]), Scene3DCallout("Crankshaft", [10, -10], [110, -40], "right", ["n_crank"], "throw 30")],
               title_block=["SINGLE-CYLINDER · SECTION", "Bore 68 · stroke 60 · rod 110"])
 scene = Scene3D(
-    Scene3DMetaParams("single_cylinder", "Single-cylinder four-stroke", "mm", subtitle="DiagramEngine 3D · R/Python constructor parity example"),
-    {"alu": Scene3DMaterialParams("#9aa0a8", 0.5, 30, 0.3), "alu2": Scene3DMaterialParams("#b8b9b6", 0.6, 40, 0.45), "steel": Scene3DMaterialParams("#9da3ab", 0.9, 80, 0.9), "iron": Scene3DMaterialParams("#5e6369", 0.6, 30, 0.4)},
-    [Scene3DAssembly("single", "Single-cylinder engine"), Scene3DAssembly("engine", "Engine", "single"), Scene3DAssembly("rotating", "Rotating parts", "single", expanded=True)],
-    parts,
-    {"home": Scene3DCamera(35, 18), "front": Scene3DCamera(0, 0, fit=Scene3DFitParts(["barrel", "head", "crankshaft", "flywheel"])), "exploded": Scene3DCamera(50, 15, fit=Scene3DFitAssembly("rotating"))},
+    meta=Scene3DMetaParams(id="single_cylinder", title="Single-cylinder four-stroke", units="mm", subtitle="DiagramEngine 3D · R/Python constructor parity example"),
+    materials={"alu": Scene3DMaterialParams(color="#9aa0a8", metal=0.5, gloss=30, spec=0.3), "alu2": Scene3DMaterialParams(color="#b8b9b6", metal=0.6, gloss=40, spec=0.45), "steel": Scene3DMaterialParams(color="#9da3ab", metal=0.9, gloss=80, spec=0.9), "iron": Scene3DMaterialParams(color="#5e6369", metal=0.6, gloss=30, spec=0.4)},
+    assemblies=[Scene3DAssembly("single", "Single-cylinder engine"), Scene3DAssembly("engine", "Engine", "single"), Scene3DAssembly("rotating", "Rotating parts", "single", expanded=True)],
+    parts=parts,
+    cameras={"home": Scene3DCamera(35, 18), "front": Scene3DCamera(0, 0, fit=Scene3DFitParts(["barrel", "head", "crankshaft", "flywheel"])), "exploded": Scene3DCamera(50, 15, fit=Scene3DFitAssembly("rotating"))},
     kinematics=Scene3DKinematics([Scene3DRevolute("crank", ["crankshaft", "flywheel"], origin=[0, 0], direction="cw"),
                            Scene3DSliderCrank("cyl_1", "crank", "rod", "piston", 30, 110, 0, 0, z=0, cylinder=1)],
                           rpm=900, rate=0.05, cycle_deg=720, playing=True, firing=Scene3DFiring([1], glow=True)),

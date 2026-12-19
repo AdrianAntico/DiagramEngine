@@ -106,12 +106,12 @@ Angles are degrees, measured from +Y toward +X. \code{rotate_deg} is applied as 
 }
 \examples{
 scene <- Scene3D(
-  Scene3DMetaParams("demo", "Demo", "mm"),
-  list(steel = Scene3DMaterialParams("#9da3ab", 0.9, 80)),
-  list(Scene3DAssembly("root", "Demo")),
-  list(Scene3DPart("shaft", "Shaft", "root", "steel",
+  meta = Scene3DMetaParams(id = "demo", title = "Demo", units = "mm"),
+  materials = list(steel = Scene3DMaterialParams(color = "#9da3ab", metal = 0.9, gloss = 80)),
+  assemblies = list(Scene3DAssembly("root", "Demo")),
+  parts = list(Scene3DPart("shaft", "Shaft", "root", "steel",
     list(Scene3DCylinder(10, -50, 50)))),
-  list(home = Scene3DCamera(35, 20)))
+  cameras = list(home = Scene3DCamera(35, 20)))
 source <- Code(scene, "r", "concise")
 stopifnot(grepl("Scene3DCylinder", source, fixed = TRUE))
 env <- new.env(parent = globalenv())

@@ -84,12 +84,12 @@ HEAD <- list(c(-70, DECK), c(70, DECK), c(70, 340), c(62, 352), c(-62, 352), c(-
 src <- "LS1 public specification (2002 Corvette)"
 
 materials <- list(
-  alu = Scene3DMaterialParams("#8a8f96", 0.55, 28, 0.3), alu2 = Scene3DMaterialParams("#9a9ea4", 0.6, 34, 0.35), iron = Scene3DMaterialParams("#6f7276", 0.5, 20, 0.25),
-  cover = Scene3DMaterialParams("#2a2c30", 0.25, 40, 0.45), coil = Scene3DMaterialParams("#18191b", 0.1, 30, 0.3), comp = Scene3DMaterialParams("#232427", 0.05, 16, 0.18),
-  tb = Scene3DMaterialParams("#c9ccd0", 0.85, 70, 0.8), exh = Scene3DMaterialParams("#5d554f", 0.35, 12, 0.15), steel = Scene3DMaterialParams("#9da3ab", 0.9, 80, 0.9),
-  rod = Scene3DMaterialParams("#858b93", 0.85, 60, 0.7), piston = Scene3DMaterialParams("#b4b5b3", 0.6, 40, 0.45), ring = Scene3DMaterialParams("#2c2e31", 0.6, 50, 0.5),
-  crown = Scene3DMaterialParams("#6f6c68", 0.4, 30, 0.3), rubber = Scene3DMaterialParams("#141416", 0, 10, 0.1), mark = Scene3DMaterialParams("#f2f2f2", 0, 10, 0.2),
-  flex = Scene3DMaterialParams("#5e6369", 0.8, 50, 0.6), pan = Scene3DMaterialParams("#7d8188", 0.55, 24, 0.3), red = Scene3DMaterialParams("#b4302a", 0.2, 30, 0.4))
+  alu = Scene3DMaterialParams(color = "#8a8f96", metal = 0.55, gloss = 28, spec = 0.3), alu2 = Scene3DMaterialParams(color = "#9a9ea4", metal = 0.6, gloss = 34, spec = 0.35), iron = Scene3DMaterialParams(color = "#6f7276", metal = 0.5, gloss = 20, spec = 0.25),
+  cover = Scene3DMaterialParams(color = "#2a2c30", metal = 0.25, gloss = 40, spec = 0.45), coil = Scene3DMaterialParams(color = "#18191b", metal = 0.1, gloss = 30, spec = 0.3), comp = Scene3DMaterialParams(color = "#232427", metal = 0.05, gloss = 16, spec = 0.18),
+  tb = Scene3DMaterialParams(color = "#c9ccd0", metal = 0.85, gloss = 70, spec = 0.8), exh = Scene3DMaterialParams(color = "#5d554f", metal = 0.35, gloss = 12, spec = 0.15), steel = Scene3DMaterialParams(color = "#9da3ab", metal = 0.9, gloss = 80, spec = 0.9),
+  rod = Scene3DMaterialParams(color = "#858b93", metal = 0.85, gloss = 60, spec = 0.7), piston = Scene3DMaterialParams(color = "#b4b5b3", metal = 0.6, gloss = 40, spec = 0.45), ring = Scene3DMaterialParams(color = "#2c2e31", metal = 0.6, gloss = 50, spec = 0.5),
+  crown = Scene3DMaterialParams(color = "#6f6c68", metal = 0.4, gloss = 30, spec = 0.3), rubber = Scene3DMaterialParams(color = "#141416", metal = 0, gloss = 10, spec = 0.1), mark = Scene3DMaterialParams(color = "#f2f2f2", metal = 0, gloss = 10, spec = 0.2),
+  flex = Scene3DMaterialParams(color = "#5e6369", metal = 0.8, gloss = 50, spec = 0.6), pan = Scene3DMaterialParams(color = "#7d8188", metal = 0.55, gloss = 24, spec = 0.3), red = Scene3DMaterialParams(color = "#b4302a", metal = 0.2, gloss = 30, spec = 0.4))
 assemblies <- list(
   Scene3DAssembly("ls1", "LS1 5.7L V8"), Scene3DAssembly("structure", "Block & heads", "ls1"), Scene3DAssembly("induction", "Induction", "ls1"),
   Scene3DAssembly("exhaust", "Exhaust", "ls1"), Scene3DAssembly("rotating_assembly", "Rotating assembly", "ls1", expanded = TRUE))
@@ -282,9 +282,9 @@ cameras <- list(
   front = Scene3DCamera(az_deg = 0, el_deg = 0),
   exploded = Scene3DCamera(az_deg = round(0.78 * 180 / pi, 3), el_deg = round(0.30 * 180 / pi, 3), fit = Scene3DFitAssembly("rotating_assembly"), zoom = 0.95))
 scene <- Scene3D(
-  Scene3DMetaParams("ls1_v8", "LS1 5.7L V8", "mm", subtitle = "DiagramEngine 3D · compiled from scene3d spec",
+  meta = Scene3DMetaParams(id = "ls1_v8", title = "LS1 5.7L V8", units = "mm", subtitle = "DiagramEngine 3D · compiled from scene3d spec",
     description = "Gen III small-block V8, self-built parametric geometry from public LS1 dimensions."),
-  materials, assemblies, parts, cameras, kinematics = kin, views2d = list(view), counterpart_map = cmap)
+  materials = materials, assemblies = assemblies, parts = parts, cameras = cameras, kinematics = kin, views2d = list(view), counterpart_map = cmap)
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
 Save(scene, dest)
 if ("--compile" %in% args) Export(scene, sub("([.]scene3d)?[.]json$", ".html", dest, ignore.case = TRUE))

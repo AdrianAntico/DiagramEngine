@@ -71,27 +71,27 @@ def linkage_motion():
 
     def note(identity, label, x, y, width, height, *, size=15, fill="#F4F7FA",
              text=INK, border="#F4F7FA", weight=650):
-        return Node(identity, label, NodeParams(x=x, y=y, width=width, height=height, shape="rectangle"),
-                    NodeStyleParams(fill=fill, color=text, border_color=border, border_width=0,
+        return Node(identity, label, NodeParams=NodeParams(x=x, y=y, width=width, height=height, shape="rectangle"),
+                    NodeStyleParams=NodeStyleParams(fill=fill, color=text, border_color=border, border_width=0,
                                     font_size=size, font_weight=weight, shadow=False))
 
     def joint(identity, point, outline):
         x, y = point
         return Node(
             identity, identity,
-            NodeParams(x=ORIGIN_X + PIXELS_PER_METER*x - JOINT_RADIUS,
+            NodeParams=NodeParams(x=ORIGIN_X + PIXELS_PER_METER*x - JOINT_RADIUS,
                        y=ORIGIN_Y - PIXELS_PER_METER*y - JOINT_RADIUS,
                        width=2*JOINT_RADIUS, height=2*JOINT_RADIUS, shape="ellipse", z_index=2),
-            NodeStyleParams(fill="#FFFFFF", color=INK, border_color=outline,
+            NodeStyleParams=NodeStyleParams(fill="#FFFFFF", color=INK, border_color=outline,
                             border_width=2, font_size=9 if identity.startswith("O") else 14, shadow=False),
             metadata={"joint": identity, "units": "m"},
         )
 
     def link(identity, source, target, label, color, width, length=None, *, dashed=False, x=0, y=0):
         return Edge(identity, source, target, label,
-                    EdgeParams(direction="undirected", arrowhead="none", routing="straight",
+                    EdgeParams=EdgeParams(direction="undirected", arrowhead="none", routing="straight",
                                label_offset_x=x, label_offset_y=y),
-                    EdgeStyleParams(color=color, width=width, dash="dashed" if dashed else "solid",
+                    EdgeStyleParams=EdgeStyleParams(color=color, width=width, dash="dashed" if dashed else "solid",
                                     font_size=13, label_color=INK),
                     metadata={"lengthM": length} if length is not None else {})
 

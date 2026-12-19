@@ -86,9 +86,6 @@ def _module_id(path: str) -> str:
 def _diagram(evidence: dict) -> dict:
     paths = evidence["modules"]
     entries = set(evidence["entry_modules"])
-    module_style = NodeStyleParams(fill="#ffffff", color="#243848", border_color="#839bad", font_size=16, shadow=False)
-    entry_style = NodeStyleParams(fill="#eaf3fa", color="#1a4665", border_color="#4b82a8", font_size=16, shadow=False)
-    group_style = NodeStyleParams(fill="#f0f4f8", color="#243848", border_color="#b0bfcb", font_size=20, shadow=False)
     group_sizes = []
     children = []
     groups = []
@@ -99,13 +96,13 @@ def _diagram(evidence: dict) -> dict:
         height = 79 + ((len(members) + columns - 1) // columns) * 93
         parent = "dir:" + directory
         groups.append(Node(parent, directory + "/", NodeParams=NodeParams(
-            x=x, y=125, width=width, height=height, shape="group", parent="repo"), NodeStyleParams=group_style,
+            x=x, y=125, width=width, height=height, shape="group", parent="repo"), NodeStyleParams=NodeStyleParams(fill="#f0f4f8", color="#243848", border_color="#b0bfcb", font_size=20, shadow=False),
             metadata={"source_directory": directory}))
         for index, path in enumerate(members):
             row, column = divmod(index, columns)
             children.append(Node(_module_id(path), PurePosixPath(path).name, NodeParams=NodeParams(
                 x=28 + column * 268, y=62 + row * 93, width=230, height=56, parent=parent),
-                NodeStyleParams=entry_style if path in entries else module_style,
+                NodeStyleParams=NodeStyleParams(fill="#eaf3fa", color="#1a4665", border_color="#4b82a8", font_size=16, shadow=False) if path in entries else NodeStyleParams(fill="#ffffff", color="#243848", border_color="#839bad", font_size=16, shadow=False),
                 metadata={"source_path": path, **paths[path], "entry_module": path in entries}))
         group_sizes.append(height)
         x += width + 44
@@ -113,7 +110,7 @@ def _diagram(evidence: dict) -> dict:
     for index, path in enumerate(root_files):
         children.append(Node(_module_id(path), path, NodeParams=NodeParams(
             x=36 + index * 268, y=58, width=230, height=52, shape="document", parent="repo"),
-            NodeStyleParams=entry_style, metadata={"source_path": path, **paths[path], "entry_module": path in entries}))
+            NodeStyleParams=NodeStyleParams(fill="#eaf3fa", color="#1a4665", border_color="#4b82a8", font_size=16, shadow=False), metadata={"source_path": path, **paths[path], "entry_module": path in entries}))
     outer = Node("repo", "DiagramEngine source repository", NodeParams=NodeParams(
         x=0, y=0, width=x - 8, height=161 + max(group_sizes), shape="group"),
         NodeStyleParams=NodeStyleParams(fill="#f8fafc", color="#243848", border_color="#8ca2b4", font_size=22, shadow=False))

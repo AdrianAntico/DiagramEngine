@@ -14,8 +14,8 @@ def source_and_palette():
     coastal = runpy.run_path(str(Path(__file__).with_name("design-system.py")))
     source = coastal["diagram"]()
     preparation = Node("preparation", "Observation preparation",
-                       NodeParams(x=-12, y=-6, width=636, height=508, shape="group", z_index=-20),
-                       NodeStyleParams(shadow=False))
+                       NodeParams=NodeParams(x=-12, y=-6, width=636, height=508, shape="group", z_index=-20),
+                       NodeStyleParams=NodeStyleParams(shadow=False))
     source = Update(source, nodes=[preparation])
     for identity in ("sources", "processing"):
         group = next(node for node in source["nodes"] if node["id"] == identity)

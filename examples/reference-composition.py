@@ -66,14 +66,14 @@ def spatial_stack(filename):
             fields["finish"] = ProjectionMaterialParams(**fields["finish"])
         parts.append(SpatialPart(**fields))
     emitters = (
-        ProjectionEmitterParams((186, 52, 80), 155, "#40BFFF", .78, "tier-stack.bus"),
-        ProjectionEmitterParams((108, 154, 68), 132, "#795DFF", .75, "tier-stack.upper"),
+        ProjectionEmitterParams(position=(186, 52, 80), radius=155, color="#40BFFF", intensity=.78, parent="tier-stack.bus"),
+        ProjectionEmitterParams(position=(108, 154, 68), radius=132, color="#795DFF", intensity=.75, parent="tier-stack.upper"),
     ) if filename == "reference-isometric-stack.json" else tuple(
-        ProjectionEmitterParams((67, 64, 39), 95, part.outline, .7, part.parent)
+        ProjectionEmitterParams(position=(67, 64, 39), radius=95, color=part.outline, intensity=.7, parent=part.parent)
         for part in parts if part.id.endswith(".processor")
     )
-    light = ProjectionLightParams((.52, .22, 1), .32, .68, emitters,
-                                  ProjectionShadowParams(opacity=.54, layer=140))
+    light = ProjectionLightParams(direction=(.52, .22, 1), ambient=.32, diffuse=.68, emitters=emitters,
+                                  shadow=ProjectionShadowParams(opacity=.54, layer=140))
     camera = ProjectionParams(**fixture["camera"], lighting=light)
     return parts, camera, tuple(ProjectedRoute(**route) for route in fixture["routes"])
 

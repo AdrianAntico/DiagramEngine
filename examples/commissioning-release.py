@@ -16,8 +16,8 @@ def commissioning_release():
     lane_x, lane_y = 24, 22
     lane = Node(
         "commissioning", "Electrical commissioning",
-        NodeParams(x=lane_x, y=lane_y, width=1490, height=490, shape="group"),
-        NodeStyleParams(fill="#EBF4F4", border_color="#ACC6C8", font_size=20, shadow=False),
+        NodeParams=NodeParams(x=lane_x, y=lane_y, width=1490, height=490, shape="group"),
+        NodeStyleParams=NodeStyleParams(fill="#EBF4F4", border_color="#ACC6C8", font_size=20, shadow=False),
         BpmnParams=BpmnParams(role="lane"),
     )
     ports = [Port(side, side=side) for side in ("left", "right", "top", "bottom")]
@@ -40,8 +40,8 @@ def commissioning_release():
             metadata = {"bpmn": {"label": {"origin": origin, "bounds": bounds}}}
         return Node(
             identity, label,
-            NodeParams(x=x, y=y, width=width, height=height, shape=shape, parent="commissioning"),
-            NodeStyleParams(fill="#FFFFFF" if kind == "task" else "#CDECEA",
+            NodeParams=NodeParams(x=x, y=y, width=width, height=height, shape=shape, parent="commissioning"),
+            NodeStyleParams=NodeStyleParams(fill="#FFFFFF" if kind == "task" else "#CDECEA",
                             border_color="#2F706D", font_size=15, shadow=False),
             NodeContentParams=NodeContentParams(kind="bpmn-" + kind), ports=ports, metadata=metadata,
             BpmnParams=BpmnParams(gateway_direction=direction) if direction else None,
@@ -50,8 +50,8 @@ def commissioning_release():
     def wire(identity, source, target, label="", sides=("right", "left")):
         return Edge(
             identity, source, target, label,
-            EdgeParams(routing="orthogonal", source_port=sides[0], target_port=sides[1]),
-            EdgeStyleParams(color="#285774", width=2.2, font_size=14),
+            EdgeParams=EdgeParams(routing="orthogonal", source_port=sides[0], target_port=sides[1]),
+            EdgeStyleParams=EdgeStyleParams(color="#285774", width=2.2, font_size=14),
         )
 
     nodes = [

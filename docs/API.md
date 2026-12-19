@@ -360,11 +360,11 @@ from diagramengine import (
 )
 
 scene = Scene3D(
-    Scene3DMetaParams("demo", "Demo", "mm"),
-    {"steel": Scene3DMaterialParams("#9da3ab", 0.9, 80)},
-    [Scene3DAssembly("root", "Demo")],
-    [Scene3DPart("shaft", "Shaft", "root", "steel", [Scene3DCylinder(10, -50, 50)])],
-    {"home": Scene3DCamera(35, 20)},
+    meta=Scene3DMetaParams(id="demo", title="Demo", units="mm"),
+    materials={"steel": Scene3DMaterialParams(color="#9da3ab", metal=0.9, gloss=80)},
+    assemblies=[Scene3DAssembly("root", "Demo")],
+    parts=[Scene3DPart("shaft", "Shaft", "root", "steel", [Scene3DCylinder(10, -50, 50)])],
+    cameras={"home": Scene3DCamera(35, 20)},
 )
 folder = Path(tempfile.mkdtemp())
 original = folder / "original.scene3d.json"

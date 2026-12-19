@@ -20,15 +20,15 @@ from diagramengine import (
 )
 
 scene = Scene3D(
-    Scene3DMetaParams("demo", "Demo", "mm"),
-    {"steel": Scene3DMaterialParams("#9da3ab", 0.9, 80)},
-    [Scene3DAssembly("root", "Demo")],
-    [Scene3DPart(
+    meta=Scene3DMetaParams(id="demo", title="Demo", units="mm"),
+    materials={"steel": Scene3DMaterialParams(color="#9da3ab", metal=0.9, gloss=80)},
+    assemblies=[Scene3DAssembly("root", "Demo")],
+    parts=[Scene3DPart(
         "shaft", "Shaft", "root", "steel",
         [Scene3DCylinder(10, -50, 50)],
         drill_down=[Scene3DDrillFocus()],
     )],
-    {"home": Scene3DCamera(35, 20)},
+    cameras={"home": Scene3DCamera(35, 20)},
 )
 result = ValidateScene3D(scene)
 assert result["ok"] is True and result["errors"] == []
@@ -42,11 +42,11 @@ assert opened["parts"][0]["geometry"][0]["type"] == "cylinder"
 ```r
 library(DiagramEngine)
 scene <- Scene3D(
-  Scene3DMetaParams("demo", "Demo", "mm"),
-  list(steel = Scene3DMaterialParams("#9da3ab", 0.9, 80)),
-  list(Scene3DAssembly("root", "Demo")),
-  list(Scene3DPart("shaft", "Shaft", "root", "steel", list(Scene3DCylinder(10, -50, 50)), drill_down = list(Scene3DDrillFocus()))),
-  list(home = Scene3DCamera(35, 20)))
+  meta = Scene3DMetaParams(id = "demo", title = "Demo", units = "mm"),
+  materials = list(steel = Scene3DMaterialParams(color = "#9da3ab", metal = 0.9, gloss = 80)),
+  assemblies = list(Scene3DAssembly("root", "Demo")),
+  parts = list(Scene3DPart("shaft", "Shaft", "root", "steel", list(Scene3DCylinder(10, -50, 50)), drill_down = list(Scene3DDrillFocus()))),
+  cameras = list(home = Scene3DCamera(35, 20)))
 result <- ValidateScene3D(scene)
 stopifnot(isTRUE(result$ok), length(result$errors) == 0)
 path <- file.path(tempdir(), "demo.scene3d.json")
@@ -85,11 +85,11 @@ from diagramengine import (
 )
 
 scene = Scene3D(
-    Scene3DMetaParams("demo", "Demo", "mm"),
-    {"steel": Scene3DMaterialParams("#9da3ab", 0.9, 80)},
-    [Scene3DAssembly("root", "Demo")],
-    [Scene3DPart("shaft", "Shaft", "root", "steel", [Scene3DCylinder(10, -50, 50)])],
-    {"home": Scene3DCamera(35, 20)},
+    meta=Scene3DMetaParams(id="demo", title="Demo", units="mm"),
+    materials={"steel": Scene3DMaterialParams(color="#9da3ab", metal=0.9, gloss=80)},
+    assemblies=[Scene3DAssembly("root", "Demo")],
+    parts=[Scene3DPart("shaft", "Shaft", "root", "steel", [Scene3DCylinder(10, -50, 50)])],
+    cameras={"home": Scene3DCamera(35, 20)},
 )
 folder = Path(tempfile.mkdtemp())
 original = folder / "original.scene3d.json"
@@ -106,11 +106,11 @@ assert dest.read_bytes() == original.read_bytes()
 ```r
 library(DiagramEngine)
 scene <- Scene3D(
-  Scene3DMetaParams("demo", "Demo", "mm"),
-  list(steel = Scene3DMaterialParams("#9da3ab", 0.9, 80)),
-  list(Scene3DAssembly("root", "Demo")),
-  list(Scene3DPart("shaft", "Shaft", "root", "steel", list(Scene3DCylinder(10, -50, 50)))),
-  list(home = Scene3DCamera(35, 20)))
+  meta = Scene3DMetaParams(id = "demo", title = "Demo", units = "mm"),
+  materials = list(steel = Scene3DMaterialParams(color = "#9da3ab", metal = 0.9, gloss = 80)),
+  assemblies = list(Scene3DAssembly("root", "Demo")),
+  parts = list(Scene3DPart("shaft", "Shaft", "root", "steel", list(Scene3DCylinder(10, -50, 50)))),
+  cameras = list(home = Scene3DCamera(35, 20)))
 folder <- tempfile("scene3d-code-")
 dir.create(folder)
 original <- file.path(folder, "original.scene3d.json")
@@ -155,11 +155,11 @@ from diagramengine import (
 )
 
 scene = Scene3D(
-    Scene3DMetaParams("sheet", "Sheet", "mm"),
-    {"steel": Scene3DMaterialParams("#9da3ab")},
-    [Scene3DAssembly("root", "Sheet")],
-    [Scene3DPart("bar", "Bar", "root", "steel", [Scene3DCylinder(4, 0, 10)])],
-    {"home": Scene3DCamera(35, 20)},
+    meta=Scene3DMetaParams(id="sheet", title="Sheet", units="mm"),
+    materials={"steel": Scene3DMaterialParams(color="#9da3ab")},
+    assemblies=[Scene3DAssembly("root", "Sheet")],
+    parts=[Scene3DPart("bar", "Bar", "root", "steel", [Scene3DCylinder(4, 0, 10)])],
+    cameras={"home": Scene3DCamera(35, 20)},
     views2d=[Scene3DView2D("front", "FRONT", [0, 0, 100, 80], [Scene3DLine([0, 0], [40, 0])])],
 )
 folder = Path(tempfile.mkdtemp())
@@ -174,11 +174,11 @@ assert pptx.startswith(b"PK")
 ```r
 library(DiagramEngine)
 scene <- Scene3D(
-  Scene3DMetaParams("sheet", "Sheet", "mm"),
-  list(steel = Scene3DMaterialParams("#9da3ab")),
-  list(Scene3DAssembly("root", "Sheet")),
-  list(Scene3DPart("bar", "Bar", "root", "steel", list(Scene3DCylinder(4, 0, 10)))),
-  list(home = Scene3DCamera(35, 20)),
+  meta = Scene3DMetaParams(id = "sheet", title = "Sheet", units = "mm"),
+  materials = list(steel = Scene3DMaterialParams(color = "#9da3ab")),
+  assemblies = list(Scene3DAssembly("root", "Sheet")),
+  parts = list(Scene3DPart("bar", "Bar", "root", "steel", list(Scene3DCylinder(4, 0, 10)))),
+  cameras = list(home = Scene3DCamera(35, 20)),
   views2d = list(Scene3DView2D("front", "FRONT", c(0, 0, 100, 80), list(Scene3DLine(c(0, 0), c(40, 0))))))
 folder <- tempfile("scene3d-export-")
 dir.create(folder)

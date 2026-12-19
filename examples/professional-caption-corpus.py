@@ -56,8 +56,7 @@ def make_case(name, labels, captions):
         if name == "nested":
             parent = "inner" if i < 2 else "left" if i == 2 else "right"
             x, y = (i % 2) * 270 + 15, 70 if i < 2 else 350 if i == 2 else 90 + (i-3)*145
-        content = NodeContentParams(kind="erd-entity", details="id: supplied identity\nreference: declared relationship") if name == "erd" else NodeContentParams()
-        nodes.append(Node(i, label, NodeParams=NodeParams(x=x, y=y, width=230, height=100, parent=parent), NodeContentParams=content))
+        nodes.append(Node(i, label, NodeParams=NodeParams(x=x, y=y, width=230, height=100, parent=parent), NodeContentParams=NodeContentParams(kind="erd-entity", details="id: supplied identity\nreference: declared relationship") if name == "erd" else NodeContentParams()))
     relationships = RELATIONSHIPS[name]
     edges = [Edge("relationship-" + str(i), source, target, captions[i],
                   EdgeParams=EdgeParams(routing="orthogonal"), EdgeStyleParams=EdgeStyleParams(font_size=17))

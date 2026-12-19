@@ -107,7 +107,7 @@ def build():
             parts.append(SpatialPart(id+"."+name, parent=id, position=(-.712026*depth/2+.702153*span/2,-.702153*depth/2-.712026*span/2,z),
                 size=(depth,span,thick), material=color, outline=hue,
                 rotation=(0,0,44.6),
-                finish=ProjectionMaterialParams(.64,.92,tint=hue)))
+                finish=ProjectionMaterialParams(reflection=.64,rim=.92,tint=hue)))
         routes.append(ProjectedRoute(id+".light",id+".shell.front",id+".shell.right",
             ((92,0,9),(92,w,9),(0,w,9)), parent=id+".shell",
             color=hue,width=2.5,glow=8,end_color="#C6F3FF"))
@@ -131,7 +131,7 @@ def build():
         parts.append(SpatialPart(base_id, kind="group", position=world(x + w*.5, 404)))
         parts.append(SpatialPart(base_id+".plinth", parent=base_id, position=(-76,-77,0),
             size=(152,154,10), material="#245987", outline=hue,
-            finish=ProjectionMaterialParams(.71,.97,tint=hue),
+            finish=ProjectionMaterialParams(reflection=.71,rim=.97,tint=hue),
             surface_ports=(SurfacePort("out","top",(.055,.96),hue),
                            SurfacePort("in","top",(.94,.045),hue),
                            SurfacePort("control","front",(.89,.48),GOLD))))
@@ -142,25 +142,25 @@ def build():
                 end_color="#CDF9FF"))
         parts.append(SpatialPart(base_id+".deck", parent=base_id, position=(-64,-65,10),
             size=(128,130,9), material="#193D63", outline=hue,
-            finish=ProjectionMaterialParams(.58,.87,tint=hue),
-            circuits=(CircuitParams("bus","top",(.05,.05,.9,.9),branches=5,color=hue),)))
+            finish=ProjectionMaterialParams(reflection=.58,rim=.87,tint=hue),
+            circuits=(CircuitParams(id="bus",face="top",rect=(.05,.05,.9,.9),branches=5,color=hue),)))
         parts.append(SpatialPart(base_id+".glass", parent=base_id, position=(-50,-51,19),
             size=(100,102,62), material=hue, outline=hue,
-            finish=ProjectionMaterialParams(.60,.94,opacity=.20,tint=hue)))
+            finish=ProjectionMaterialParams(reflection=.60,rim=.94,opacity=.20,tint=hue)))
         kind = stage["hardware"]
         # Keep the existing cable-anchor plinth while giving the stack a structural skirt.
         parts.append(SpatialPart(base_id+".skirt", parent=base_id, position=(-73,-74,-11),
             size=(146,148,11), material="#0C2442", outline=hue,
-            finish=ProjectionMaterialParams(.52,.84,tint=hue)))
+            finish=ProjectionMaterialParams(reflection=.52,rim=.84,tint=hue)))
         if kind == "registry":
             for j in range(3):
                 parts.append(SpatialPart(base_id+f".layer-{j}", parent=base_id,
                     position=(-45+j*6,-46+j*6,19+j*44), size=(96-j*12,96-j*12,39),
                     rotation=(0,0,5+j*4), material="#702FA1", outline=hue,
-                    finish=ProjectionMaterialParams(.72,.9,opacity=.79,tint=hue),
-                    attachments=(SurfaceParams("light","front",(.06,.64,.88,.15),
+                    finish=ProjectionMaterialParams(reflection=.72,rim=.9,opacity=.79,tint=hue),
+                    attachments=(SurfaceParams(id="light",face="front",rect=(.06,.64,.88,.15),
                         fill="#8C4ADA",outline="#F7A8FF"),),
-                    circuits=(CircuitParams("tracks","top",(.16,.18,.65,.59),branches=3,color=hue),)))
+                    circuits=(CircuitParams(id="tracks",face="top",rect=(.16,.18,.65,.59),branches=3,color=hue),)))
         else:
             positions = ((-25,-49,19),(-25,-2,19),(-25,45,19)) if kind == "compute" else (
                 ((-42,-46,19),(-30,-8,19),(0,25,19)) if id != "features" else ((-42,-38,19),(-32,9,19))
@@ -170,23 +170,23 @@ def build():
                 parts.append(SpatialPart(base_id+f".rack-{j}", parent=base_id,
                     position=pos, size=size, rotation=(0,0,(-6,3,9)[j]),
                     material=("#4B3594" if kind == "compute" else "#237BB6"), outline=hue,
-                    finish=ProjectionMaterialParams(.53,.8,tint=hue),
+                    finish=ProjectionMaterialParams(reflection=.53,rim=.8,tint=hue),
                     attachments=(
-                        SurfaceParams("mark","front",(.08,.69,.84,.24),
+                        SurfaceParams(id="mark",face="front",rect=(.08,.69,.84,.24),
                             label="GPU" if kind == "compute" else "", fill="#2B225D" if kind=="compute" else "#163351",outline=hue),
-                        SurfaceParams("signal","front",(.13,.18,.74,.46),outline=hue,fill_opacity=0,
+                        SurfaceParams(id="signal",face="front",rect=(.13,.18,.74,.46),outline=hue,fill_opacity=0,
                             path="M 0 .22 L 1 .22 M 0 .51 L 1 .51 M 0 .80 L 1 .80"),
-                        SurfaceParams("vent","right",(.17,.19,.65,.61),outline=hue,fill_opacity=0,
+                        SurfaceParams(id="vent",face="right",rect=(.17,.19,.65,.61),outline=hue,fill_opacity=0,
                             path="M .1 .2 L .9 .2 M .1 .4 L .9 .4 M .1 .6 L .9 .6 M .1 .8 L .9 .8"),
                     ),
-                    equipment=EquipmentParams(kind, 4 if kind == "compute" else 3,
+                    equipment=EquipmentParams(kind=kind, bays=4 if kind == "compute" else 3,
                         panel_fill="#2C1760" if kind=="compute" else "#173E56",
                         bay_depth=.12 if kind=="compute" else .075)))
         if id == "features":
             parts.append(SpatialPart(base_id+".intake",parent=base_id,position=(-59,-51,19),
                 size=(15,102,144),rotation=(0,0,-4),material="#165B67",outline="#55FFE2",
-                finish=ProjectionMaterialParams(.53,.92,opacity=.66,tint="#76F9E9"),
-                circuits=(CircuitParams("ingest","right",(.15,.10,.70,.8),branches=5,color="#64F4EB"),)))
+                finish=ProjectionMaterialParams(reflection=.53,rim=.92,opacity=.66,tint="#76F9E9"),
+                circuits=(CircuitParams(id="ingest",face="right",rect=(.15,.10,.70,.8),branches=5,color="#64F4EB"),)))
         if id == "data":
             for j, (dx, dy, w2, h2) in enumerate(((21,106,61,76),(91,69,81,92))):
                 node(f"{gid}.store.{j}", "", dx, dy, w2, h2, parent=gid, z=755, shape="database",
@@ -286,12 +286,12 @@ def build():
         node(id+".trend","",157,33,111,52,parent=id,z=889,shape="path",
              path=chart_path(values),hue="#35FFE0",border=2.6,glow=4,opacity=0,
              metadata={"values":values})
-    emitters=tuple(ProjectionEmitterParams(position,radius,stage["color"],strength,"bank."+stage["id"])
+    emitters=tuple(ProjectionEmitterParams(position=position,radius=radius,color=stage["color"],intensity=strength,parent="bank."+stage["id"])
                    for stage in DATA["pipeline"] if "hardware" in stage
                    for position,radius,strength in (((25,-13,74),145,.85),((62,50,136),132,.7)))
     camera=ProjectionParams(azimuth=45,elevation=28,zoom=1.01,occlusion="opaque",layer=475,layer_step=.65,
-        lighting=ProjectionLightParams((.58,.45,1),.31,.69,emitters,
-            ProjectionShadowParams(opacity=.52,layer=-400)))
+        lighting=ProjectionLightParams(direction=(.58,.45,1),ambient=.31,diffuse=.69,emitters=emitters,
+            shadow=ProjectionShadowParams(opacity=.52,layer=-400)))
     projected=ProjectScene(parts,camera,routes=routes)
     return Diagram(nodes+projected["nodes"],edges+projected["edges"],id="enterprise-ai-platform",
         title=DATA["title"],metadata={"projectionCamera":json.loads(json.dumps(asdict(camera))),"kpis":DATA["kpis"],

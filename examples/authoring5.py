@@ -4,14 +4,18 @@ Run in an output directory. Coordinates are authored, not inferred relationships
 from pathlib import Path
 from diagramengine import *
 
-base_style = NodeStyleParams(font_size=15, border_width=1.25, radius=14)
-decision_style = NodeStyleParams(font_size=14, border_color="#b67a25", fill="#fff8e8", radius=10)
 
-def box(id, label, x, y, parent=None, shape="roundrect", style=base_style, width=200, height=80):
-    return Node(id, label, NodeParams=NodeParams(x=x, y=y, parent=parent, shape=shape, width=width, height=height), NodeStyleParams=style)
+def box(id, label, x, y, parent=None, shape="roundrect", lane=False, fill=None, width=200, height=80):
+    return Node(id, label, NodeParams=NodeParams(x=x, y=y, parent=parent, shape=shape, width=width, height=height),
+                NodeStyleParams=(
+                    NodeStyleParams(fill=fill, border_width=1, shadow=False) if lane else
+                    NodeStyleParams(font_size=14, border_color="#b67a25", fill="#fff8e8", radius=10)
+                    if shape == "diamond" else
+                    NodeStyleParams(font_size=15, border_width=1.25, radius=14)
+                ))
 
 def lane(id, label, x, y, width=1100, height=180, fill=None):
-    return box(id, label, x, y, shape="group", style=NodeStyleParams(fill=fill, border_width=1, shadow=False), width=width, height=height)
+    return box(id, label, x, y, shape="group", lane=True, fill=fill, width=width, height=height)
 
 def edge(id, source, target, label="", **options):
     return Edge(id, source, target, label, EdgeParams=EdgeParams(routing="orthogonal", **options), EdgeStyleParams=EdgeStyleParams(font_size=11, width=1.75))
@@ -35,7 +39,7 @@ architecture = document("architecture-5", "A resilient publication platform", [
 process = document("process-5", "A multi-lane evidence review process", [
     lane("requestor", "REQUESTOR / DECLARE AND REVISE", 30, 40), lane("analyst", "ANALYST / PREPARE AND REVIEW", 30, 250), lane("reviewer", "GOVERNANCE / APPROVE AND RETAIN", 30, 460),
     box("request", "Declare evidence", 35, 65, "requestor"), box("clarify", "Clarify scope", 380, 65, "requestor"), box("revise", "Revise supplied inputs", 770, 65, "requestor"),
-    box(1, "Prepare observations", 35, 65, "analyst"), box("1", "Review complete?", 380, 65, "analyst", "diamond", decision_style), box("assemble", "Assemble evidence", 770, 65, "analyst"),
+    box(1, "Prepare observations", 35, 65, "analyst"), box("1", "Review complete?", 380, 65, "analyst", shape="diamond"), box("assemble", "Assemble evidence", 770, 65, "analyst"),
     box("approve", "Approve publication", 35, 65, "reviewer"), box("retain", "Retain revision", 380, 65, "reviewer", "note"), box("release", "Deliver artifact", 770, 65, "reviewer"),
 ], [edge("p1","request","clarify","Scope"),edge("p2","clarify",1,"Prepare"),edge("p3",1,"1","Check"),edge("p4","1","assemble","Yes"),edge("p5","1","revise","No"),edge("p6","revise",1,"New revision"),edge("p7","assemble","approve","Submit"),edge("p8","approve","retain","Accept"),edge("p9","retain","release","Deliver")])
 
@@ -54,7 +58,7 @@ hierarchy = document("hierarchy-5", "Dependency ownership and delivery boundarie
 scientific = document("scientific-5", "An explicit analytical evidence workflow", [
     lane("observe", "OBSERVE / SUPPLIED INPUTS", 30, 40, 1100, 190), lane("assess", "ASSESS / OWNER-PROVIDED RESULTS", 30, 265, 1100, 190), lane("communicate", "COMMUNICATE / PRESERVE QUALIFICATIONS", 30, 490, 1100, 190),
     box("instrument", "Instrument records", 35, 65, "observe"), box("prepared", "Prepared observations", 365, 65, "observe"), box("contract", "Units and provenance", 735, 65, "observe", "note"),
-    box("method", "Qualified owner method", 35, 65, "assess"), box("result", "Supplied estimates", 365, 65, "assess"), box("uncertainty", "Uncertainty supplied?", 735, 65, "assess", "diamond", decision_style),
+    box("method", "Qualified owner method", 35, 65, "assess"), box("result", "Supplied estimates", 365, 65, "assess"), box("uncertainty", "Uncertainty supplied?", 735, 65, "assess", shape="diamond"),
     box("explain", "Scientific explanation", 35, 65, "communicate"), box("limits", "Record limitations", 365, 65, "communicate", "note"), box("artifact", "Retained evidence", 735, 65, "communicate"),
 ], [edge("s1","instrument","prepared","Prepare"),edge("s2","prepared","contract","Qualify"),edge("s3","prepared","method","Explicit analysis"),edge("s4","method","result","Supplied output"),edge("s5","result","uncertainty","Inspect"),edge("s6","result","explain","Explain"),edge("s7","uncertainty","limits","Record scope"),edge("s8","explain","limits","Qualify"),edge("s9","limits","artifact","Retain")])
 
