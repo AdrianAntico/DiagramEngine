@@ -21,17 +21,4 @@
     search.oninput = filter;
     filter();
   }
-  for (const panel of document.querySelectorAll(".inventory")) {
-    const field = panel.querySelector("input");
-    const filter = () => {
-      let count = 0;
-      for (const row of panel.querySelectorAll("tbody tr")) {
-        row.hidden = !row.textContent.toLowerCase().includes(field.value.trim().toLowerCase());
-        if (!row.hidden) count++;
-      }
-      panel.querySelector("output").textContent = count + " matching records";
-    };
-    field.oninput = filter;
-    filter();
-  }
 })();

@@ -39,7 +39,7 @@ def inspect_model(docs, work, key, scene):
 
 === "Data"
 
-    <div class="inventory"><input type="search" placeholder="Filter the model inventory" aria-label="Filter the model inventory"><output aria-live="polite"></output>{rows}</div>
+    <div class="inventory"><output aria-live="polite"></output>{rows}</div>
 """
     for lang, ext in (("Python", "py"), ("R", "R")):
         if scene:

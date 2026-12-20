@@ -15,7 +15,7 @@
 .md-typeset .tiles p{background:var(--md-code-bg-color);transition:border-color .15s}
 .md-typeset .tiles strong{padding:.75em 1em;line-height:1.35}
 .md-typeset .tiles a:focus-visible{outline-offset:-3px}
-.inventory,.tabbed-block pre{max-height:32rem;overflow:auto}
+.tabbed-block pre{max-height:32rem;overflow:auto}
 .inventory input,#atlas-query{background:var(--md-code-bg-color);border:1px solid #7899b880;border-radius:.4rem;padding:.6em 1em;width:min(100%,24rem);color:inherit}
 .inventory output,#atlas-count{display:inline-block;margin-left:1em;font-size:.72rem}
 .inventory table{width:100%;margin:1em 0}

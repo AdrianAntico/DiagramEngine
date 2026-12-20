@@ -325,6 +325,8 @@ Read the [attribution notice](NOTICE) and [bundled licenses](THIRD-PARTY-NOTICES
 
         from code_display import render
         render(dest)
+        from doc_tables import render_tables
+        render_tables(dest)
 
         # Index the final heading IDs so local files and the hosted site use identical links.
         from bs4 import BeautifulSoup

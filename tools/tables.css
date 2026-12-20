@@ -1,0 +1,26 @@
+.doc-grid { margin: 1rem 0; min-width: 0; max-width: 100%; }
+.doc-grid [hidden].dt-source,.doc-grid [hidden].dt-view,.doc-grid[data-tools="0"] .te-toolbar { display: none !important }
+.doc-grid .te-wrap { display: block; margin: 0; padding: 0; min-width: 0 }
+.doc-grid .te-grid-host {
+  --te-background:#fafcff; --te-surface:#fff; --te-foreground:#193044; --te-muted:#526375;
+  --te-label:#244568; --te-border:#c4d3e0; --te-grid:#dae4ee; --te-emphasis:#1d60bd;
+  --te-focus:#175cab; --te-pad-x:14px; --te-pad-y:8px; --te-radius:10px;
+  --te-font:var(--md-text-font-family,system-ui); --te-font-size:14px;
+  background:var(--te-background); color:var(--te-foreground); font:14px/1.45 var(--te-font); margin:0;
+}
+.doc-grid .te-grid-host[data-dark="true"] {
+  --te-background:#0c192f; --te-surface:#112443; --te-foreground:#edf4ff; --te-muted:#b7cce6;
+  --te-label:#d5eaff; --te-border:#344f72; --te-grid:#283f60; --te-emphasis:#5aabff; --te-focus:#70deeb;
+}
+.doc-grid .ag-cell-wrap-text { overflow-wrap:anywhere; white-space:normal; line-height:1.5; padding-block:7px }
+.doc-grid .dt-rich { width:100%; white-space:normal; overflow-wrap:anywhere; line-height:1.5 }
+.doc-grid .dt-rich img { width:100%; height:auto; display:block; margin:5px auto }
+.doc-grid .dt-rich code { white-space:normal; overflow-wrap:anywhere; font-size: .92em }
+.doc-grid .dt-caption { font-weight:700; margin-bottom:.4rem }
+.doc-grid .te-grid-host .ag-header-cell { font-weight:700 }
+@media print {
+  .doc-grid .dt-view { display:none!important }
+  .doc-grid .dt-source[hidden] { display:block!important }
+}
+.help .doc-grid, .inspector .doc-grid {margin:8px 0; font-size:13px}
+.help > div {max-height:92vh; overflow:auto}
