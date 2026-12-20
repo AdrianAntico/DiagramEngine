@@ -42,7 +42,6 @@ build <- function(){
  }
  panel <- function(id,x,y,w,h,hue,parent=NULL,z=840)
   node(id,"",x,y,w,h,parent=parent,z=z,hue=hue,glow=6,fill="#17354D",fill_end="#071727",radius=14)
- ports <- function(...) lapply(list(...),function(item) Port(item[[1]],side=item[[2]]))
  part <- function(...) parts[[length(parts)+1]] <<- SpatialPart(...)
  route <- function(...) routes[[length(routes)+1]] <<- ProjectedRoute(...)
 
@@ -97,12 +96,12 @@ build <- function(){
   group(gid,x,145,w,329)
   node(paste0(gid,".title"),paste0(i,"   ",stage$title),0,0,w,40,parent=gid,
        hue=hue,fill="#12344A",fill_end="#071929",font=if(id=="deployment")13 else 16,weight=700,glow=5,
-       ports=ports(c("top","top"),c("bottom","bottom")))
+       ports=Port(id=c("top", "bottom"), side=c("top", "bottom")))
   if(is.null(stage$hardware)){
    panel(paste0(gid,".panel"),0,42,w,266,hue,parent=gid)
    for(j in seq_along(stage$rows)-1)
     node(paste0(gid,".item.",j),stage$rows[[j+1]],12,51+j*50,w-24,42,parent=gid,
-         hue=hue,fill="#092234",fill_end="#051622",font=14,ports=ports(c("in","left"),c("out","right")))
+         hue=hue,fill="#092234",fill_end="#051622",font=14,ports=Port(id=c("in", "out"), side=c("left", "right")))
    next
   }
   base <- paste0("bank.",id)
@@ -175,7 +174,7 @@ build <- function(){
    inset <- if(wide)14 else 24
    node(paste0(gid,".item.",j),stage$rows[[j+1]],inset,start+j*31,w-2*inset,31,parent=gid,
         hue=hue,fill="#0E3556",fill_end="#081728",font=if(wide)12 else 13,
-        opacity=.86,fill_end_opacity=.91,ports=ports(c("in","left"),c("out","right")))
+        opacity=.86,fill_end_opacity=.91,ports=Port(id=c("in", "out"), side=c("left", "right")))
   }
  }
 
@@ -200,12 +199,12 @@ build <- function(){
  group("governance",48,501,1576,81)
  panel("governance.back",0,0,1576,81,gold,parent="governance")
  node("governance.title","ORCHESTRATION &\nGOVERNANCE",12,12,228,57,parent="governance",
-      hue=gold,fill="#1E2D3E",font=18,weight=700,ports=ports(c("bottom","bottom")))
+      hue=gold,fill="#1E2D3E",font=18,weight=700,ports=Port(id="bottom", side="bottom"))
  for(i in 0:4){
   spec <- data$governance[[i+1]]
   x <- 245+i*263
   node(paste0("governance.",spec[[1]]),paste0(spec[[2]],"\n",spec[[3]]),x,11,251,57,parent="governance",
-       hue=gold,fill="#111D2C",font=13,ports=ports(c("top","top"),c("bottom","bottom")))
+       hue=gold,fill="#111D2C",font=13,ports=Port(id=c("top", "bottom"), side=c("top", "bottom")))
   stage <- data$pipeline[[i+2]]
   connect(paste0("control.",spec[[1]]),paste0("bank.",stage$id,".plinth.control"),paste0("governance.",spec[[1]]),
           gold,direction="bidirectional",source_port="surface",target_port="top",
@@ -219,7 +218,7 @@ build <- function(){
   node(paste0(id,".platform"),"",0,24,w,133,parent=id,z=839,hue=hue,glow=10,
        fill="#225781",fill_end="#081B34",opacity=.9,fill_end_opacity=.95,radius=14)
   node(paste0(id,".title"),title,12,0,min(w-24,353),39,parent=id,hue=hue,font=18,weight=700,
-       glow=5,ports=ports(c("top","top")))
+       glow=5,ports=Port(id="top", side="top"))
   for(i in seq_along(values)-1){
    record <- values[[i+1]]
    key <- record[[1]]; label <- record[[2]]; caption <- record[[3]]

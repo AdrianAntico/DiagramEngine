@@ -8,7 +8,11 @@ ComponentParams <- function(id, node, kind, source, title, height=300L,
 
 #' @rdname ComponentParams
 #' @export
-SelectionBinding <- function(key, node) list(key=key, node=node)
+SelectionBinding <- function(key, node) {
+ if(length(key)!=length(node)) .de_fail("SelectionBinding needs one node per key")
+ if(length(key)==1L) return(list(key=key,node=node))
+ unname(Map(function(k,n) list(key=k,node=n),key,node))
+}
 
 #' @rdname ComponentParams
 #' @export
@@ -38,6 +42,7 @@ CompositionParams <- function(min_width=980L, initial_selection=NULL) {
 #' @rdname ComponentParams
 #' @export
 Composition <- function(diagram, components, bindings=list(), CompositionParams=NULL) {
+ if(identical(names(bindings), c("key","node"))) bindings <- list(bindings)
  .de_compose(diagram, components, bindings, CompositionParams)
 }
 

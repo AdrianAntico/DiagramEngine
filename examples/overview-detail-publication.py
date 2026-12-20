@@ -185,7 +185,8 @@ def overview_detail(source):
         return candidate
 
     display, positions = [], {}
-    ports = [Port(side, side=side) for side in ("left", "right", "top", "bottom")]
+    sides = ("left", "right", "top", "bottom")
+    ports = Port(id=sides, side=sides)
     for i, (section_id, title) in enumerate(sections):
         # Alternating row direction keeps a sequential workflow visually connected.
         row, column = divmod(i, 3)

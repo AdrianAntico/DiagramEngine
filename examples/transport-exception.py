@@ -14,7 +14,8 @@ from diagramengine import (
 def transport_exception():
     container = Node("dispatch", "Shipment recovery", NodeParams=NodeParams(x=24, y=24, width=1450,
                      height=485, shape="group"), BpmnParams=BpmnParams(role="lane"))
-    ports = [Port(side, side=side) for side in ("left", "right", "top", "bottom")]
+    sides = ("left", "right", "top", "bottom")
+    ports = Port(id=sides, side=sides)
 
     def shape(identity, label, kind, x, y, direction=None):
         if kind == "task":

@@ -20,7 +20,8 @@ def commissioning_release():
         NodeStyleParams=NodeStyleParams(fill="#EBF4F4", border_color="#ACC6C8", font_size=20, shadow=False),
         BpmnParams=BpmnParams(role="lane"),
     )
-    ports = [Port(side, side=side) for side in ("left", "right", "top", "bottom")]
+    sides = ("left", "right", "top", "bottom")
+    ports = Port(id=sides, side=sides)
 
     def item(identity, label, kind, x, y, direction=None):
         shape, width, height = {

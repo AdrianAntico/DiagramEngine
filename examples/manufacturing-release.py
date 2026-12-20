@@ -15,7 +15,8 @@ def manufacturing_release():
                  NodeParams=NodeParams(x=22, y=28, width=1460, height=480, shape="group"),
                  NodeStyleParams=NodeStyleParams(fill="#EDF3F8", border_color="#A9BDCD", font_size=20, shadow=False),
                  BpmnParams=BpmnParams(role="lane"))
-    port_records = [Port(side, side=side) for side in ("left", "right", "top", "bottom")]
+    sides = ("left", "right", "top", "bottom")
+    port_records = Port(id=sides, side=sides)
 
     def item(identity, label, kind, x, y, direction=None):
         shape, width, height = {

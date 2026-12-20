@@ -56,3 +56,20 @@ def test_updates_do_not_change_binding_or_source_input():
         Open(invalid)
     with pytest.raises(ValueError, match="distinct"):
         Composition(original["diagram"], [original["components"][0]] * 2)
+
+def test_aligned_ports_and_bindings(tmp_path):
+    from diagramengine import Port
+    sides = ["left", "right"]
+    pair = Node(1, ports=Port(id=sides, side=sides, offset=0.3))
+    assert pair == Node(1, ports=[Port("left", "left", 0.3), Port("right", "right", 0.3)])
+    with pytest.raises(ValueError, match="one value per id"):
+        Node(1, ports=Port(id=sides, side=["left"]))
+    diagram = Diagram([pair, Node("1"), Node("panel")], id="board")
+    components = [ComponentParams("table", "panel", "table", "data/table.html", "Details")]
+    linked = Composition(diagram, components, SelectionBinding(key=["a", "b"], node=[1, "1"]))
+    assert linked == Composition(diagram, components, [SelectionBinding("a", 1), SelectionBinding("b", "1")])
+    path = tmp_path / "linked.json"
+    Save(linked, path)
+    assert Open(path) == linked
+    with pytest.raises(ValueError, match="one node per key"):
+        Composition(diagram, components, SelectionBinding(key=["a", "b"], node=[1]))

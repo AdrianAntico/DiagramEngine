@@ -74,6 +74,17 @@ def direct(node, key):
     return name(node.func) == key
 
 
+VECTOR_ROLES = ('Port', 'SelectionBinding')
+
+
+def repeated_constructor(call):
+    if not isinstance(call, ast.Call):
+        return False
+    if name(call.func) == "Paragraph":
+        return "Paragraph" in VECTOR_ROLES and len(call.args) == 1 and not call.keywords
+    return name(call.func) in VECTOR_ROLES
+
+
 def python_errors(source):
     try:
         tree = ast.parse(source)
@@ -81,9 +92,20 @@ def python_errors(source):
         yield exc.lineno or 1, exc.msg
         return
     for call in ast.walk(tree):
+        if isinstance(call, (ast.ListComp, ast.GeneratorExp)) and repeated_constructor(call.elt):
+            yield call.lineno, f"use aligned columns for {name(call.elt.func)}"
+        if isinstance(call, ast.For):
+            for statement in call.body:
+                if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
+                    append = statement.value
+                    if name(append.func) == "append" and append.args and repeated_constructor(append.args[0]):
+                        yield call.lineno, "pass a column instead of appending constructors"
         if not isinstance(call, ast.Call):
             continue
         op = name(call.func)
+        if op.endswith("Params") and any(isinstance(v, ast.Call) and name(v.func) == op
+                                         for v in [*call.args, *(kw.value for kw in call.keywords)]):
+            yield call.lineno, f"remove redundant {op} constructor"
         limit = LIMIT.get(op)
         if op.endswith("Params") and op != "ComponentsParams":
             limit = 0
@@ -322,6 +344,9 @@ def regression_tests():
                 raise SystemExit(f"Missing example regression control in {page.name}")
     # Negative controls mirror the errors seen in the public galleries.
     cases = [
+        ("[Port(x) for x in inputs]", False),
+        ("Port(id=sides, side=sides)", True),
+        ("StyleParams(StyleParams=StyleParams())", False),
         ("Chart(TitleParams=heading('Title'))", False),
         ("Table(InteractionParams=quiet)", False),
         ("Table(interaction_params=quiet)", False),

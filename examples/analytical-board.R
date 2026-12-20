@@ -16,17 +16,14 @@ if (reopen) {
  if (any(file.exists(archives))) stop("Use --reopen or a new output directory.")
  data <- data.table::data.table(stage=stages, records=c(120L,104L,96L),
                                score=c(1+2^-52,-0.0,0.8125))
- nodes <- lapply(seq_along(stages), function(i) DiagramEngine::Node(
-  stages[[i]], c("Ingest","Validate","Publish")[[i]],
-  NodeParams = DiagramEngine::NodeParams(x=62+(i-1)*315,y=26,width=188,height=58)))
- panels <- list(
-  DiagramEngine::Node("plot-panel","",NodeParams = DiagramEngine::NodeParams(x=16,y=124,width=445,height=315)),
-  DiagramEngine::Node("table-panel","",NodeParams = DiagramEngine::NodeParams(x=479,y=124,width=445,height=315)),
-  DiagramEngine::Node("notes-panel","",NodeParams = DiagramEngine::NodeParams(x=16,y=457,width=908,height=145))
- )
- diagram <- DiagramEngine::Diagram(c(nodes,panels), list(
-  DiagramEngine::Edge("to-validate","ingest","validate"),
-  DiagramEngine::Edge("to-publish","validate","publish")),
+ nodes <- data.table::data.table(
+   id=c(stages,"plot-panel","table-panel","notes-panel"),
+   label=c("Ingest","Validate","Publish","","",""),
+   x=c(62,377,692,16,479,16), y=c(26,26,26,124,124,457),
+   width=c(188,188,188,445,445,908), height=c(58,58,58,315,315,145))
+ edges <- data.table::data.table(id=paste0("to-",stages[-1]),
+   source=head(stages,-1),target=stages[-1])
+ diagram <- DiagramEngine::Diagram(nodes=nodes,edges=edges,
   id="stage-board",title="Record pipeline",
   EditorParams=DiagramEngine::EditorParams(toolbar=FALSE,inspector=FALSE,minimap=FALSE,palette=FALSE,height=745))
  plot <- PlotEngine::Bars(
@@ -58,7 +55,7 @@ if (reopen) {
  DiagramEngine::ComponentParams(id = "table",node = "table-panel",kind = "table",source = "table.html",title = "Supplied observations",
                                 height=315,key_column="stage",filter_on_selection=filter),
  DiagramEngine::ComponentParams(id = "notes",node = "notes-panel",kind = "text",source = "notes.html",title = "Reading the board",height=185)),
- lapply(stages,function(stage) DiagramEngine::SelectionBinding(stage,stage)),
+ DiagramEngine::SelectionBinding(key=stages,node=stages),
  DiagramEngine::CompositionParams(min_width=945))
  DiagramEngine::Save(composition,path)
 }

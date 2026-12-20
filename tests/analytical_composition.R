@@ -27,3 +27,16 @@ for (source in c("../table.html","https://example.net/table.html","table.html?q=
                    error=function(error) grepl("relative",conditionMessage(error))))
 }
 cat("R composition round trip, typed bindings, retained update, and artifact refusals passed\n")
+
+sides <- c("left","right")
+pair <- Node(1, ports=Port(id=sides,side=sides,offset=.3))
+stopifnot(identical(pair, Node(1,ports=list(Port("left","left",.3),Port("right","right",.3)))))
+stopifnot(inherits(try(Node(1,ports=Port(id=sides,side=list("left"))),silent=TRUE),"try-error"))
+diagram <- Diagram(list(pair,Node("1"),Node("panel")),id="board")
+components <- list(ComponentParams("table","panel","table","data/table.html","Details"))
+linked <- Composition(diagram,components,SelectionBinding(key=c("a","b"),node=list(1,"1")))
+stopifnot(identical(linked,Composition(diagram,components,list(SelectionBinding("a",1),SelectionBinding("b","1")))))
+path <- tempfile(fileext=".json")
+Save(linked,path)
+stopifnot(isTRUE(all.equal(Open(path),linked,tolerance=0)),
+          inherits(try(SelectionBinding(c("a","b"),1),silent=TRUE),"try-error"))

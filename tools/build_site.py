@@ -189,6 +189,61 @@ Supply coordinates with `NodeParams` to preserve a specific arrangement. For a l
     Export(flow, "pipeline.html")
     ```
 
+## Build a pipeline from columns
+
+Use one row per step and one row per connection. Keep the IDs stable when a label changes. Install `data.table` in R or `polars` in Python for these examples.
+
+=== "R"
+
+    ```r
+    library(DiagramEngine)
+    stages <- c("ingest", "verify", "publish")
+    nodes <- data.table::data.table(
+      id = stages, label = c("Receive", "Check", "Release"),
+      x = c(30, 300, 570), y = 40)
+    edges <- data.table::data.table(
+      id = c("first", "second"), source = head(stages, -1), target = tail(stages, -1))
+    flow <- Diagram(nodes = nodes, edges = edges, id = "release")
+    Export(flow, "release.html")
+    ```
+
+=== "Python"
+
+    ```python
+    import diagramengine as de
+    import polars as pl
+
+    stages = ["ingest", "verify", "publish"]
+    nodes = pl.DataFrame({
+        "id": stages, "label": ["Receive", "Check", "Release"],
+        "x": [30, 300, 570], "y": [40, 40, 40],
+    })
+    edges = pl.DataFrame({
+        "id": ["first", "second"], "source": stages[:-1], "target": stages[1:],
+    })
+    flow = de.Diagram(nodes=nodes, edges=edges, id="release")
+    de.Export(flow, "release.html")
+    ```
+
+The examples below use the current [GitHub source](https://github.com/AdrianAntico/DiagramEngine). Assign both attachment points together. Their offsets are shared. Give each side its own ID.
+
+=== "R"
+
+    ```r
+    library(DiagramEngine)
+    step <- Node("verify", "Check",
+      ports = Port(id = c("in", "out"), side = c("left", "right"), offset = 0.5))
+    ```
+
+=== "Python"
+
+    ```python
+    import diagramengine as de
+
+    step = de.Node("verify", "Check",
+        ports=de.Port(id=["in", "out"], side=["left", "right"], offset=0.5))
+    ```
+
 ## Pick the delivery format
 
 | Task | Keep | Send |

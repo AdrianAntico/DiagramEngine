@@ -60,6 +60,14 @@ def _integer(value, minimum, maximum, label):
 
 def Composition(diagram, components, bindings=(), CompositionParams=None):
     """Create a single-page analytical composition with separately owned artifacts."""
+    if isinstance(bindings, SelectionBinding):
+        keys, nodes = bindings.key, bindings.node
+        if isinstance(keys, (list, tuple)):
+            if not isinstance(nodes, (list, tuple)) or len(keys) != len(nodes):
+                _fail("SelectionBinding needs one node per key")
+            bindings = [SelectionBinding(key, node) for key, node in zip(keys, nodes)]
+        else:
+            bindings = [bindings]
     return _compose(diagram, components, bindings, CompositionParams)
 
 

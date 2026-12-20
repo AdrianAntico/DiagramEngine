@@ -133,12 +133,28 @@ Node <- function(id,label="",NodeParams=NULL,NodeStyleParams=NULL,ImageParams=NU
    NodeParams <- DiagramEngine::NodeParams(shape=shape,width=width,height=if(shape=="ellipse")90 else if(shape=="diamond")width else max(100,ceiling(height)))
   }
  }
- .de_detach(list(id=id,label=label,NodeParams=.de_config(if(is.null(NodeParams))DiagramEngine::NodeParams() else NodeParams,"NodeParams"),NodeStyleParams=.de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams"),ImageParams=.de_config(if(is.null(ImageParams))DiagramEngine::ImageParams() else ImageParams,"ImageParams"),NodeContentParams=.de_config(if(is.null(NodeContentParams))DiagramEngine::NodeContentParams() else NodeContentParams,"NodeContentParams"),ports=lapply(ports,function(p).de_config(p,"Port")),metadata=.de_map(metadata)))
+ .de_detach(list(id=id,label=label,NodeParams=.de_config(if(is.null(NodeParams))DiagramEngine::NodeParams() else NodeParams,"NodeParams"),NodeStyleParams=.de_config(if(is.null(NodeStyleParams))DiagramEngine::NodeStyleParams() else NodeStyleParams,"NodeStyleParams"),ImageParams=.de_config(if(is.null(ImageParams))DiagramEngine::ImageParams() else ImageParams,"ImageParams"),NodeContentParams=.de_config(if(is.null(NodeContentParams))DiagramEngine::NodeContentParams() else NodeContentParams,"NodeContentParams"),ports=.de_port_configs(ports),metadata=.de_map(metadata)))
 }
 Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,metadata=NULL,BpmnParams=NULL) {
  metadata <- .de_bpmn_metadata(metadata,BpmnParams,"edge")
  for(x in list(id,source,target)).de_id(x)
  .de_detach(list(id=id,source=source,target=target,label=label,EdgeParams=.de_config(if(is.null(EdgeParams))DiagramEngine::EdgeParams() else EdgeParams,"EdgeParams"),EdgeStyleParams=.de_config(if(is.null(EdgeStyleParams))DiagramEngine::EdgeStyleParams() else EdgeStyleParams,"EdgeStyleParams"),metadata=.de_map(metadata)))
+}
+.de_port_configs <- function(ports) {
+ if (!inherits(ports, "Port")) return(lapply(ports, function(p) .de_config(p, "Port")))
+ n <- length(ports$id)
+ if (!n) .de_fail("Port id must be nonempty. Omit ports for no attachments.")
+ if (n == 1L && !is.list(ports$id)) return(list(.de_config(ports, "Port")))
+ columns <- lapply(unclass(ports), function(value) {
+   if (is.null(value)) return(rep(list(NULL), n))
+   if (length(value) == 1L && !is.list(value)) return(rep(list(value), n))
+   if (length(value) != n) .de_fail("Port fields need one value per id or a scalar")
+   as.list(value)
+ })
+ lapply(seq_len(n), function(i) {
+   record <- lapply(columns, "[[", i)
+   .de_config(structure(record, class=c("Port","list")), "Port")
+ })
 }
 .de_prepared_ports <- function(value){
  if(is.null(value))return(list());if(!is.list(value)).de_fail("Prepared ports must be a list of Port records")
@@ -146,22 +162,42 @@ Edge <- function(id,source,target,label="",EdgeParams=NULL,EdgeStyleParams=NULL,
 }
 .de_table <- function(values,kind) {
  if(is.null(values))return(list())
- if(inherits(values,"data.table"))return(lapply(seq_len(nrow(values)),function(i){
-   row <- lapply(values,function(column)column[[i]])
-   geometry <- names(.de_schema()$params$NodeParams);content <- names(.de_schema()$params$NodeContentParams)
-   known <- c("id","label",if(kind=="node")c(geometry,content,"ports") else c("source","target",names(.de_schema()$params$EdgeParams)))
-   meta <- row[setdiff(names(row),c(known,"metadata"))];if(!is.null(row$metadata)){m <- .de_map(row$metadata);if(!is.list(m)||is.null(names(m))).de_fail("Prepared metadata column must contain named objects or NULL");meta <- c(meta,m)}
-   if(kind=="node")Node(row$id,if(is.null(row$label))"" else row$label,NodeParams=if(length(intersect(names(row),geometry)))do.call(NodeParams,row[intersect(names(row),geometry)]) else NULL,NodeContentParams=if(length(intersect(names(row),content)))do.call(NodeContentParams,row[intersect(names(row),content)]) else NULL,ports=.de_prepared_ports(row$ports),metadata=.de_map(meta)) else Edge(row$id,row$source,row$target,if(is.null(row$label))"" else row$label,EdgeParams=if(length(intersect(names(row),names(.de_schema()$params$EdgeParams))))do.call(EdgeParams,row[intersect(names(row),names(.de_schema()$params$EdgeParams))]) else NULL,metadata=.de_map(meta))
- }))
+ if(inherits(values,"data.table")) {
+   schema <- .de_schema()$params
+   geometry <- intersect(names(values), names(schema$NodeParams))
+   content <- intersect(names(values), names(schema$NodeContentParams))
+   edge <- intersect(names(values), names(schema$EdgeParams))
+   known <- c("id","label","metadata",if(kind=="node")c(geometry,content,"ports") else c("source","target",edge))
+   extra <- setdiff(names(values),known)
+   return(lapply(seq_len(nrow(values)),function(i){
+     row <- lapply(values,function(column)column[[i]])
+     meta <- row[extra]
+     if(!is.null(row[["metadata"]])) {
+       m <- .de_map(row[["metadata"]])
+       if(!is.list(m)||is.null(names(m))).de_fail("Prepared metadata column must contain named objects or NULL")
+       if(length(intersect(extra,names(m)))).de_fail("Metadata keys conflict with supplied extra columns")
+       meta <- c(meta,m)
+     }
+     label <- if(is.null(row[["label"]])) "" else row[["label"]]
+     if(kind=="node") Node(row[["id"]],label,
+       NodeParams=if(length(geometry))do.call(NodeParams,row[geometry]) else NULL,
+       NodeContentParams=if(length(content))do.call(NodeContentParams,row[content]) else NULL,
+       ports=.de_prepared_ports(row[["ports"]]), metadata=.de_map(meta))
+     else Edge(row[["id"]],row[["source"]],row[["target"]],label,
+       EdgeParams=if(length(edge))do.call(EdgeParams,row[edge]) else NULL,metadata=.de_map(meta))
+   }))
+ }
  if(!is.list(values)).de_fail("Use typed elements or prepared data.table tables")
  values
 }
 .de_positions <- function(d,old=NULL) {
+ key <- function(node) .de_key(node$id)
+ positions <- if(length(old$nodes)) match(vapply(d$nodes,key,""),vapply(old$nodes,key,""),nomatch=0L)
  for(i in seq_along(d$nodes)) {
   g <- d$nodes[[i]]$NodeParams
   if(xor(is.null(g$x),is.null(g$y))).de_fail("Supply both x and y or omit both")
   if(is.null(g$x)) {
-   previous <- Filter(function(n)identical(.de_key(n$id),.de_key(d$nodes[[i]]$id)),old$nodes)
+   previous <- if(length(positions) && positions[i]) old$nodes[positions[i]]
    g$x <- if(length(previous))previous[[1]]$NodeParams$x else ((i-1L)%%d$LayoutParams$columns)*220
    g$y <- if(length(previous))previous[[1]]$NodeParams$y else floor((i-1L)/d$LayoutParams$columns)*150
   }
@@ -317,7 +353,7 @@ Update <- function(document,target=NULL,kind="node",label=NULL,title=NULL,source
   if(!length(i)).de_fail("Unknown target")
   item <- d[[collection]][[i]];allowed <- if(kind=="node")c("NodeParams","NodeStyleParams","ImageParams","NodeContentParams") else c("EdgeParams","EdgeStyleParams")
   for(name in names(configs))if(!is.null(configs[[name]])){if(!name %in% allowed).de_fail(paste(name,"incompatible with",kind));item[[name]] <- .de_config(configs[[name]],name)}
-  if(!is.null(ports)){if(kind!="node").de_fail("Only nodes own ports");item$ports <- lapply(ports,function(p).de_config(p,"Port"))}
+  if(!is.null(ports)){if(kind!="node").de_fail("Only nodes own ports");item$ports <- .de_port_configs(ports)}
   if(!is.null(source_id)||!is.null(target_id)){if(kind!="edge").de_fail("Endpoints belong to edges");if(!is.null(source_id))item$source <- source_id;if(!is.null(target_id))item$target <- target_id}
   if(!is.null(label))item$label <- label
   if(!is.null(metadata))item$metadata <- .de_map(metadata)

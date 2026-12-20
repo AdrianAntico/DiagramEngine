@@ -44,6 +44,12 @@ Verification runs on code changes to main, pull requests and manual dispatch. Th
 
 ## API Design 2.0 qualification
 
+Vectorization is required for 10/10 across the package. Use data.table or Polars for prepared node and edge columns. Bind aligned keys and nodes together. Pass aligned port fields once. Keep distinct numeric and text identities through update and reopen.
+Avoid per-row constructor loops and nested copies of the same constructor.
+Keep loops for genuinely different objects and sequential work. Verify the
+ordered results against explicit construction in both installed hosts.
+The source and rendered-site checks include passing and failing examples.
+
 A 10/10 rating requires both checks to pass on the same revision. From the
 repository root with Python 3.10+ and Rscript on PATH, run the first command
 before review and the second after a strict documentation build.

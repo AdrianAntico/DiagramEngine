@@ -9,36 +9,29 @@ import tableengine as ta
 import textengine as te
 
 
-STAGES = (
-    ("ingest", "Ingest"),
-    ("validate", "Validate"),
-    ("publish", "Publish"),
-)
-PANELS = {
-    "plot": ("plot-panel", "Records by stage"),
-    "table": ("table-panel", "Supplied observations"),
-    "notes": ("notes-panel", "Reading the board"),
-}
+STAGES = ["ingest", "validate", "publish"]
 
 
 def build_models():
     data = pl.DataFrame({
-        "stage": [stage for stage, _ in STAGES],
+        "stage": STAGES,
         "records": [120, 104, 96],
         "score": [1.0000000000000002, -0.0, 0.8125],
     })
-    workflow = [
-        de.Node(stage, title, NodeParams=de.NodeParams(x=62 + index * 315, y=26, width=188, height=58))
-        for index, (stage, title) in enumerate(STAGES)
-    ]
-    plot = de.Node("plot-panel", "", NodeParams=de.NodeParams(x=16, y=124, width=445, height=315))
-    table = de.Node("table-panel", "", NodeParams=de.NodeParams(x=479, y=124, width=445, height=315))
-    notes = de.Node("notes-panel", "", NodeParams=de.NodeParams(x=16, y=457, width=908, height=145))
+    nodes = pl.DataFrame({
+        "id": [*STAGES, "plot-panel", "table-panel", "notes-panel"],
+        "label": ["Ingest", "Validate", "Publish", "", "", ""],
+        "x": [62, 377, 692, 16, 479, 16],
+        "y": [26, 26, 26, 124, 124, 457],
+        "width": [188, 188, 188, 445, 445, 908],
+        "height": [58, 58, 58, 315, 315, 145],
+    })
+    edges = pl.DataFrame({"source": STAGES[:-1], "target": STAGES[1:]}).with_columns(
+        pl.concat_str(pl.lit("to-"), "target").alias("id")
+    )
     return {
         "diagram": de.Diagram(
-            [*workflow, plot, table, notes],
-            [de.Edge(f"to-{target}", source, target)
-             for (source, _), (target, _) in zip(STAGES, STAGES[1:])],
+            nodes=nodes, edges=edges,
             id="stage-board", title="Record pipeline",
             EditorParams=de.EditorParams(toolbar=False, inspector=False, minimap=False, palette=False, height=745),
         ),
@@ -81,12 +74,16 @@ def main():
     if not args.reopen:
         composition = de.Composition(
             models["diagram"],
-            [de.ComponentParams(id=kind, node=anchor, kind=kind if kind != "notes" else "text",
-                                source=f"{kind}.html", title=title, height=185 if kind == "notes" else 315,
-                                key_column="stage" if kind == "table" else None,
-                                filter_on_selection=args.filter and kind == "table")
-             for kind, (anchor, title) in PANELS.items()],
-            [de.SelectionBinding(stage, stage) for stage, _ in STAGES],
+            [
+                de.ComponentParams(id="plot", node="plot-panel", kind="plot", source="plot.html",
+                                   title="Records by stage", height=315),
+                de.ComponentParams(id="table", node="table-panel", kind="table", source="table.html",
+                                   title="Supplied observations", height=315, key_column="stage",
+                                   filter_on_selection=args.filter),
+                de.ComponentParams(id="notes", node="notes-panel", kind="text", source="notes.html",
+                                   title="Reading the board", height=185),
+            ],
+            de.SelectionBinding(key=STAGES, node=STAGES),
             de.CompositionParams(min_width=945),
         )
         de.Save(composition, manifest)

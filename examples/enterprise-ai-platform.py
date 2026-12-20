@@ -62,8 +62,6 @@ def build():
         return node(id, "", x, y, w, h, parent=parent, z=z, hue=hue, glow=6,
                     fill="#17354D", fill_end="#071727", radius=14)
 
-    def vertical_ports(*names):
-        return tuple(Port(name, side=side) for name, side in names)
 
     node("canvas", "", 0, 0, 1672, 941, z=-900, shape="rectangle",
          fill="#0B203C", border=0, fill_end="#050F1E",
@@ -118,13 +116,13 @@ def build():
         group(gid, x, 145, w, 329)
         node(gid+".title", f"{i+1}   {stage['title']}", 0, 0, w, 40, parent=gid,
              hue=hue, fill="#12344A", fill_end="#071929", font=13 if id=="deployment" else 16, weight=700, glow=5,
-             ports=vertical_ports(("top","top"),("bottom","bottom")))
+             ports=Port(id=["top", "bottom"], side=["top", "bottom"]))
         if "hardware" not in stage:
             panel(gid+".panel", 0, 42, w, 266, hue, parent=gid)
             for j, label in enumerate(stage["rows"]):
                 node(f"{gid}.item.{j}", label, 12, 51 + j*50, w-24, 42, parent=gid,
                      hue=hue, fill="#092234", fill_end="#051622", font=14,
-                     ports=vertical_ports(("in","left"),("out","right")))
+                     ports=Port(id=["in", "out"], side=["left", "right"]))
             continue
         # Real projected solids sit below editable screen-space labels.
         base_id = "bank." + id
@@ -203,7 +201,7 @@ def build():
             node(f"{gid}.item.{j}", label, inset, start + j*31, w-2*inset, 31, parent=gid,
                  hue=hue, fill="#0E3556", fill_end="#081728", font=font,
                  opacity=.86, fill_end_opacity=.91,
-                 ports=vertical_ports(("in","left"),("out","right")))
+                 ports=Port(id=["in", "out"], side=["left", "right"]))
 
     for i, (left, right) in enumerate(zip(DATA["pipeline"], DATA["pipeline"][1:])):
         src, dst = left["id"], right["id"]
@@ -229,12 +227,12 @@ def build():
     panel("governance.back", 0, 0, 1576, 81, GOLD, parent="governance")
     node("governance.title", "ORCHESTRATION &\nGOVERNANCE", 12, 12, 228, 57,
          parent="governance", hue=GOLD, fill="#1E2D3E", font=18, weight=700,
-         ports=vertical_ports(("bottom","bottom"),))
+         ports=Port(id="bottom", side="bottom"))
     for i, (id, title, caption) in enumerate(DATA["governance"]):
         x = 245 + i*263
         node("governance."+id, title+"\n"+caption, x, 11, 251, 57, parent="governance",
              hue=GOLD, fill="#111D2C", font=13,
-             ports=vertical_ports(("top","top"),("bottom","bottom")))
+             ports=Port(id=["top", "bottom"], side=["top", "bottom"]))
         stage = DATA["pipeline"][i+1]["id"]
         connect("control."+id, "bank."+stage+".plinth.control", "governance."+id, GOLD,
                 direction="bidirectional", source_port="surface", target_port="top",
@@ -249,7 +247,7 @@ def build():
         node(id+".platform", "", 0, 24, w, 133, parent=id, z=839, hue=hue, glow=10,
              fill="#225781", fill_end="#081B34", opacity=.9, fill_end_opacity=.95, radius=14)
         node(id+".title", title, 12, 0, min(w-24,353), 39, parent=id, hue=hue,
-             font=18, weight=700, glow=5, ports=vertical_ports(("top","top"),))
+             font=18, weight=700, glow=5, ports=Port(id="top", side="top"))
         for i, (key, label, caption) in enumerate(values):
             span=(w-32)/len(values)
             xx=16+i*span

@@ -153,12 +153,31 @@ def Node(id,label='',NodeParams=None,NodeStyleParams=None,ImageParams=None,NodeC
             if shape=='diamond':width=math.ceil(max(100,min(180,longest*size*.6/.7+32)))
             height=sum(max(40 if role=='header' else 0,sum(max(1,math.ceil(len(line)*size*.65/(width-24))) for line in text.split('\n'))*size*1.4+16) for role,text in texts)
             NodeParams=globals()['NodeParams'](shape=shape,width=width,height=90 if shape=='ellipse' else width if shape=='diamond' else max(100,math.ceil(height)))
-    return {'id':id,'label':label,'NodeParams':_config(NodeParams if NodeParams is not None else globals()['NodeParams'](),'NodeParams'),'NodeStyleParams':_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams'),'ImageParams':_config(ImageParams if ImageParams is not None else globals()['ImageParams'](),'ImageParams'),'NodeContentParams':_config(NodeContentParams if NodeContentParams is not None else globals()['NodeContentParams'](),'NodeContentParams'),'ports':[_config(p,'Port') for p in ports],'metadata':deepcopy({} if metadata is None else metadata)}
+    return {'id':id,'label':label,'NodeParams':_config(NodeParams if NodeParams is not None else globals()['NodeParams'](),'NodeParams'),'NodeStyleParams':_config(NodeStyleParams if NodeStyleParams is not None else globals()['NodeStyleParams'](),'NodeStyleParams'),'ImageParams':_config(ImageParams if ImageParams is not None else globals()['ImageParams'](),'ImageParams'),'NodeContentParams':_config(NodeContentParams if NodeContentParams is not None else globals()['NodeContentParams'](),'NodeContentParams'),'ports':_port_configs(ports),'metadata':deepcopy({} if metadata is None else metadata)}
 def Edge(id,source,target,label='',EdgeParams=None,EdgeStyleParams=None,metadata=None,BpmnParams: BpmnParams | None=None):
     """A declared relationship, never inferred causality or workflow execution."""
     for x in (id,source,target):_id(x)
     metadata=_bpmn_metadata(metadata,BpmnParams,'edge')
     return {'id':id,'source':source,'target':target,'label':label,'EdgeParams':_config(EdgeParams if EdgeParams is not None else globals()['EdgeParams'](),'EdgeParams'),'EdgeStyleParams':_config(EdgeStyleParams if EdgeStyleParams is not None else globals()['EdgeStyleParams'](),'EdgeStyleParams'),'metadata':deepcopy({} if metadata is None else metadata)}
+def _port_configs(ports):
+    """Expand typed columns once, keeping scalar Port validation authoritative."""
+    if not isinstance(ports, Port):
+        return [_config(port, 'Port') for port in ports]
+    fields = vars(ports)
+    if not isinstance(ports.id, (list, tuple)):
+        return [_config(ports, 'Port')]
+    count = len(ports.id)
+    if not count:
+        _fail("Port id must be nonempty. Omit ports for no attachments.")
+    columns = {}
+    for key, value in fields.items():
+        column = value if isinstance(value, (list, tuple)) else [value] * count
+        if len(column) != count:
+            _fail(f"Port {key} needs one value per id or a scalar")
+        columns[key] = column
+    return [_record(dict(zip(columns, row)), 'Port') for row in zip(*columns.values())]
+
+
 def _prepared_ports(value):
     if value is None:return []
     if not isinstance(value,(list,tuple)):_fail('Prepared ports must be a list of Port records')
@@ -173,20 +192,27 @@ def _prepared_ports(value):
 
 def _table(values,kind):
     if hasattr(values,'to_dicts') and type(values).__module__.startswith('polars'):
-        rows=values.to_dicts();out=[]
-        for row in rows:
-            known={'id','label',*([*_SCHEMA['params']['NodeParams'],*_SCHEMA['params']['NodeContentParams'],'ports'] if kind=='node' else ['source','target',*_SCHEMA['params']['EdgeParams']])}
-            data={k:v for k,v in row.items() if k not in known and k!='metadata'}
+        schema = _SCHEMA['params']
+        fields = set(values.columns)
+        geometry_fields = fields.intersection(schema['NodeParams'])
+        content_fields = fields.intersection(schema['NodeContentParams'])
+        edge_fields = fields.intersection(schema['EdgeParams'])
+        known = {'id', 'label', 'metadata'}
+        known.update(geometry_fields | content_fields | {'ports'} if kind == 'node'
+                     else edge_fields | {'source', 'target'})
+        out = []
+        for row in values.iter_rows(named=True):
+            data={k:v for k,v in row.items() if k not in known}
             metadata=row.get('metadata')
             if metadata is not None:
                 if not isinstance(metadata,dict):_fail('Prepared metadata column must contain objects or null')
                 if set(data)&set(metadata):_fail('Metadata keys conflict with supplied extra columns')
                 data.update(metadata)
             if kind=='node':
-                geometry={k:row[k] for k in _SCHEMA['params']['NodeParams'] if k in row};content={k:row[k] for k in _SCHEMA['params']['NodeContentParams'] if k in row}
+                geometry={k:row[k] for k in geometry_fields};content={k:row[k] for k in content_fields}
                 out.append(Node(row['id'],row.get('label',''),NodeParams=globals()['NodeParams'](**geometry) if geometry else None,NodeContentParams=globals()['NodeContentParams'](**content) if content else None,ports=_prepared_ports(row.get('ports')),metadata=data))
             else:
-                edge_config={k:row[k] for k in _SCHEMA['params']['EdgeParams'] if k in row}
+                edge_config={k:row[k] for k in edge_fields}
                 out.append(Edge(row['id'],row['source'],row['target'],row.get('label',''),EdgeParams=globals()['EdgeParams'](**edge_config) if edge_config else None,metadata=data))
         return out
     if values is None:return []
@@ -353,7 +379,7 @@ def Update(document,target=None,kind='node',label=None,title=None,source_id=None
                 item[name]=_config(value,name)
         if ports is not None:
             if kind!='node':_fail('Only nodes own ports')
-            item['ports']=[_config(p,'Port') for p in ports]
+            item['ports']=_port_configs(ports)
         if source_id is not None or target_id is not None:
             if kind!='edge':_fail('Endpoints belong to edges')
             if source_id is not None:item['source']=source_id
